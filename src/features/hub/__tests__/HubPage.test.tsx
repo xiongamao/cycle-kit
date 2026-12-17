@@ -1,0 +1,191 @@
+import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { MiniBikePreview } from '@/features/hub/components/MiniBikePreview'
+import i18n from '@/i18n'
+import { routeTree } from '@/routeTree.gen'
+import { TOOL_REGISTRY } from '@/tools/registry'
+
+function renderHub() {
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  return render(<RouterProvider router={router} />)
+}
+
+describe('HubPage', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh-CN')
+  })
+
+  afterEach(async () => {
+    await i18n.changeLanguage('zh-CN')
+  })
+
+  it('renders the hero, featured Fitting Studio card and all planned tool cards', async () => {
+    renderHub()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /把每一个毫米.*变成看得见的姿态/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('CYCLE KIT / PRECISION CYCLING TOOLBOX')).toBeInTheDocument()
+    expect(screen.getByText('本地运算 · 零后端')).toBeInTheDocument()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Fitting Studio' })).toBeInTheDocument()
+    const cta = screen.getByRole('link', { name: '进入工作台' })
+    expect(cta.getAttribute('href')).toMatch(/(#\/|\/)fitting$/)
+    expect(screen.getByText('LIVE MODEL')).toBeInTheDocument()
+    expect(screen.getByText('STACK 521.8 · REACH 390.3')).toBeInTheDocument()
+
+    const plannedTools = TOOL_REGISTRY.filter((tool) => tool.status === 'planned')
+    expect(plannedTools).toHaveLength(3)
+    for (const tool of plannedTools) {
+      const title = i18n.t(`tools.${tool.id}.title`, { ns: 'hub' })
+      const heading = screen.getByRole('heading', { level: 3, name: title })
+      const card = heading.closest('article')
+      expect(card).not.toBeNull()
+      if (!card) continue
+      expect(within(card).getByText('PLANNED')).toBeInTheDocument()
+      expect(
+        within(card).getByText(i18n.t(`tools.${tool.id}.description`, { ns: 'hub' })),
+      ).toBeInTheDocument()
+      expect(within(card).queryByRole('link')).toBeNull()
+      expect(within(card).queryByRole('button')).toBeNull()
+    }
+
+    for (const principleTitle of [
+      '毫米坐标精度',
+      '共享车架预设',
+      '开放 JSON 配置',
+      '本地隐私计算',
+    ]) {
+      expect(screen.getByRole('heading', { level: 3, name: principleTitle })).toBeInTheDocument()
+    }
+    expect(document.title).toBe('Cycle Kit — 精密骑行工具箱')
+  })
+
+  it('renders MiniBikePreview as a decorative SVG stage with finite coordinates', () => {
+    const { container } = render(<MiniBikePreview />)
+    const root = container.firstElementChild
+    expect(root).toHaveAttribute('aria-hidden', 'true')
+
+    const svg = container.querySelector('svg')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    expect(svg).toHaveAttribute('viewBox', '0 0 560 360')
+    expect(svg.querySelector('pattern')).toHaveAttribute('width', '36')
+    expect(svg.querySelector('pattern')).toHaveAttribute('height', '36')
+
+    const shapes = svg.querySelectorAll('line, circle, ellipse, rect')
+    expect(shapes.length).toBeGreaterThan(40)
+    const numericAttributes = [
+      'x',
+      'y',
+      'x1',
+      'y1',
+      'x2',
+      'y2',
+      'cx',
+      'cy',
+      'r',
+      'rx',
+      'ry',
+      'width',
+      'height',
+    ]
+    for (const shape of shapes) {
+      for (const attribute of numericAttributes) {
+        if (!shape.hasAttribute(attribute)) continue
+        const raw = shape.getAttribute(attribute)
+        expect(raw, `${shape.tagName} ${attribute}`).not.toBeNull()
+        expect(Number.isFinite(Number(raw)), `${shape.tagName} ${attribute}=${raw}`).toBe(true)
+      }
+    }
+    for (const path of svg.querySelectorAll('path')) {
+      expect(path.getAttribute('d')).not.toMatch(/NaN|Infinity/)
+    }
+
+    expect(svg.querySelectorAll('[stroke="#338ced"]').length).toBeGreaterThanOrEqual(8)
+    expect(svg.querySelectorAll('[stroke="#e76624"]').length).toBeGreaterThanOrEqual(5)
+    expect(svg.querySelectorAll('[fill="#c9f56a"]').length).toBeGreaterThanOrEqual(3)
+
+    expect(screen.getByText('LIVE MODEL')).toBeInTheDocument()
+    expect(screen.getByText('STACK 521.8 · REACH 390.3')).toBeInTheDocument()
+  })
+
+  it('prefixes SVG defs ids per mounted preview to avoid collisions', () => {
+    const { container } = render(
+      <>
+        <MiniBikePreview />
+        <MiniBikePreview />
+      </>,
+    )
+    const svgs = [...container.querySelectorAll('svg')]
+    expect(svgs).toHaveLength(2)
+    const haloIds = svgs.map((svg) => svg.querySelector('radialGradient')?.id)
+    const gridIds = svgs.map((svg) => svg.querySelector('pattern')?.id)
+    expect(haloIds.every(Boolean)).toBe(true)
+    expect(gridIds.every(Boolean)).toBe(true)
+    expect(new Set(haloIds).size).toBe(2)
+    expect(new Set(gridIds).size).toBe(2)
+
+    svgs.forEach((svg, index) => {
+      const fills = [...svg.querySelectorAll('[fill^="url(#"]')].map((node) =>
+        node.getAttribute('fill'),
+      )
+      expect(fills).toEqual([`url(#${haloIds[index]})`, `url(#${gridIds[index]})`])
+    })
+  })
+
+  it('updates document.title when navigating from Hub to Fitting Studio', async () => {
+    renderHub()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /把每一个毫米/ }),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Cycle Kit — 精密骑行工具箱')
+
+    fireEvent.click(screen.getByRole('link', { name: '进入工作台' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /找到你的骑行姿态/ }),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Cycle Kit — Fitting Studio')
+  })
+
+  it('switches hub copy and document title cleanly between zh-CN and en', async () => {
+    renderHub()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /把每一个毫米/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '进入工作台' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: '车架几何对比' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: '齿比与速度' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: '胎压计算器' })).toBeInTheDocument()
+    expect(document.title).toBe('Cycle Kit — 精密骑行工具箱')
+
+    await act(async () => {
+      await i18n.changeLanguage('en')
+    })
+
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: /Turn every millimetre into/,
+    })
+    expect(heading).toHaveTextContent(/Turn every millimetre into\s+a position you can see\./)
+    expect(screen.getByRole('link', { name: 'Open Studio' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Frame Geometry Compare' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Gear Ratio & Speed' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Tire Pressure Calculator' })).toBeInTheDocument()
+    for (const principleTitle of [
+      'Millimetre precision',
+      'Shared frame presets',
+      'Open JSON format',
+      'Local by default',
+    ]) {
+      expect(screen.getByRole('heading', { level: 3, name: principleTitle })).toBeInTheDocument()
+    }
+    expect(document.title).toBe('Cycle Kit — Precision Cycling Toolbox')
+  })
+})

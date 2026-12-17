@@ -1,11 +1,17 @@
 {
-  "eyebrow": "CYCLE KIT / WORKBENCH",
+  "documentTitle": "Cycle Kit — 精密骑行工具箱",
+  "eyebrow": "CYCLE KIT / PRECISION CYCLING TOOLBOX",
   "hero": {
     "title": "把每一个毫米，",
     "highlight": "变成看得见的姿态。",
-    "subtitle": "Cycle Kit 是一套本地优先的骑行工坊：从实时几何与姿态模型出发，逐步覆盖几何对比、齿比速度与胎压决策。所有计算都在浏览器内完成，调整即所得。",
+    "subtitle": "本地优先的骑行几何与姿态工具箱：实时模型、几何对比、齿比与胎压计算，都在浏览器里即时完成。",
     "primaryCta": "打开 Fitting Studio",
     "secondaryCta": "查看工坊路线图"
+  },
+  "summary": {
+    "ariaLabel": "工具箱概览",
+    "localBadge": "本地运算 · 零后端",
+    "localDetail": "所有计算留在浏览器"
   },
   "stats": {
     "parameters": {
@@ -43,6 +49,13 @@
     "title": "Fitting Studio",
     "subtitle": "实时自行车几何与骑手姿态工作台",
     "description": "载入车架几何与原厂把立，按你的身体尺寸调整座垫、座舱与曲柄。侧面姿态、接触点可及性与关键读数随参数实时变化。",
+    "capabilitiesAriaLabel": "核心能力",
+    "tags": {
+      "live": "实时几何",
+      "posture": "姿态模型",
+      "drag": "拖拽交互",
+      "baseline": "基准对比"
+    },
     "highlights": {
       "live": {
         "title": "实时姿态",
@@ -57,8 +70,12 @@
         "description": "固定一个基准姿态，叠加查看每一次调整的差异。"
       }
     },
-    "cta": "进入 Fitting Studio",
+    "cta": "进入工作台",
     "meta": "LIVE · 本地实时计算"
+  },
+  "preview": {
+    "liveModel": "LIVE MODEL",
+    "readout": "STACK {{stack}} · REACH {{reach}}"
   },
   "tools": {
     "eyebrow": "WORKBENCH / ROADMAP",
@@ -76,21 +93,63 @@
       "category": "几何",
       "badge": "PLANNED",
       "description": "并排比较两台车的 Stack、Reach、轴距与 Trail，理解换车或换尺码后的真实差异。",
-      "meta": "即将推出"
+      "meta": "即将推出",
+      "tags": {
+        "geometry": "Stack / Reach",
+        "balance": "轴距 / Trail",
+        "compare": "并排对比"
+      }
     },
     "gearing": {
       "title": "齿比与速度",
       "category": "传动",
       "badge": "PLANNED",
       "description": "按牙盘、飞轮与踏频计算齿比、发展距离，以及各档位下的巡航速度。",
-      "meta": "即将推出"
+      "meta": "即将推出",
+      "tags": {
+        "ratio": "齿比",
+        "speed": "巡航速度",
+        "cadence": "踏频"
+      }
     },
     "tire-pressure": {
       "title": "胎压计算器",
       "category": "轮胎",
       "badge": "PLANNED",
       "description": "结合骑手体重、轮胎宽度与路面条件，给出更贴近实际使用的起步胎压建议。",
-      "meta": "即将推出"
+      "meta": "即将推出",
+      "tags": {
+        "weight": "体重",
+        "width": "胎宽",
+        "surface": "路面条件"
+      }
+    }
+  },
+  "principles": {
+    "ariaLabel": "工程原则",
+    "eyebrow": "ENGINEERING PRINCIPLES",
+    "title": "每一件工具背后的基础约定。",
+    "items": {
+      "precision": {
+        "code": "mm",
+        "title": "毫米坐标精度",
+        "description": "几何与人体尺寸统一使用毫米坐标：BB 为原点，x 向前、y 向上。"
+      },
+      "presets": {
+        "code": "05",
+        "title": "共享车架预设",
+        "description": "马德里与 RC500 原厂几何内置共享，所有工具复用同一套基准。"
+      },
+      "json": {
+        "code": "JSON",
+        "title": "开放 JSON 配置",
+        "description": "配置以 cycle-kit/fitting@1 格式导出、导入或通过链接分享。"
+      },
+      "local": {
+        "code": "100%",
+        "title": "本地隐私计算",
+        "description": "没有后端与账号，所有计算与数据都留在你的浏览器中。"
+      }
     }
   }
 }

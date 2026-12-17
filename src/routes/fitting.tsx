@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/Badge'
 
@@ -8,8 +9,13 @@ export const Route = createFileRoute('/fitting')({
 })
 
 function FittingPlaceholderPage() {
-  const { t } = useTranslation('fitting')
+  const { t, i18n } = useTranslation('fitting')
   const { t: tCommon } = useTranslation('common')
+  const language = i18n.resolvedLanguage ?? i18n.language
+
+  useEffect(() => {
+    document.title = t('meta.title')
+  }, [t, language])
 
   return (
     <section className="flex flex-1 flex-col justify-center py-6">

@@ -1,11 +1,17 @@
 {
-  "eyebrow": "CYCLE KIT / WORKBENCH",
+  "documentTitle": "Cycle Kit — Precision Cycling Toolbox",
+  "eyebrow": "CYCLE KIT / PRECISION CYCLING TOOLBOX",
   "hero": {
     "title": "Turn every millimetre into ",
     "highlight": "a position you can see.",
-    "subtitle": "Cycle Kit is a local-first cycling workbench: start with a live geometry and posture model, then grow into geometry comparison, gearing and tire pressure tools. Every calculation runs in your browser, so each adjustment is instant.",
+    "subtitle": "A local-first toolbox for bike geometry and rider posture: live modelling, frame comparison, gearing and tire pressure — instant in your browser.",
     "primaryCta": "Open Fitting Studio",
     "secondaryCta": "See the workbench roadmap"
+  },
+  "summary": {
+    "ariaLabel": "Toolbox overview",
+    "localBadge": "Local compute · Zero backend",
+    "localDetail": "All calculations stay in your browser"
   },
   "stats": {
     "parameters": {
@@ -43,6 +49,13 @@
     "title": "Fitting Studio",
     "subtitle": "A live bicycle geometry and rider posture workbench",
     "description": "Load a frame geometry and stock stem, then tune saddle, cockpit and crank to your body. Side-view posture, contact reachability and key readouts update as you adjust.",
+    "capabilitiesAriaLabel": "Core capabilities",
+    "tags": {
+      "live": "Live geometry",
+      "posture": "Posture model",
+      "drag": "Drag interaction",
+      "baseline": "Baseline compare"
+    },
     "highlights": {
       "live": {
         "title": "Live posture",
@@ -57,8 +70,12 @@
         "description": "Pin a baseline posture and overlay every adjustment against it."
       }
     },
-    "cta": "Open Fitting Studio",
+    "cta": "Open Studio",
     "meta": "LIVE · Local real-time"
+  },
+  "preview": {
+    "liveModel": "LIVE MODEL",
+    "readout": "STACK {{stack}} · REACH {{reach}}"
   },
   "tools": {
     "eyebrow": "WORKBENCH / ROADMAP",
@@ -76,21 +93,63 @@
       "category": "Geometry",
       "badge": "PLANNED",
       "description": "Compare two bikes side by side on stack, reach, wheelbase and trail to understand what a new frame or size really changes.",
-      "meta": "Coming soon"
+      "meta": "Coming soon",
+      "tags": {
+        "geometry": "Stack / Reach",
+        "balance": "Wheelbase / Trail",
+        "compare": "Side by side"
+      }
     },
     "gearing": {
       "title": "Gear Ratio & Speed",
       "category": "Drivetrain",
       "badge": "PLANNED",
       "description": "Work out gear ratios, development and cruising speed for every gear from chainring, cassette and cadence.",
-      "meta": "Coming soon"
+      "meta": "Coming soon",
+      "tags": {
+        "ratio": "Gear ratio",
+        "speed": "Cruise speed",
+        "cadence": "Cadence"
+      }
     },
     "tire-pressure": {
       "title": "Tire Pressure Calculator",
       "category": "Tires",
       "badge": "PLANNED",
       "description": "Get a realistic starting pressure from rider weight, tire width and surface conditions.",
-      "meta": "Coming soon"
+      "meta": "Coming soon",
+      "tags": {
+        "weight": "Rider weight",
+        "width": "Tire width",
+        "surface": "Surface"
+      }
+    }
+  },
+  "principles": {
+    "ariaLabel": "Engineering principles",
+    "eyebrow": "ENGINEERING PRINCIPLES",
+    "title": "The ground rules behind every tool.",
+    "items": {
+      "precision": {
+        "code": "mm",
+        "title": "Millimetre precision",
+        "description": "Geometry and body dimensions share one millimetre system: BB at origin, x forward, y up."
+      },
+      "presets": {
+        "code": "05",
+        "title": "Shared frame presets",
+        "description": "Madrid and RC500 stock geometries are built in and reused across every tool."
+      },
+      "json": {
+        "code": "JSON",
+        "title": "Open JSON format",
+        "description": "Export, import or share configurations in the cycle-kit/fitting@1 format."
+      },
+      "local": {
+        "code": "100%",
+        "title": "Local by default",
+        "description": "No backend or account; every calculation and all data stay in your browser."
+      }
     }
   }
 }

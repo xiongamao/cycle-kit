@@ -1,5 +1,7 @@
 export type ToolId = 'fitting' | 'compare' | 'gearing' | 'tire-pressure'
 
+export type PlannedToolId = Exclude<ToolId, 'fitting'>
+
 export type ToolStatus = 'live' | 'planned'
 
 export type ToolI18nKey = `tools.${ToolId}`
@@ -13,7 +15,7 @@ export interface LiveToolDefinition {
 }
 
 export interface PlannedToolDefinition {
-  id: ToolId
+  id: PlannedToolId
   index: string
   status: 'planned'
   i18nKey: ToolI18nKey
@@ -32,6 +34,12 @@ export function isLiveTool<T extends ToolDefinition>(
   tool: T,
 ): tool is T & LiveToolDefinition {
   return tool.status === 'live'
+}
+
+export function isPlannedTool<T extends ToolDefinition>(
+  tool: T,
+): tool is T & { id: PlannedToolId; status: 'planned' } {
+  return tool.status === 'planned'
 }
 
 export function getTool(id: ToolId): ToolDefinition | undefined {

@@ -1,0 +1,317 @@
+import { useId, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  calculateFit,
+  computeCamera,
+  createPresetConfiguration,
+  formatParameter,
+  projectPoint,
+  projectY,
+} from '@/features/fitting/domain'
+import type { Point } from '@/features/fitting/domain'
+import { cn } from '@/lib/cn'
+
+const FRAME_BLUE = '#338ced'
+const RIDER_TERRACOTTA = '#e76624'
+const CONTACT_LIME = '#c9f56a'
+
+interface StrokeProps {
+  a: Point
+  b: Point
+  width: number
+  color: string
+  opacity?: number
+}
+
+function Stroke({ a, b, width, color, opacity = 1 }: StrokeProps) {
+  return (
+    <line
+      x1={a.x}
+      y1={a.y}
+      x2={b.x}
+      y2={b.y}
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      opacity={opacity}
+    />
+  )
+}
+
+function PreviewWheel({ center, radius }: { center: Point; radius: number }) {
+  const spokes = Array.from({ length: 12 }, (_, index) => {
+    const angle = (index * Math.PI * 2) / 12
+    return {
+      x: center.x + Math.cos(angle) * radius * 0.84,
+      y: center.y + Math.sin(angle) * radius * 0.84,
+    }
+  })
+
+  return (
+    <g>
+      <circle cx={center.x} cy={center.y} r={radius} fill="none" stroke="#050b09" strokeWidth={5} />
+      <circle
+        cx={center.x}
+        cy={center.y}
+        r={radius}
+        fill="none"
+        stroke="#93a89f"
+        strokeWidth={1.1}
+        opacity={0.72}
+      />
+      <circle
+        cx={center.x}
+        cy={center.y}
+        r={Math.max(1, radius - 4.5)}
+        fill="none"
+        stroke="#2f423a"
+        strokeWidth={1.6}
+      />
+      {spokes.map((end, index) => (
+        <line
+          key={index}
+          x1={center.x}
+          y1={center.y}
+          x2={end.x}
+          y2={end.y}
+          stroke="#5f756b"
+          strokeWidth={0.55}
+          opacity={0.55}
+        />
+      ))}
+      <circle cx={center.x} cy={center.y} r={2.8} fill="#c8d6cf" opacity={0.85} />
+    </g>
+  )
+}
+
+function ContactNode({ point }: { point: Point }) {
+  return (
+    <g>
+      <circle cx={point.x} cy={point.y} r={8.5} fill={CONTACT_LIME} opacity={0.16} />
+      <circle
+        cx={point.x}
+        cy={point.y}
+        r={4.2}
+        fill={CONTACT_LIME}
+        stroke="#111916"
+        strokeWidth={1.5}
+      />
+    </g>
+  )
+}
+
+export interface MiniBikePreviewProps {
+  className?: string
+}
+
+export function MiniBikePreview({ className }: MiniBikePreviewProps) {
+  const { t } = useTranslation('hub')
+  const idPrefix = `hub-preview-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const haloId = `${idPrefix}-halo`
+  const gridId = `${idPrefix}-grid`
+
+  const { fit, camera, stack, reach } = useMemo(() => {
+    const configuration = createPresetConfiguration('madrid-510')
+    const snapshot = calculateFit(configuration)
+    return {
+      fit: snapshot,
+      camera: computeCamera(snapshot, null, { width: 560, height: 360 }),
+      stack: formatParameter(configuration.frame.stack, 0.1),
+      reach: formatParameter(configuration.frame.reach, 0.1),
+    }
+  }, [])
+
+  const frame = fit.frame
+  const rider = fit.rider
+
+  const project = (point: Point) => projectPoint(camera, point)
+
+  const rear = project(frame.rear)
+  const front = project(frame.front)
+  const bb = project(frame.B)
+  const seatTop = project(frame.seatTop)
+  const seatPostTop = project(frame.seatPostTop)
+  const saddle = project(frame.saddle)
+  const headTop = project(frame.T)
+  const headBottom = project(frame.HB)
+  const steerTop = project(frame.steerTop)
+  const bar = project(frame.bar)
+  const hoods = project(frame.hoods)
+  const drops = project(frame.drops)
+  const pedal = project(frame.pedal)
+
+  const hip = project(rider.hip)
+  const shoulder = project(rider.shoulder)
+  const elbow = project(rider.elbow)
+  const hand = project(rider.hand)
+  const knee = project(rider.knee)
+  const foot = project(rider.foot)
+  const head = project(rider.head)
+  const neck = {
+    x: shoulder.x + (head.x - shoulder.x) * 0.42,
+    y: shoulder.y + (head.y - shoulder.y) * 0.42,
+  }
+
+  const groundY = projectY(camera, frame.groundY)
+  const wheelRadius = frame.R * camera.scale
+  const chainringRadius = 47 * camera.scale
+  const dropCurve = {
+    x: hoods.x + 12,
+    y: (hoods.y + drops.y) / 2,
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'relative aspect-[560/360] w-full overflow-hidden rounded-2xl border border-stage-muted/20 bg-stage',
+        className,
+      )}
+    >
+      <svg viewBox="0 0 560 360" className="absolute inset-0 block h-full w-full" focusable="false">
+        <defs>
+          <radialGradient id={haloId} cx="54%" cy="40%" r="68%">
+            <stop offset="0" stopColor="#284136" stopOpacity="0.62" />
+            <stop offset="1" stopColor="#111916" stopOpacity="0" />
+          </radialGradient>
+          <pattern id={gridId} width="36" height="36" patternUnits="userSpaceOnUse">
+            <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#24352e" strokeWidth="0.7" />
+          </pattern>
+        </defs>
+
+        <rect width="560" height="360" fill="#111916" />
+        <rect width="560" height="360" fill={`url(#${haloId})`} />
+        <rect width="560" height="360" fill={`url(#${gridId})`} opacity="0.72" />
+
+        {/* Ground plane and soft contact shadows */}
+        <line x1={0} y1={groundY} x2={560} y2={groundY} stroke="#50675e" strokeWidth={1} opacity={0.62} />
+        <ellipse
+          cx={rear.x}
+          cy={groundY + 2}
+          rx={wheelRadius * 0.8}
+          ry={5}
+          fill="#050b09"
+          opacity={0.55}
+        />
+        <ellipse
+          cx={front.x}
+          cy={groundY + 2}
+          rx={wheelRadius * 0.8}
+          ry={5}
+          fill="#050b09"
+          opacity={0.55}
+        />
+
+        <PreviewWheel center={rear} radius={wheelRadius} />
+        <PreviewWheel center={front} radius={wheelRadius} />
+
+        {/* Chainring */}
+        <circle
+          cx={bb.x}
+          cy={bb.y}
+          r={chainringRadius}
+          fill="none"
+          stroke={FRAME_BLUE}
+          strokeWidth={1.6}
+          opacity={0.5}
+        />
+        <circle
+          cx={bb.x}
+          cy={bb.y}
+          r={29 * camera.scale}
+          fill="none"
+          stroke={FRAME_BLUE}
+          strokeWidth={1.2}
+          opacity={0.35}
+          strokeDasharray="2 3"
+        />
+
+        {/* Frame, fork, cockpit and crank in cobalt blue */}
+        <g>
+          <Stroke a={bb} b={rear} width={3} color={FRAME_BLUE} />
+          <Stroke a={seatTop} b={rear} width={2.6} color={FRAME_BLUE} />
+          <Stroke a={bb} b={seatTop} width={3.4} color={FRAME_BLUE} />
+          <Stroke a={bb} b={headBottom} width={3.6} color={FRAME_BLUE} />
+          <Stroke a={seatTop} b={headTop} width={3.2} color={FRAME_BLUE} />
+          <Stroke a={headTop} b={headBottom} width={3.8} color={FRAME_BLUE} />
+          <Stroke a={headBottom} b={front} width={3} color={FRAME_BLUE} />
+          <Stroke a={headTop} b={steerTop} width={2.4} color={FRAME_BLUE} />
+          <Stroke a={steerTop} b={bar} width={3} color={FRAME_BLUE} />
+          <Stroke a={bb} b={pedal} width={3} color={FRAME_BLUE} />
+          <circle cx={headBottom.x} cy={headBottom.y} r={3.6} fill={FRAME_BLUE} />
+        </g>
+
+        {/* Drop bar and hoods */}
+        <g fill="none" stroke={FRAME_BLUE} strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d={`M ${bar.x} ${bar.y} L ${hoods.x} ${hoods.y} Q ${dropCurve.x} ${dropCurve.y} ${drops.x} ${drops.y}`}
+            strokeWidth={2.8}
+          />
+          <path
+            d={`M ${drops.x} ${drops.y} L ${drops.x - 6} ${drops.y + 1.5}`}
+            strokeWidth={2.2}
+          />
+        </g>
+
+        {/* Seatpost and saddle */}
+        <g>
+          <Stroke a={seatTop} b={seatPostTop} width={2} color="#93a89f" opacity={0.85} />
+          <Stroke a={seatPostTop} b={saddle} width={2} color="#93a89f" opacity={0.85} />
+          <line
+            x1={saddle.x - 9}
+            y1={saddle.y}
+            x2={saddle.x + 4}
+            y2={saddle.y}
+            stroke="#cbd3cc"
+            strokeWidth={3.5}
+            strokeLinecap="round"
+          />
+        </g>
+
+        {/* Translucent terracotta rider silhouette */}
+        <g opacity={0.14} stroke={RIDER_TERRACOTTA} strokeLinecap="round" fill="none">
+          <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} strokeWidth={15} />
+          <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} strokeWidth={14} />
+          <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} strokeWidth={12} />
+          <line x1={shoulder.x} y1={shoulder.y} x2={elbow.x} y2={elbow.y} strokeWidth={10} />
+          <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} strokeWidth={9} />
+        </g>
+        <g>
+          <Stroke a={hip} b={shoulder} width={7} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <Stroke a={shoulder} b={elbow} width={4.5} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <Stroke a={elbow} b={hand} width={3.8} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <Stroke a={hip} b={knee} width={6.5} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <Stroke a={knee} b={foot} width={5.2} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <Stroke a={shoulder} b={neck} width={4.2} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <circle cx={head.x} cy={head.y} r={10} fill={RIDER_TERRACOTTA} opacity={0.14} />
+          <circle
+            cx={head.x}
+            cy={head.y}
+            r={7.2}
+            fill={RIDER_TERRACOTTA}
+            fillOpacity={0.4}
+            stroke={RIDER_TERRACOTTA}
+            strokeOpacity={0.8}
+            strokeWidth={1.3}
+          />
+        </g>
+
+        {/* Acid-lime contact nodes */}
+        <ContactNode point={saddle} />
+        <ContactNode point={hoods} />
+        <ContactNode point={pedal} />
+      </svg>
+
+      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-stage-muted/20 bg-stage-raised/85 px-2.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-[0.14em] text-stage-ink">
+        <span className="relative flex size-1.5">
+          <span className="absolute inline-flex size-full rounded-full bg-accent/60 motion-safe:animate-ping" />
+          <span className="relative inline-flex size-1.5 rounded-full bg-accent" />
+        </span>
+        {t('preview.liveModel')}
+      </span>
+      <span className="tabular-nums absolute bottom-3 right-3 inline-flex items-center rounded-full border border-stage-muted/20 bg-stage-raised/85 px-2.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-[0.04em] text-stage-ink">
+        {t('preview.readout', { stack, reach })}
+      </span>
+    </div>
+  )
+}

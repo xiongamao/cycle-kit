@@ -14,9 +14,9 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-page/80 backdrop-blur-xl supports-[backdrop-filter]:bg-page/70">
-      <div className="mx-auto flex h-16 w-full max-w-[1720px] items-center justify-between gap-3 px-4 sm:h-[68px] sm:gap-4 sm:px-6 lg:px-8">
-        <Link to="/" aria-label={t('brand.homeLabel')} className="shrink-0 rounded-2xl">
-          <BrandMark wordmarkClassName="hidden min-[420px]:flex" />
+      <div className="mx-auto flex h-16 min-w-0 w-full max-w-[1720px] items-center justify-between gap-2 px-3 sm:h-[68px] sm:gap-4 sm:px-6 lg:px-8">
+        <Link to="/" aria-label={t('brand.homeLabel')} className="min-w-0 shrink-0 rounded-2xl">
+          <BrandMark wordmarkClassName="hidden min-[480px]:flex" />
         </Link>
 
         <nav
