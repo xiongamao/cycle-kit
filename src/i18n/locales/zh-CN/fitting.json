@@ -24,10 +24,22 @@
     "helper": "载入车架几何与原厂把立，再按你的身体调整。",
     "selectLabel": "车型与尺码",
     "custom": "自定义配置",
+    "optionLabel": "{{model}} · {{size}}",
     "count": "05",
     "models": {
       "madrid": "马德里",
       "rc500": "RC500"
+    }
+  },
+  "panel": {
+    "ariaLabel": "Fitting 参数",
+    "tabsAriaLabel": "参数分类",
+    "spec": "{{stack}} / {{reach}}",
+    "footnote": "二维简化模型用于相对比较，不替代专业 Bike Fit。",
+    "tabs": {
+      "frame": "车架",
+      "setup": "装配",
+      "rider": "人体"
     }
   },
   "sections": {

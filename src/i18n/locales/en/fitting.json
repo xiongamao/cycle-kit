@@ -24,10 +24,22 @@
     "helper": "Load a frame geometry and stock stem, then adjust it to your body.",
     "selectLabel": "Model and size",
     "custom": "Custom configuration",
+    "optionLabel": "{{model}} · {{size}}",
     "count": "05",
     "models": {
       "madrid": "Madrid",
       "rc500": "RC500"
+    }
+  },
+  "panel": {
+    "ariaLabel": "Fitting parameters",
+    "tabsAriaLabel": "Parameter sections",
+    "spec": "{{stack}} / {{reach}}",
+    "footnote": "A simplified 2D model for relative comparison; it is not a substitute for a professional bike fit.",
+    "tabs": {
+      "frame": "Frame",
+      "setup": "Setup",
+      "rider": "Rider"
     }
   },
   "sections": {

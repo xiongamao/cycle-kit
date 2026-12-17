@@ -1,0 +1,240 @@
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Slider } from '@/components/ui/Slider'
+import {
+  clampParameter,
+  formatParameter,
+  getParameter,
+} from '@/features/fitting/domain'
+import type { ControlDescriptor } from '@/features/fitting/domain'
+import { useFittingStore } from '@/features/fitting/store/useFittingStore'
+import { cn } from '@/lib/cn'
+
+type ControlWithNotePath =
+  | 'frame.seatTube'
+  | 'saddle.saddleLen'
+  | 'saddle.setback'
+  | 'cockpit.stemAng'
+  | 'cockpit.barReach'
+  | 'cockpit.barDrop'
+  | 'rider.inseam'
+  | 'rider.torso'
+  | 'rider.torsoAng'
+  | 'rider.upperArm'
+  | 'rider.foreArm'
+
+const NUMERIC_DRAFT_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)$/
+
+/** Parse a complete number; partial input like "", "-", or "." returns null. */
+function parseNumericDraft(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed || !NUMERIC_DRAFT_PATTERN.test(trimmed)) return null
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export interface ParameterControlProps {
+  control: ControlDescriptor
+}
+
+export function ParameterControl({ control }: ParameterControlProps) {
+  const { t } = useTranslation('fitting')
+  const value = useFittingStore((state) => getParameter(state.configuration, control.path))
+  const setParameterValue = useFittingStore((state) => state.setParameterValue)
+  const applyBatchParameters = useFittingStore((state) => state.applyBatchParameters)
+  const beginBatch = useFittingStore((state) => state.beginBatch)
+  const commitBatch = useFittingStore((state) => state.commitBatch)
+
+  const [draft, setDraft] = useState<string | null>(null)
+  const draftRef = useRef<string | null>(null)
+  const dirtyRef = useRef(false)
+  const editedRef = useRef(false)
+  const lastAppliedValueRef = useRef<number | null>(null)
+  const inputId = `control-${control.path.replace('.', '-')}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+
+  const label = t(`controls.${control.path}.label`)
+  const note = control.hasNote
+    ? t(`controls.${control.path as ControlWithNotePath}.note`)
+    : null
+  const formattedValue = formatParameter(value, control.step)
+
+  // If the store value changes from outside this input (preset change, undo/redo,
+  // slider drag), drop any local draft so blur never overwrites the newer value.
+  useEffect(() => {
+    if (draftRef.current === null) return
+    if (editedRef.current && lastAppliedValueRef.current === value) return
+    draftRef.current = null
+    setDraft(null)
+    editedRef.current = false
+    dirtyRef.current = false
+    lastAppliedValueRef.current = null
+  }, [value])
+
+  // Never strand an active batch if the control unmounts mid-gesture.
+  useEffect(() => {
+    return () => {
+      useFittingStore.getState().commitBatch()
+    }
+  }, [])
+
+  const updateDraft = (next: string | null) => {
+    draftRef.current = next
+    setDraft(next)
+  }
+
+  const applyNumericCandidate = (candidate: number) => {
+    const current = getParameter(useFittingStore.getState().configuration, control.path)
+    const clamped = clampParameter(control.path, candidate)
+    if (clamped === current) return
+    lastAppliedValueRef.current = clamped
+    setParameterValue(control.path, candidate, { recordHistory: !dirtyRef.current })
+    dirtyRef.current = true
+  }
+
+  const handleFocus = () => {
+    dirtyRef.current = false
+    editedRef.current = false
+    lastAppliedValueRef.current = null
+    updateDraft(formatParameter(value, control.step))
+  }
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const nextDraft = event.target.value
+    editedRef.current = true
+    updateDraft(nextDraft)
+    const parsed = parseNumericDraft(nextDraft)
+    if (parsed !== null) applyNumericCandidate(parsed)
+  }
+
+  const commitDraft = () => {
+    const currentDraft = draftRef.current
+    if (currentDraft !== null && editedRef.current) {
+      const parsed = parseNumericDraft(currentDraft)
+      if (parsed !== null) applyNumericCandidate(parsed)
+    }
+    updateDraft(null)
+    dirtyRef.current = false
+    editedRef.current = false
+    lastAppliedValueRef.current = null
+  }
+
+  const handleBlur = () => {
+    commitDraft()
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commitDraft()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      updateDraft(null)
+      dirtyRef.current = false
+      editedRef.current = false
+      lastAppliedValueRef.current = null
+      event.currentTarget.blur()
+    }
+  }
+
+  const handleSliderValueChange = (next: number[]) => {
+    const nextValue = next[0]
+    if (typeof nextValue !== 'number' || !Number.isFinite(nextValue)) return
+    if (useFittingStore.getState().batchStart) {
+      applyBatchParameters([{ path: control.path, value: nextValue }])
+    } else {
+      setParameterValue(control.path, nextValue)
+    }
+  }
+
+  const handleSliderCommit = (next: number[]) => {
+    const nextValue = next[0]
+    if (typeof nextValue === 'number' && Number.isFinite(nextValue)) {
+      if (useFittingStore.getState().batchStart) {
+        applyBatchParameters([{ path: control.path, value: nextValue }])
+      }
+      const current = getParameter(useFittingStore.getState().configuration, control.path)
+      if (clampParameter(control.path, nextValue) !== current) {
+        setParameterValue(control.path, nextValue)
+      }
+    }
+    if (useFittingStore.getState().batchStart) {
+      commitBatch()
+    }
+  }
+
+  const handleSliderPointerEnd = () => {
+    if (useFittingStore.getState().batchStart) {
+      commitBatch()
+    }
+  }
+
+  return (
+    <div className="py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <label htmlFor={inputId} className="block text-[13px] font-medium leading-snug text-ink">
+            {label}
+          </label>
+          {note ? <p className="mt-0.5 text-[11px] leading-snug text-muted">{note}</p> : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <input
+            id={inputId}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            value={draft ?? formattedValue}
+            onFocus={handleFocus}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            onKeyDown={handleKeyDown}
+            className="h-8 w-[72px] rounded-lg border border-line bg-surface-soft px-2 text-right font-mono text-[13px] font-semibold tabular-nums text-ink transition-colors hover:border-line-strong focus:border-ink/40 focus:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frame-blue"
+          />
+          <span className="min-w-5 font-mono text-[11px] text-muted">{control.unit}</span>
+        </div>
+      </div>
+
+      <div className="mt-2.5">
+        <Slider
+          aria-label={label}
+          min={control.min}
+          max={control.max}
+          step={control.step}
+          value={[value]}
+          onPointerDown={() => beginBatch()}
+          onPointerUp={handleSliderPointerEnd}
+          onPointerCancel={handleSliderPointerEnd}
+          onLostPointerCapture={handleSliderPointerEnd}
+          onValueChange={handleSliderValueChange}
+          onValueCommit={handleSliderCommit}
+        />
+      </div>
+
+      {control.options && control.options.length > 0 ? (
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          {control.options.map((option) => {
+            const active = Math.abs(value - option) < 1e-9
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setParameterValue(control.path, option)}
+                className={cn(
+                  'inline-flex h-8 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums leading-none transition-colors duration-150',
+                  active
+                    ? 'border-ink bg-ink text-surface shadow-[0_4px_10px_-6px_rgba(17,25,22,0.55)]'
+                    : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
+                )}
+              >
+                {formatParameter(option, control.step)}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}

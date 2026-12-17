@@ -104,7 +104,7 @@ export const SelectItem = forwardRef<
           <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
         </SelectPrimitive.ItemIndicator>
       </span>
-      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText className="min-w-0 flex-1">{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
   )
 })

@@ -1,0 +1,512 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  cloneConfiguration,
+  createPresetConfiguration,
+} from '@/features/fitting/domain'
+import type { BikeConfiguration } from '@/features/fitting/domain'
+import {
+  FITTING_STORE_KEY,
+  MAX_HISTORY,
+  getInitialFittingState,
+  useFittingStore,
+} from '../useFittingStore'
+
+function resetStore() {
+  localStorage.removeItem(FITTING_STORE_KEY)
+  useFittingStore.setState(getInitialFittingState())
+  localStorage.removeItem(FITTING_STORE_KEY)
+}
+
+describe('useFittingStore', () => {
+  beforeEach(() => {
+    resetStore()
+  })
+
+  it('clamps values, marks custom and records undo history', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 999)
+    let state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(620)
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.history.past).toHaveLength(1)
+    expect(state.history.past[0].configuration.frame.stack).toBe(522)
+    expect(state.history.past[0].selectedPreset).toBe('custom')
+
+    // No-op and non-finite updates never add history entries.
+    useFittingStore.getState().setParameterValue('frame.stack', 999)
+    useFittingStore.getState().setParameterValue('frame.stack', Number.NaN)
+    expect(useFittingStore.getState().history.past).toHaveLength(1)
+
+    // recordHistory: false updates state without pushing undo history.
+    useFittingStore.getState().setParameterValue('frame.reach', 400, { recordHistory: false })
+    state = useFittingStore.getState()
+    expect(state.configuration.frame.reach).toBe(400)
+    expect(state.history.past).toHaveLength(1)
+
+    useFittingStore
+      .getState()
+      .setParameterValue('frame.stack', 560.7000122070312, { recordHistory: false })
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(560.7)
+  })
+
+  it('selects presets while preserving the rider measurements', () => {
+    useFittingStore.getState().setParameterValue('rider.torso', 600)
+    useFittingStore.getState().setParameterValue('rider.torsoAng', 42)
+    useFittingStore.getState().setParameterValue('rider.inseam', 850)
+    useFittingStore.getState().setParameterValue('saddle.saddleLen', 230)
+    useFittingStore.getState().setParameterValue('drivetrain.crankLen', 175)
+    const historyBefore = useFittingStore.getState().history.past.length
+
+    useFittingStore.getState().selectPreset('madrid-470')
+    const state = useFittingStore.getState()
+    const preset = createPresetConfiguration('madrid-470')
+
+    expect(state.selectedPreset).toBe('madrid-470')
+    expect(state.configuration.frame).toEqual(preset.frame)
+    expect(state.configuration.saddle).toEqual(preset.saddle)
+    expect(state.configuration.cockpit).toEqual(preset.cockpit)
+    expect(state.configuration.drivetrain).toEqual(preset.drivetrain)
+    expect(state.configuration.rider).toEqual({
+      torso: 600,
+      torsoAng: 42,
+      upperArm: 335,
+      foreArm: 305,
+      inseam: 850,
+    })
+    expect(state.history.past).toHaveLength(historyBefore + 1)
+    expect(state.history.past.at(-1)?.configuration.saddle.saddleLen).toBe(230)
+
+    useFittingStore.getState().undo()
+    expect(useFittingStore.getState().configuration.saddle.saddleLen).toBe(230)
+    expect(useFittingStore.getState().configuration.rider.torso).toBe(600)
+    expect(useFittingStore.getState().selectedPreset).toBe('custom')
+
+    useFittingStore.getState().selectPreset('rc500-m')
+    expect(useFittingStore.getState().configuration.rider.torso).toBe(600)
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(569)
+
+    const historyBeforeCustom = useFittingStore.getState().history.past.length
+    useFittingStore.getState().selectPreset('custom')
+    const customState = useFittingStore.getState()
+    expect(customState.selectedPreset).toBe('custom')
+    expect(customState.configuration.frame.stack).toBe(569)
+    expect(customState.history.past).toHaveLength(historyBeforeCustom)
+  })
+
+  it('coalesces a continuous batch drag into a single undo entry', () => {
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([{ path: 'saddle.saddleLen', value: 220 }])
+    useFittingStore.getState().applyBatchParameters([
+      { path: 'saddle.saddleLen', value: 230 },
+      { path: 'saddle.setback', value: -10 },
+    ])
+
+    const mid = useFittingStore.getState()
+    expect(mid.history.past).toHaveLength(0)
+    expect(mid.configuration.saddle.saddleLen).toBe(230)
+    expect(mid.configuration.saddle.setback).toBe(-10)
+
+    // A second beginBatch must not overwrite the pre-gesture snapshot.
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([{ path: 'saddle.saddleLen', value: 240 }])
+    useFittingStore.getState().commitBatch()
+
+    const state = useFittingStore.getState()
+    expect(state.history.past).toHaveLength(1)
+    expect(state.history.past[0].configuration.saddle.saddleLen).toBe(180)
+    expect(state.history.past[0].configuration.saddle.setback).toBe(25)
+    expect(state.batchStart).toBeNull()
+    expect(state.selectedPreset).toBe('custom')
+
+    useFittingStore.getState().undo()
+    expect(useFittingStore.getState().configuration.saddle.saddleLen).toBe(180)
+    expect(useFittingStore.getState().configuration.saddle.setback).toBe(25)
+
+    useFittingStore.getState().redo()
+    expect(useFittingStore.getState().configuration.saddle.saddleLen).toBe(240)
+    expect(useFittingStore.getState().configuration.saddle.setback).toBe(-10)
+
+    const historyLength = useFittingStore.getState().history.past.length
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().commitBatch()
+    expect(useFittingStore.getState().history.past).toHaveLength(historyLength)
+  })
+
+  it('coalesces setParameterValue calls made during a batch and handles standalone multi-updates', () => {
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().setParameterValue('frame.stack', 530)
+    useFittingStore.getState().setParameterValue('frame.stack', 540)
+    useFittingStore.getState().commitBatch()
+
+    expect(useFittingStore.getState().history.past).toHaveLength(1)
+    expect(useFittingStore.getState().history.past[0].configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(540)
+
+    useFittingStore.getState().applyBatchParameters([
+      { path: 'cockpit.steerer', value: 10 },
+      { path: 'cockpit.spacers', value: 5 },
+    ])
+    expect(useFittingStore.getState().history.past).toHaveLength(2)
+    expect(useFittingStore.getState().configuration.cockpit.steerer).toBe(10)
+    expect(useFittingStore.getState().configuration.cockpit.spacers).toBe(5)
+  })
+
+  it('records no history when a drag returns to its starting configuration', () => {
+    useFittingStore.getState().selectPreset('madrid-510')
+    const before = useFittingStore.getState()
+    expect(before.history.past).toHaveLength(1)
+    expect(before.selectedPreset).toBe('madrid-510')
+    const startingStack = before.configuration.frame.stack
+
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([{ path: 'frame.stack', value: 540 }])
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(540)
+    useFittingStore
+      .getState()
+      .applyBatchParameters([{ path: 'frame.stack', value: startingStack }])
+    useFittingStore.getState().commitBatch()
+
+    const after = useFittingStore.getState()
+    expect(after.configuration).toEqual(before.configuration)
+    expect(after.selectedPreset).toBe('madrid-510')
+    expect(after.history.past).toHaveLength(1)
+    expect(after.history.future).toHaveLength(0)
+    expect(after.batchStart).toBeNull()
+  })
+
+  it('cancels an active batch before undo and redo without corrupting history', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 530)
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([{ path: 'frame.stack', value: 550 }])
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(550)
+
+    useFittingStore.getState().undo()
+    let state = useFittingStore.getState()
+    expect(state.batchStart).toBeNull()
+    expect(state.configuration.frame.stack).toBe(522)
+    expect(state.history.past).toHaveLength(0)
+    expect(state.history.future).toHaveLength(1)
+    expect(state.history.future[0].configuration.frame.stack).toBe(530)
+
+    useFittingStore.getState().redo()
+    state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(530)
+    expect(state.history.past).toHaveLength(1)
+    expect(state.history.future).toHaveLength(0)
+
+    // Without past history, undo cancels the active drag back to its start.
+    useFittingStore.setState({ history: { past: [], future: [] } })
+    const startingStack = useFittingStore.getState().configuration.frame.stack
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([{ path: 'frame.stack', value: 580 }])
+    useFittingStore.getState().undo()
+    state = useFittingStore.getState()
+    expect(state.batchStart).toBeNull()
+    expect(state.configuration.frame.stack).toBe(startingStack)
+    expect(state.history.past).toHaveLength(0)
+    expect(state.history.future).toHaveLength(0)
+  })
+
+  it('clears stale redo history when loading a configuration without recording history', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 530)
+    useFittingStore.getState().setParameterValue('frame.reach', 400)
+    useFittingStore.getState().undo()
+    expect(useFittingStore.getState().history.past).toHaveLength(1)
+    expect(useFittingStore.getState().history.future).toHaveLength(1)
+
+    const imported = cloneConfiguration()
+    useFittingStore.getState().loadConfiguration(imported, { recordHistory: false })
+    const state = useFittingStore.getState()
+    expect(state.configuration).toEqual(imported)
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.history.past).toHaveLength(1)
+    expect(state.history.future).toHaveLength(0)
+  })
+
+  it('steps undo and redo cleanly and clears redo history on new edits', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 530)
+    useFittingStore.getState().setParameterValue('frame.reach', 400)
+    let state = useFittingStore.getState()
+    expect(state.history.past).toHaveLength(2)
+    expect(state.history.future).toHaveLength(0)
+
+    useFittingStore.getState().undo()
+    state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(530)
+    expect(state.configuration.frame.reach).toBe(390)
+    expect(state.history.future).toHaveLength(1)
+
+    useFittingStore.getState().undo()
+    state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(522)
+    expect(state.history.past).toHaveLength(0)
+    expect(state.history.future).toHaveLength(2)
+
+    useFittingStore.getState().redo()
+    state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(530)
+    expect(state.configuration.frame.reach).toBe(390)
+    expect(state.history.future).toHaveLength(1)
+
+    useFittingStore.getState().setParameterValue('frame.hta', 73)
+    state = useFittingStore.getState()
+    expect(state.history.future).toHaveLength(0)
+    expect(state.configuration.frame.stack).toBe(530)
+    expect(state.configuration.frame.hta).toBe(73)
+  })
+
+  it('caps undo history at MAX_HISTORY entries', () => {
+    for (let index = 0; index < MAX_HISTORY + 12; index += 1) {
+      useFittingStore
+        .getState()
+        .setParameterValue('frame.stack', 480 + index * 0.5, { recordHistory: true })
+    }
+    const state = useFittingStore.getState()
+    expect(state.history.past).toHaveLength(MAX_HISTORY)
+    expect(state.configuration.frame.stack).toBe(480 + (MAX_HISTORY + 11) * 0.5)
+  })
+
+  it('pins a deep-cloned baseline and clears it', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 540)
+    useFittingStore.getState().selectPreset('madrid-490')
+    useFittingStore.getState().pinBaseline()
+
+    const baseline = useFittingStore.getState().baseline
+    expect(baseline).not.toBeNull()
+    expect(baseline?.presetId).toBe('madrid-490')
+    expect(baseline?.configuration.frame.stack).toBe(518.4)
+    expect(baseline?.configuration).not.toBe(useFittingStore.getState().configuration)
+
+    useFittingStore.getState().setParameterValue('frame.stack', 600)
+    expect(useFittingStore.getState().baseline?.configuration.frame.stack).toBe(518.4)
+    expect(baseline?.configuration.frame.stack).toBe(518.4)
+
+    useFittingStore.getState().clearBaseline()
+    expect(useFittingStore.getState().baseline).toBeNull()
+  })
+
+  it('toggles layers and switches the active section', () => {
+    expect(useFittingStore.getState().layers).toEqual({
+      showGrid: true,
+      showRider: true,
+      showAnnotations: true,
+    })
+
+    useFittingStore.getState().toggleLayer('showGrid')
+    useFittingStore.getState().toggleLayer('showRider')
+    expect(useFittingStore.getState().layers).toEqual({
+      showGrid: false,
+      showRider: false,
+      showAnnotations: true,
+    })
+
+    useFittingStore.getState().toggleLayer('showGrid')
+    expect(useFittingStore.getState().layers.showGrid).toBe(true)
+
+    useFittingStore.getState().setActiveSection('rider')
+    expect(useFittingStore.getState().activeSection).toBe('rider')
+  })
+
+  it('resets configuration and rider to defaults with an undoable snapshot', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 560)
+    useFittingStore.getState().setParameterValue('rider.torso', 620)
+    useFittingStore.getState().selectPreset('rc500-m')
+    const before = useFittingStore.getState().configuration
+    const historyBefore = useFittingStore.getState().history.past.length
+
+    useFittingStore.getState().reset()
+    const state = useFittingStore.getState()
+    expect(state.configuration).toEqual(cloneConfiguration())
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.history.past).toHaveLength(historyBefore + 1)
+
+    useFittingStore.getState().undo()
+    expect(useFittingStore.getState().configuration).toEqual(before)
+    expect(useFittingStore.getState().selectedPreset).toBe('rc500-m')
+  })
+
+  it('normalizes loaded configurations for import or URL hydration', () => {
+    const corrupt = {
+      ...cloneConfiguration(),
+      frame: { ...cloneConfiguration().frame, stack: 9999, reach: 300 },
+      rider: { ...cloneConfiguration().rider, torso: 'oops' },
+    } as unknown as BikeConfiguration
+
+    useFittingStore.getState().loadConfiguration(corrupt)
+    let state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(620)
+    expect(state.configuration.frame.reach).toBe(350)
+    expect(state.configuration.rider.torso).toBe(560)
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.history.past).toHaveLength(1)
+
+    const presetConfig = createPresetConfiguration('madrid-510')
+    useFittingStore
+      .getState()
+      .loadConfiguration(presetConfig, { presetId: 'madrid-510', recordHistory: false })
+    state = useFittingStore.getState()
+    expect(state.selectedPreset).toBe('madrid-510')
+    expect(state.configuration).toEqual(presetConfig)
+    expect(state.history.past).toHaveLength(1)
+
+    useFittingStore
+      .getState()
+      .loadConfiguration(presetConfig, { presetId: 'not-a-preset', recordHistory: false })
+    state = useFittingStore.getState()
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.history.past).toHaveLength(1)
+  })
+
+  it('persists only configuration, selectedPreset, activeSection, baseline and layers', () => {
+    useFittingStore.getState().setParameterValue('frame.stack', 540)
+    useFittingStore.getState().setParameterValue('rider.torso', 600)
+    useFittingStore.getState().setActiveSection('setup')
+    useFittingStore.getState().toggleLayer('showGrid')
+    useFittingStore.getState().pinBaseline()
+    useFittingStore.getState().setParameterValue('frame.reach', 400)
+
+    const raw = localStorage.getItem(FITTING_STORE_KEY)
+    expect(raw).not.toBeNull()
+    const persisted = JSON.parse(raw ?? '{}') as { state?: Record<string, unknown> }
+    expect(Object.keys(persisted.state ?? {}).sort()).toEqual([
+      'activeSection',
+      'baseline',
+      'configuration',
+      'layers',
+      'selectedPreset',
+    ])
+    expect(persisted.state?.history).toBeUndefined()
+    expect(persisted.state?.batchStart).toBeUndefined()
+    expect((persisted.state?.configuration as BikeConfiguration).frame.stack).toBe(540)
+    expect((persisted.state?.configuration as BikeConfiguration).frame.reach).toBe(400)
+    expect((persisted.state?.configuration as BikeConfiguration).rider.torso).toBe(600)
+    expect(persisted.state?.selectedPreset).toBe('custom')
+    expect(persisted.state?.activeSection).toBe('setup')
+    expect((persisted.state?.layers as Record<string, unknown>).showGrid).toBe(false)
+    expect((persisted.state?.baseline as { presetId: string }).presetId).toBe('custom')
+  })
+
+  it('safely normalizes corrupted persisted state on rehydration', async () => {
+    localStorage.setItem(
+      FITTING_STORE_KEY,
+      JSON.stringify({
+        state: {
+          configuration: {
+            frame: { stack: 99999, reach: 'broken', hta: 120 },
+            rider: { torso: 123456, upperArm: null, inseam: -50 },
+          },
+          selectedPreset: 'ghost-preset',
+          activeSection: 'bogus',
+          baseline: {
+            configuration: { frame: { stack: -50 }, saddle: { setback: 999 } },
+            presetId: 'ghost-preset',
+          },
+          layers: { showGrid: false, showRider: 'yes', showAnnotations: null },
+          history: { past: [{ configuration: {}, selectedPreset: 'x' }], future: [] },
+        },
+        version: 0,
+      }),
+    )
+
+    await useFittingStore.persist.rehydrate()
+    const state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(620)
+    expect(state.configuration.frame.reach).toBe(390)
+    expect(state.configuration.frame.hta).toBe(76)
+    expect(state.configuration.rider.torso).toBe(640)
+    expect(state.configuration.rider.upperArm).toBe(335)
+    expect(state.configuration.rider.inseam).toBe(720)
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.activeSection).toBe('frame')
+    expect(state.baseline).not.toBeNull()
+    expect(state.baseline?.configuration.frame.stack).toBe(470)
+    expect(state.baseline?.configuration.saddle.setback).toBe(60)
+    expect(state.baseline?.presetId).toBe('custom')
+    expect(state.layers).toEqual({ showGrid: false, showRider: true, showAnnotations: true })
+    expect(state.history.past).toHaveLength(0)
+    expect(state.history.future).toHaveLength(0)
+  })
+
+  it('reconciles persisted preset ids and drops an empty baseline on rehydration', async () => {
+    const presetConfig = createPresetConfiguration('madrid-510')
+    const withCustomRider: BikeConfiguration = {
+      ...presetConfig,
+      rider: { ...presetConfig.rider, torso: 600 },
+    }
+    localStorage.setItem(
+      FITTING_STORE_KEY,
+      JSON.stringify({
+        state: {
+          configuration: withCustomRider,
+          selectedPreset: 'madrid-510',
+          activeSection: 'setup',
+          baseline: { configuration: {}, presetId: 'madrid-470' },
+          layers: { showGrid: true, showRider: false, showAnnotations: true },
+        },
+        version: 0,
+      }),
+    )
+
+    await useFittingStore.persist.rehydrate()
+    const state = useFittingStore.getState()
+    expect(state.configuration).toEqual(withCustomRider)
+    expect(state.selectedPreset).toBe('madrid-510')
+    expect(state.activeSection).toBe('setup')
+    expect(state.layers).toEqual({ showGrid: true, showRider: false, showAnnotations: true })
+    expect(state.baseline).toBeNull()
+  })
+
+  it('falls back to custom when persisted preset ids do not match their configuration', async () => {
+    localStorage.setItem(
+      FITTING_STORE_KEY,
+      JSON.stringify({
+        state: {
+          configuration: { frame: { stack: 530 } },
+          selectedPreset: 'madrid-510',
+          baseline: {
+            configuration: cloneConfiguration(),
+            presetId: 'madrid-470',
+          },
+        },
+        version: 0,
+      }),
+    )
+
+    await useFittingStore.persist.rehydrate()
+    const state = useFittingStore.getState()
+    expect(state.configuration.frame.stack).toBe(530)
+    expect(state.configuration.frame.reach).toBe(390)
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.activeSection).toBe('frame')
+    expect(state.layers).toEqual({ showGrid: true, showRider: true, showAnnotations: true })
+    expect(state.baseline).not.toBeNull()
+    expect(state.baseline?.configuration).toEqual(cloneConfiguration())
+    expect(state.baseline?.presetId).toBe('custom')
+
+    // A baseline whose dimensions match its preset keeps that preset id.
+    localStorage.setItem(
+      FITTING_STORE_KEY,
+      JSON.stringify({
+        state: {
+          configuration: cloneConfiguration(),
+          selectedPreset: 'custom',
+          baseline: {
+            configuration: createPresetConfiguration('rc500-m'),
+            presetId: 'rc500-m',
+          },
+        },
+        version: 0,
+      }),
+    )
+    await useFittingStore.persist.rehydrate()
+    expect(useFittingStore.getState().baseline?.presetId).toBe('rc500-m')
+  })
+
+  it('does not throw when persisted JSON is malformed', async () => {
+    localStorage.setItem(FITTING_STORE_KEY, '{not valid json')
+    await expect(useFittingStore.persist.rehydrate()).resolves.toBeUndefined()
+    const state = useFittingStore.getState()
+    expect(state.configuration).toEqual(cloneConfiguration())
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.history.past).toHaveLength(0)
+  })
+})
