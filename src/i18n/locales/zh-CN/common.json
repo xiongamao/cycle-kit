@@ -1,0 +1,54 @@
+{
+  "brand": {
+    "homeLabel": "Cycle Kit 首页",
+    "name": "CYCLE/KIT",
+    "subtitle": "FITTING STUDIO"
+  },
+  "nav": {
+    "ariaLabel": "主导航",
+    "hub": "Hub",
+    "fitting": "Fitting Studio"
+  },
+  "language": {
+    "ariaLabel": "切换界面语言",
+    "zh": "中文",
+    "en": "EN"
+  },
+  "status": {
+    "localRealtime": "本地实时计算",
+    "live": "LIVE",
+    "planned": "PLANNED"
+  },
+  "actions": {
+    "undo": "撤销",
+    "redo": "重做",
+    "import": "导入",
+    "export": "导出",
+    "share": "分享",
+    "reset": "重置",
+    "copy": "复制",
+    "close": "关闭"
+  },
+  "tools": {
+    "fitting": {
+      "title": "Fitting Studio"
+    },
+    "compare": {
+      "title": "车架几何对比"
+    },
+    "gearing": {
+      "title": "齿比与速度"
+    },
+    "tire-pressure": {
+      "title": "胎压计算器"
+    }
+  },
+  "footer": {
+    "tagline": "CYCLE KIT · FITTING STUDIO",
+    "motto": "GEOMETRY × HUMAN × MOTION"
+  },
+  "toast": {
+    "genericError": "操作失败，请重试。",
+    "copied": "已复制到剪贴板"
+  }
+}

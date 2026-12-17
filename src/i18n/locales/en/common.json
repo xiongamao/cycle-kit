@@ -1,0 +1,54 @@
+{
+  "brand": {
+    "homeLabel": "Cycle Kit home",
+    "name": "CYCLE/KIT",
+    "subtitle": "FITTING STUDIO"
+  },
+  "nav": {
+    "ariaLabel": "Primary navigation",
+    "hub": "Hub",
+    "fitting": "Fitting Studio"
+  },
+  "language": {
+    "ariaLabel": "Switch interface language",
+    "zh": "中文",
+    "en": "EN"
+  },
+  "status": {
+    "localRealtime": "Local real-time",
+    "live": "LIVE",
+    "planned": "PLANNED"
+  },
+  "actions": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "import": "Import",
+    "export": "Export",
+    "share": "Share",
+    "reset": "Reset",
+    "copy": "Copy",
+    "close": "Close"
+  },
+  "tools": {
+    "fitting": {
+      "title": "Fitting Studio"
+    },
+    "compare": {
+      "title": "Frame Geometry Compare"
+    },
+    "gearing": {
+      "title": "Gear Ratio & Speed"
+    },
+    "tire-pressure": {
+      "title": "Tire Pressure Calculator"
+    }
+  },
+  "footer": {
+    "tagline": "CYCLE KIT · FITTING STUDIO",
+    "motto": "GEOMETRY × HUMAN × MOTION"
+  },
+  "toast": {
+    "genericError": "Something went wrong. Please try again.",
+    "copied": "Copied to clipboard"
+  }
+}

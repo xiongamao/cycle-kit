@@ -1,0 +1,281 @@
+{
+  "hero": {
+    "eyebrow": "FITTING STUDIO / LIVE MODEL",
+    "title": "Find your ",
+    "highlight": "riding position.",
+    "subtitle": "Connect frame geometry with body dimensions. Every adjustment is visible in real time.",
+    "placeholder": "The Fitting workspace will be wired in a later step."
+  },
+  "status": {
+    "label": "Fit status",
+    "reachable": "Reachable contacts",
+    "armProblem": "Arms out of reach",
+    "legProblem": "Legs out of reach",
+    "armUnreachable": "Arms cannot reach the hoods",
+    "legUnreachable": "Legs cannot reach the pedals",
+    "bothUnreachable": "Arms and legs are out of reach"
+  },
+  "presets": {
+    "eyebrow": "FRAME LIBRARY",
+    "title": "Model & size",
+    "helper": "Load a frame geometry and stock stem, then adjust it to your body.",
+    "selectLabel": "Model and size",
+    "custom": "Custom configuration",
+    "count": "05",
+    "models": {
+      "madrid": "Madrid",
+      "rc500": "RC500"
+    }
+  },
+  "sections": {
+    "frame": {
+      "title": "Frame geometry",
+      "description": "Defines the frame itself. Dragging contact points never changes these dimensions."
+    },
+    "setup": {
+      "title": "Setup",
+      "description": "Adjust saddle, cockpit and crank while the frame geometry stays fixed."
+    },
+    "rider": {
+      "title": "Body dimensions",
+      "description": "Use a simplified 2D model to inspect posture and contact reachability."
+    }
+  },
+  "groups": {
+    "core": "Core dimensions",
+    "anglesFork": "Angles & fork",
+    "rearTriangle": "Rear triangle",
+    "saddlePos": "Saddle position",
+    "cockpitBar": "Stem & bar",
+    "pedaling": "Pedaling",
+    "lowerBody": "Lower body",
+    "torso": "Torso",
+    "arms": "Arms"
+  },
+  "controls": {
+    "frame": {
+      "stack": {
+        "label": "Stack height"
+      },
+      "reach": {
+        "label": "Reach"
+      },
+      "seatTube": {
+        "label": "Seat tube length",
+        "note": "BB → top of tube"
+      },
+      "htLen": {
+        "label": "Head tube length"
+      },
+      "hta": {
+        "label": "Head tube angle"
+      },
+      "sta": {
+        "label": "Seat tube angle"
+      },
+      "forkRake": {
+        "label": "Fork offset"
+      },
+      "cs": {
+        "label": "Chainstay length"
+      },
+      "bbDrop": {
+        "label": "BB drop"
+      }
+    },
+    "saddle": {
+      "saddleLen": {
+        "label": "Seatpost exposure",
+        "note": "Saddle height"
+      },
+      "setback": {
+        "label": "Saddle setback",
+        "note": "Forward − / Back +"
+      }
+    },
+    "cockpit": {
+      "steerer": {
+        "label": "Steerer exposure"
+      },
+      "spacers": {
+        "label": "Spacer stack"
+      },
+      "stemLen": {
+        "label": "Stem length"
+      },
+      "stemAng": {
+        "label": "Stem angle",
+        "note": "Up + / Down −"
+      },
+      "barReach": {
+        "label": "Bar reach",
+        "note": "To hoods"
+      },
+      "barDrop": {
+        "label": "Bar drop",
+        "note": "To drops"
+      }
+    },
+    "drivetrain": {
+      "crankLen": {
+        "label": "Crank length"
+      },
+      "crankAngle": {
+        "label": "Crank angle"
+      }
+    },
+    "rider": {
+      "inseam": {
+        "label": "Inseam",
+        "note": "Hip → ankle"
+      },
+      "torso": {
+        "label": "Torso length",
+        "note": "Hip → shoulder"
+      },
+      "torsoAng": {
+        "label": "Torso angle",
+        "note": "From horizontal"
+      },
+      "upperArm": {
+        "label": "Upper arm",
+        "note": "Shoulder → elbow"
+      },
+      "foreArm": {
+        "label": "Forearm",
+        "note": "Elbow → wrist"
+      }
+    }
+  },
+  "kpis": {
+    "sectionTitle": "Key readouts",
+    "sectionSubtitle": "Updated live with every adjustment",
+    "delta": "vs baseline",
+    "deltaAriaLabel": "Change relative to baseline",
+    "state": {
+      "neutral": "Live",
+      "good": "Good",
+      "critical": "Check"
+    },
+    "saddleToHood": {
+      "label": "Saddle-to-hood drop",
+      "description": "Saddle − hoods · positive means the saddle sits higher",
+      "unit": "mm"
+    },
+    "torsoAngle": {
+      "label": "Torso angle",
+      "description": "Torso from horizontal · lower is more aero",
+      "unit": "°",
+      "good": "Arms reach",
+      "critical": "Arms out of reach"
+    },
+    "kneeAngle": {
+      "label": "Knee angle",
+      "description": "Knee joint angle at the current crank position",
+      "unit": "°",
+      "good": "Legs reach",
+      "critical": "Legs out of reach"
+    },
+    "armMargin": {
+      "label": "Arm margin",
+      "description": "Upper arm + forearm − shoulder-to-hood distance",
+      "unit": "mm",
+      "good": "Within reach",
+      "critical": "Out of range"
+    }
+  },
+  "ghost": {
+    "ariaLabel": "Ghost comparison",
+    "pin": "Pin baseline",
+    "clear": "Clear baseline",
+    "baseline": "Baseline",
+    "pinnedToast": "Current pose pinned as baseline",
+    "clearedToast": "Baseline comparison cleared"
+  },
+  "stage": {
+    "ariaLabel": "Live fitting view",
+    "liveBadge": "LIVE",
+    "chips": {
+      "stack": "STACK",
+      "reach": "REACH",
+      "wheelbase": "WHEELBASE",
+      "trail": "TRAIL",
+      "stemAngle": "STEM ANGLE"
+    },
+    "toolbar": {
+      "ariaLabel": "Stage display and export",
+      "grid": "Grid",
+      "rider": "Rider",
+      "annotations": "Annotations",
+      "exportPng": "Export PNG",
+      "exportSvg": "Export SVG"
+    },
+    "legend": {
+      "ariaLabel": "Legend",
+      "frame": "Frame",
+      "rider": "Rider",
+      "handle": "Drag handle"
+    },
+    "dragHint": "Drag the saddle, shoulder or pedal to change the pose directly"
+  },
+  "svg": {
+    "title": "Bicycle geometry and rider posture",
+    "description": "Blue frame, orange rider and green draggable contact handles. Every value can also be tuned in the parameter panel.",
+    "annotations": {
+      "rearAxle": "Rear Axle",
+      "frontAxle": "Front Axle",
+      "bb": "BB",
+      "torso": "Torso {{value}}°",
+      "knee": "Knee {{value}}°",
+      "hoods": "Hoods · Calc",
+      "saddle": "Saddle · Drag",
+      "pedal": "Pedal · Drag",
+      "torsoDrag": "Torso · Drag"
+    },
+    "warnings": {
+      "arm": "⚠ Arms can't reach the hoods",
+      "leg": "⚠ Legs can't reach the pedals"
+    },
+    "handles": {
+      "saddle": "Drag the saddle to adjust height and fore/aft position",
+      "pedal": "Drag the pedal to adjust the crank angle",
+      "torso": "Drag the shoulder to adjust the torso angle"
+    }
+  },
+  "notes": {
+    "title": "How to read this fitting view",
+    "saddle": {
+      "title": "Saddle and frame are independent",
+      "body": "Seat tube length is a fixed frame dimension; seatpost exposure only moves the saddle and leaves the frame unchanged."
+    },
+    "stem": {
+      "title": "Stem uses its actual rise",
+      "body": "Actual rise = (90° − head tube angle) + nominal stem angle. Hood position is calculated from both stem and bar."
+    },
+    "angles": {
+      "title": "Angles and reachability",
+      "body": "A smaller torso angle is more aero, and you can drag the shoulder directly to adjust it. Knee angle is the joint angle at the current crank position. Red warnings mean a contact point is outside the model's reach."
+    }
+  },
+  "toasts": {
+    "exportedJson": "Configuration exported as JSON",
+    "exportedPng": "Scene exported as PNG",
+    "exportedSvg": "Scene exported as SVG",
+    "imported": "Configuration imported; missing parameters use defaults",
+    "shareLinkCopied": "Share link copied to clipboard",
+    "resetDone": "Default parameters restored",
+    "presetApplied": "Preset loaded: {{name}}",
+    "baselinePinned": "Current pose pinned as baseline",
+    "baselineCleared": "Baseline comparison cleared",
+    "undoDone": "Last adjustment undone",
+    "redoDone": "Adjustment redone"
+  },
+  "errors": {
+    "importFailed": "Import failed: {{message}}",
+    "INVALID_JSON": "The file is not valid JSON.",
+    "NO_VALID_PARAMETERS": "No recognizable fitting parameters were found in the file.",
+    "shareFailed": "Could not create a share link.",
+    "exportPngFailed": "Could not export PNG.",
+    "exportSvgFailed": "Could not export SVG."
+  }
+}

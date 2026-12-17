@@ -1,0 +1,39 @@
+export type ToolId = 'fitting' | 'compare' | 'gearing' | 'tire-pressure'
+
+export type ToolStatus = 'live' | 'planned'
+
+export type ToolI18nKey = `tools.${ToolId}`
+
+export interface LiveToolDefinition {
+  id: ToolId
+  index: string
+  status: 'live'
+  i18nKey: ToolI18nKey
+  to: '/fitting'
+}
+
+export interface PlannedToolDefinition {
+  id: ToolId
+  index: string
+  status: 'planned'
+  i18nKey: ToolI18nKey
+}
+
+export type ToolDefinition = LiveToolDefinition | PlannedToolDefinition
+
+export const TOOL_REGISTRY = [
+  { id: 'fitting', index: '01', status: 'live', i18nKey: 'tools.fitting', to: '/fitting' },
+  { id: 'compare', index: '02', status: 'planned', i18nKey: 'tools.compare' },
+  { id: 'gearing', index: '03', status: 'planned', i18nKey: 'tools.gearing' },
+  { id: 'tire-pressure', index: '04', status: 'planned', i18nKey: 'tools.tire-pressure' },
+] as const satisfies readonly ToolDefinition[]
+
+export function isLiveTool<T extends ToolDefinition>(
+  tool: T,
+): tool is T & LiveToolDefinition {
+  return tool.status === 'live'
+}
+
+export function getTool(id: ToolId): ToolDefinition | undefined {
+  return TOOL_REGISTRY.find((tool) => tool.id === id)
+}

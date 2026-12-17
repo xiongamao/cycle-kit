@@ -1,0 +1,96 @@
+{
+  "eyebrow": "CYCLE KIT / WORKBENCH",
+  "hero": {
+    "title": "把每一个毫米，",
+    "highlight": "变成看得见的姿态。",
+    "subtitle": "Cycle Kit 是一套本地优先的骑行工坊：从实时几何与姿态模型出发，逐步覆盖几何对比、齿比速度与胎压决策。所有计算都在浏览器内完成，调整即所得。",
+    "primaryCta": "打开 Fitting Studio",
+    "secondaryCta": "查看工坊路线图"
+  },
+  "stats": {
+    "parameters": {
+      "value": "24",
+      "label": "实时参数",
+      "detail": "车架 · 装配 · 人体"
+    },
+    "tools": {
+      "value": "04",
+      "label": "工坊工具",
+      "detail": "1 个已上线 · 3 个规划中"
+    },
+    "local": {
+      "value": "100%",
+      "label": "本地计算",
+      "detail": "无需账号 · 数据留在设备"
+    }
+  },
+  "promises": {
+    "realtime": {
+      "title": "实时联动",
+      "description": "拖动任何一个接触点，几何、姿态与读数同步更新。"
+    },
+    "local": {
+      "title": "本地优先",
+      "description": "没有账号与云端依赖，配置与分享链接都留在浏览器里。"
+    },
+    "comparable": {
+      "title": "可比较的读数",
+      "description": "用统一的模型与单位观察变化，让调整前后有据可依。"
+    }
+  },
+  "featured": {
+    "eyebrow": "FEATURED TOOL / 01",
+    "title": "Fitting Studio",
+    "subtitle": "实时自行车几何与骑手姿态工作台",
+    "description": "载入车架几何与原厂把立，按你的身体尺寸调整座垫、座舱与曲柄。侧面姿态、接触点可及性与关键读数随参数实时变化。",
+    "highlights": {
+      "live": {
+        "title": "实时姿态",
+        "description": "车架、骑手与读数在同一侧视图里联动。"
+      },
+      "drag": {
+        "title": "直接拖拽",
+        "description": "拖动座垫、脚踏或肩部，直接改变接触点与角度。"
+      },
+      "ghost": {
+        "title": "基准对比",
+        "description": "固定一个基准姿态，叠加查看每一次调整的差异。"
+      }
+    },
+    "cta": "进入 Fitting Studio",
+    "meta": "LIVE · 本地实时计算"
+  },
+  "tools": {
+    "eyebrow": "WORKBENCH / ROADMAP",
+    "title": "更多工坊工具",
+    "subtitle": "围绕车架、传动与轮胎的日常决策，逐步补齐。",
+    "fitting": {
+      "title": "Fitting Studio",
+      "category": "姿态与几何",
+      "badge": "LIVE",
+      "description": "调整车架、座舱与人体尺寸，实时查看侧面姿态、可及性与关键读数。",
+      "cta": "打开工具"
+    },
+    "compare": {
+      "title": "车架几何对比",
+      "category": "几何",
+      "badge": "PLANNED",
+      "description": "并排比较两台车的 Stack、Reach、轴距与 Trail，理解换车或换尺码后的真实差异。",
+      "meta": "即将推出"
+    },
+    "gearing": {
+      "title": "齿比与速度",
+      "category": "传动",
+      "badge": "PLANNED",
+      "description": "按牙盘、飞轮与踏频计算齿比、发展距离，以及各档位下的巡航速度。",
+      "meta": "即将推出"
+    },
+    "tire-pressure": {
+      "title": "胎压计算器",
+      "category": "轮胎",
+      "badge": "PLANNED",
+      "description": "结合骑手体重、轮胎宽度与路面条件，给出更贴近实际使用的起步胎压建议。",
+      "meta": "即将推出"
+    }
+  }
+}

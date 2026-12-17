@@ -1,0 +1,96 @@
+{
+  "eyebrow": "CYCLE KIT / WORKBENCH",
+  "hero": {
+    "title": "Turn every millimetre into ",
+    "highlight": "a position you can see.",
+    "subtitle": "Cycle Kit is a local-first cycling workbench: start with a live geometry and posture model, then grow into geometry comparison, gearing and tire pressure tools. Every calculation runs in your browser, so each adjustment is instant.",
+    "primaryCta": "Open Fitting Studio",
+    "secondaryCta": "See the workbench roadmap"
+  },
+  "stats": {
+    "parameters": {
+      "value": "24",
+      "label": "Live parameters",
+      "detail": "Frame · Setup · Rider"
+    },
+    "tools": {
+      "value": "04",
+      "label": "Workbench tools",
+      "detail": "1 live · 3 planned"
+    },
+    "local": {
+      "value": "100%",
+      "label": "Local compute",
+      "detail": "No account · Data stays on device"
+    }
+  },
+  "promises": {
+    "realtime": {
+      "title": "Live feedback",
+      "description": "Drag any contact point and geometry, posture and readouts update together."
+    },
+    "local": {
+      "title": "Local first",
+      "description": "No accounts or cloud dependencies; configurations and share links stay in your browser."
+    },
+    "comparable": {
+      "title": "Comparable readouts",
+      "description": "One consistent model and set of units, so before-and-after changes are easy to judge."
+    }
+  },
+  "featured": {
+    "eyebrow": "FEATURED TOOL / 01",
+    "title": "Fitting Studio",
+    "subtitle": "A live bicycle geometry and rider posture workbench",
+    "description": "Load a frame geometry and stock stem, then tune saddle, cockpit and crank to your body. Side-view posture, contact reachability and key readouts update as you adjust.",
+    "highlights": {
+      "live": {
+        "title": "Live posture",
+        "description": "Frame, rider and readouts stay in sync on one side view."
+      },
+      "drag": {
+        "title": "Direct dragging",
+        "description": "Drag the saddle, pedal or shoulder to change contact points and angles directly."
+      },
+      "ghost": {
+        "title": "Baseline compare",
+        "description": "Pin a baseline posture and overlay every adjustment against it."
+      }
+    },
+    "cta": "Open Fitting Studio",
+    "meta": "LIVE · Local real-time"
+  },
+  "tools": {
+    "eyebrow": "WORKBENCH / ROADMAP",
+    "title": "More workbench tools",
+    "subtitle": "Everyday decisions around frames, drivetrains and tires, arriving step by step.",
+    "fitting": {
+      "title": "Fitting Studio",
+      "category": "Posture & geometry",
+      "badge": "LIVE",
+      "description": "Tune frame, cockpit and body dimensions while watching side-view posture, reachability and key readouts in real time.",
+      "cta": "Open tool"
+    },
+    "compare": {
+      "title": "Frame Geometry Compare",
+      "category": "Geometry",
+      "badge": "PLANNED",
+      "description": "Compare two bikes side by side on stack, reach, wheelbase and trail to understand what a new frame or size really changes.",
+      "meta": "Coming soon"
+    },
+    "gearing": {
+      "title": "Gear Ratio & Speed",
+      "category": "Drivetrain",
+      "badge": "PLANNED",
+      "description": "Work out gear ratios, development and cruising speed for every gear from chainring, cassette and cadence.",
+      "meta": "Coming soon"
+    },
+    "tire-pressure": {
+      "title": "Tire Pressure Calculator",
+      "category": "Tires",
+      "badge": "PLANNED",
+      "description": "Get a realistic starting pressure from rider weight, tire width and surface conditions.",
+      "meta": "Coming soon"
+    }
+  }
+}

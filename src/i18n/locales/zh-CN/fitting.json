@@ -1,0 +1,281 @@
+{
+  "hero": {
+    "eyebrow": "FITTING STUDIO / LIVE MODEL",
+    "title": "找到你的",
+    "highlight": "骑行姿态。",
+    "subtitle": "连接车架几何与身体尺寸。每一次调整，都实时可见。",
+    "placeholder": "Fitting 工作台将在后续步骤接入。"
+  },
+  "status": {
+    "label": "贴合状态",
+    "reachable": "接触点可及",
+    "armProblem": "手臂不可及",
+    "legProblem": "腿部不可及",
+    "armUnreachable": "手臂超出可及范围",
+    "legUnreachable": "腿部超出可及范围",
+    "bothUnreachable": "手臂与腿部超出可及范围"
+  },
+  "presets": {
+    "eyebrow": "FRAME LIBRARY",
+    "title": "车型与尺码",
+    "helper": "载入车架几何与原厂把立，再按你的身体调整。",
+    "selectLabel": "车型与尺码",
+    "custom": "自定义配置",
+    "count": "05",
+    "models": {
+      "madrid": "马德里",
+      "rc500": "RC500"
+    }
+  },
+  "sections": {
+    "frame": {
+      "title": "车架几何",
+      "description": "定义车架本体。拖动接触点不会改变这些尺寸。"
+    },
+    "setup": {
+      "title": "装配设定",
+      "description": "调整座垫、座舱与曲柄，车架几何保持不动。"
+    },
+    "rider": {
+      "title": "人体尺寸",
+      "description": "以简化二维模型观察姿态与接触点的可及性。"
+    }
+  },
+  "groups": {
+    "core": "核心尺寸",
+    "anglesFork": "角度与前叉",
+    "rearTriangle": "后三角",
+    "saddlePos": "座垫位置",
+    "cockpitBar": "把立与弯把",
+    "pedaling": "踩踏",
+    "lowerBody": "下肢",
+    "torso": "躯干",
+    "arms": "手臂"
+  },
+  "controls": {
+    "frame": {
+      "stack": {
+        "label": "Stack 堆高"
+      },
+      "reach": {
+        "label": "Reach 前伸"
+      },
+      "seatTube": {
+        "label": "立管长度",
+        "note": "BB → 管顶"
+      },
+      "htLen": {
+        "label": "头管长度"
+      },
+      "hta": {
+        "label": "头管角"
+      },
+      "sta": {
+        "label": "座管角"
+      },
+      "forkRake": {
+        "label": "前叉 Offset"
+      },
+      "cs": {
+        "label": "后下叉"
+      },
+      "bbDrop": {
+        "label": "BB 下沉"
+      }
+    },
+    "saddle": {
+      "saddleLen": {
+        "label": "座杆外露",
+        "note": "座垫高度"
+      },
+      "setback": {
+        "label": "座垫前后位移",
+        "note": "前 − / 后 +"
+      }
+    },
+    "cockpit": {
+      "steerer": {
+        "label": "舵管外露高度"
+      },
+      "spacers": {
+        "label": "垫圈高度"
+      },
+      "stemLen": {
+        "label": "把立长度"
+      },
+      "stemAng": {
+        "label": "把立标称角",
+        "note": "上扬 + / 下压 −"
+      },
+      "barReach": {
+        "label": "弯把 Reach",
+        "note": "至手变"
+      },
+      "barDrop": {
+        "label": "弯把 Drop",
+        "note": "下把位"
+      }
+    },
+    "drivetrain": {
+      "crankLen": {
+        "label": "曲柄长度"
+      },
+      "crankAngle": {
+        "label": "曲柄角度"
+      }
+    },
+    "rider": {
+      "inseam": {
+        "label": "跨高",
+        "note": "髋 → 踝"
+      },
+      "torso": {
+        "label": "上身高",
+        "note": "髋 → 肩"
+      },
+      "torsoAng": {
+        "label": "躯干前倾角",
+        "note": "与水平线夹角"
+      },
+      "upperArm": {
+        "label": "上臂长",
+        "note": "肩 → 肘"
+      },
+      "foreArm": {
+        "label": "前臂长",
+        "note": "肘 → 腕"
+      }
+    }
+  },
+  "kpis": {
+    "sectionTitle": "关键读数",
+    "sectionSubtitle": "随参数实时更新",
+    "delta": "较基准",
+    "deltaAriaLabel": "相对基准的变化",
+    "state": {
+      "neutral": "实时",
+      "good": "正常",
+      "critical": "注意"
+    },
+    "saddleToHood": {
+      "label": "手变落差",
+      "description": "座垫 − 手变 · 正值为座垫更高",
+      "unit": "mm"
+    },
+    "torsoAngle": {
+      "label": "躯干角",
+      "description": "躯干与水平线夹角 · 越小越趴",
+      "unit": "°",
+      "good": "手臂可及",
+      "critical": "手臂不可及"
+    },
+    "kneeAngle": {
+      "label": "膝角",
+      "description": "当前曲柄角度下的膝关节夹角",
+      "unit": "°",
+      "good": "腿部可及",
+      "critical": "腿部不可及"
+    },
+    "armMargin": {
+      "label": "手臂余量",
+      "description": "上臂 + 前臂 − 肩到手变距离",
+      "unit": "mm",
+      "good": "可触及",
+      "critical": "超出范围"
+    }
+  },
+  "ghost": {
+    "ariaLabel": "幽灵对比",
+    "pin": "固定基准",
+    "clear": "清除基准",
+    "baseline": "基准",
+    "pinnedToast": "已固定当前姿态为基准",
+    "clearedToast": "已清除基准对比"
+  },
+  "stage": {
+    "ariaLabel": "实时 fitting 视图",
+    "liveBadge": "LIVE",
+    "chips": {
+      "stack": "STACK",
+      "reach": "REACH",
+      "wheelbase": "WHEELBASE",
+      "trail": "TRAIL",
+      "stemAngle": "STEM ANGLE"
+    },
+    "toolbar": {
+      "ariaLabel": "舞台显示与导出",
+      "grid": "网格",
+      "rider": "骑手",
+      "annotations": "标注",
+      "exportPng": "导出 PNG",
+      "exportSvg": "导出 SVG"
+    },
+    "legend": {
+      "ariaLabel": "图例",
+      "frame": "车架",
+      "rider": "骑手",
+      "handle": "可拖动点"
+    },
+    "dragHint": "拖动座垫、肩部或脚踏，直接改变姿态"
+  },
+  "svg": {
+    "title": "自行车几何与骑手姿态",
+    "description": "蓝色车架、橙色骑手和绿色可拖动接触点。所有数值也可以在参数面板中调整。",
+    "annotations": {
+      "rearAxle": "后轴",
+      "frontAxle": "前轴",
+      "bb": "BB",
+      "torso": "躯干 {{value}}°",
+      "knee": "膝 {{value}}°",
+      "hoods": "手变 · 算定",
+      "saddle": "座垫 · 拖动",
+      "pedal": "脚踏 · 拖动",
+      "torsoDrag": "躯干 · 拖动"
+    },
+    "warnings": {
+      "arm": "⚠ 手臂够不到车把",
+      "leg": "⚠ 腿够不到踏板"
+    },
+    "handles": {
+      "saddle": "拖动座垫以调整高度和前后位置",
+      "pedal": "拖动脚踏以调整曲柄角度",
+      "torso": "拖动肩部以调整躯干前倾角"
+    }
+  },
+  "notes": {
+    "title": "如何阅读这张 fitting 图",
+    "saddle": {
+      "title": "座垫与车架分离",
+      "body": "立管长度是车架固有尺寸；座杆外露只移动座垫，不改变车架。"
+    },
+    "stem": {
+      "title": "把立使用实际仰角",
+      "body": "实际仰角 =（90° − 头管角）+ 标称角。手变位置由把立与弯把共同算定。"
+    },
+    "angles": {
+      "title": "角度与可及性",
+      "body": "躯干角越小越趴，可拖动肩部直接调整；膝角是当前曲柄位置下的关节夹角。红色提示代表接触点超出模型可及范围。"
+    }
+  },
+  "toasts": {
+    "exportedJson": "配置已导出为 JSON",
+    "exportedPng": "场景已导出为 PNG",
+    "exportedSvg": "场景已导出为 SVG",
+    "imported": "配置已导入，未包含的参数使用默认值",
+    "shareLinkCopied": "分享链接已复制到剪贴板",
+    "resetDone": "已恢复默认参数",
+    "presetApplied": "已载入预设：{{name}}",
+    "baselinePinned": "已固定当前姿态为基准",
+    "baselineCleared": "已清除基准对比",
+    "undoDone": "已撤销上一步调整",
+    "redoDone": "已重做调整"
+  },
+  "errors": {
+    "importFailed": "导入失败：{{message}}",
+    "INVALID_JSON": "文件不是有效的 JSON。",
+    "NO_VALID_PARAMETERS": "文件中没有可识别的 fitting 参数。",
+    "shareFailed": "无法生成分享链接。",
+    "exportPngFailed": "无法导出 PNG。",
+    "exportSvgFailed": "无法导出 SVG。"
+  }
+}
