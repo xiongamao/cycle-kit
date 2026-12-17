@@ -209,7 +209,26 @@
   },
   "stage": {
     "ariaLabel": "实时 fitting 视图",
+    "kicker": "SIDE VIEW / 01",
+    "customTitle": "自定义设定",
+    "vsBaseline": "对比 {{name}}",
     "liveBadge": "LIVE",
+    "hudAriaLabel": "派生几何读数",
+    "units": {
+      "mm": "mm",
+      "deg": "°"
+    },
+    "delta": "Δ {{value}} mm",
+    "dragPills": {
+      "saddle": "座杆 {{saddleLen}} mm · 位移 {{setback}} mm",
+      "pedal": "曲柄 {{angle}}°",
+      "torso": "躯干 {{angle}}°"
+    },
+    "warnings": {
+      "ariaLabel": "可及性警告",
+      "arm": "手臂够不到车把",
+      "leg": "腿够不到踏板"
+    },
     "chips": {
       "stack": "STACK",
       "reach": "REACH",
@@ -222,6 +241,7 @@
       "grid": "网格",
       "rider": "骑手",
       "annotations": "标注",
+      "labels": "标注",
       "exportPng": "导出 PNG",
       "exportSvg": "导出 SVG"
     },

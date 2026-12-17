@@ -209,7 +209,26 @@
   },
   "stage": {
     "ariaLabel": "Live fitting view",
+    "kicker": "SIDE VIEW / 01",
+    "customTitle": "Custom setup",
+    "vsBaseline": "vs {{name}}",
     "liveBadge": "LIVE",
+    "hudAriaLabel": "Derived geometry readouts",
+    "units": {
+      "mm": "mm",
+      "deg": "°"
+    },
+    "delta": "Δ {{value}} mm",
+    "dragPills": {
+      "saddle": "Seatpost {{saddleLen}} mm · Setback {{setback}} mm",
+      "pedal": "Crank {{angle}}°",
+      "torso": "Torso {{angle}}°"
+    },
+    "warnings": {
+      "ariaLabel": "Reachability warnings",
+      "arm": "Arms can't reach the hoods",
+      "leg": "Legs can't reach the pedals"
+    },
     "chips": {
       "stack": "STACK",
       "reach": "REACH",
@@ -222,6 +241,7 @@
       "grid": "Grid",
       "rider": "Rider",
       "annotations": "Annotations",
+      "labels": "Labels",
       "exportPng": "Export PNG",
       "exportSvg": "Export SVG"
     },

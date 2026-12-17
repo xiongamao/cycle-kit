@@ -1,0 +1,108 @@
+import { projectPoint } from '@/features/fitting/domain'
+import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
+
+export interface GhostComparisonLayerProps {
+  ghostFit: FitSnapshot
+  camera: Camera
+  showRider: boolean
+}
+
+/** Translucent dashed silhouette of the pinned baseline for visual diffing. */
+export function GhostComparisonLayer({
+  ghostFit,
+  camera,
+  showRider,
+}: GhostComparisonLayerProps) {
+  const frame = ghostFit.frame
+  const rider = ghostFit.rider
+  const project = (point: Point) => projectPoint(camera, point)
+
+  const rear = project(frame.rear)
+  const front = project(frame.front)
+  const bb = project(frame.B)
+  const seatTop = project(frame.seatTop)
+  const seatPostTop = project(frame.seatPostTop)
+  const saddle = project(frame.saddle)
+  const headTop = project(frame.T)
+  const headBottom = project(frame.HB)
+  const steerTop = project(frame.steerTop)
+  const bar = project(frame.bar)
+  const hoods = project(frame.hoods)
+  const drops = project(frame.drops)
+  const pedal = project(frame.pedal)
+  const wheelRadius = frame.R * camera.scale
+
+  const hip = project(rider.hip)
+  const shoulder = project(rider.shoulder)
+  const elbow = project(rider.elbow)
+  const hand = project(rider.hand)
+  const knee = project(rider.knee)
+  const foot = project(rider.foot)
+  const head = project(rider.head)
+  const neck = {
+    x: shoulder.x + (head.x - shoulder.x) * 0.45,
+    y: shoulder.y + (head.y - shoulder.y) * 0.45,
+  }
+
+  return (
+    <g
+      data-layer="ghost"
+      opacity={0.58}
+      fill="none"
+      stroke="#d3e0da"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeDasharray="8 7"
+      pointerEvents="none"
+    >
+      <circle cx={rear.x} cy={rear.y} r={wheelRadius} />
+      <circle cx={front.x} cy={front.y} r={wheelRadius} />
+
+      <line x1={bb.x} y1={bb.y} x2={rear.x} y2={rear.y} />
+      <line x1={seatTop.x} y1={seatTop.y} x2={rear.x} y2={rear.y} />
+      <line x1={bb.x} y1={bb.y} x2={seatTop.x} y2={seatTop.y} />
+      <line x1={seatTop.x} y1={seatTop.y} x2={headTop.x} y2={headTop.y} />
+      <line x1={bb.x} y1={bb.y} x2={headBottom.x} y2={headBottom.y} />
+      <line x1={headTop.x} y1={headTop.y} x2={headBottom.x} y2={headBottom.y} />
+      <line x1={headBottom.x} y1={headBottom.y} x2={front.x} y2={front.y} />
+
+      <line x1={headTop.x} y1={headTop.y} x2={steerTop.x} y2={steerTop.y} />
+      <line x1={steerTop.x} y1={steerTop.y} x2={bar.x} y2={bar.y} />
+      <line x1={bar.x} y1={bar.y} x2={hoods.x} y2={hoods.y} />
+      <line x1={hoods.x} y1={hoods.y} x2={drops.x} y2={drops.y} />
+
+      <line x1={seatTop.x} y1={seatTop.y} x2={seatPostTop.x} y2={seatPostTop.y} />
+      <line x1={seatPostTop.x} y1={seatPostTop.y} x2={saddle.x} y2={saddle.y} />
+      <line
+        x1={saddle.x - 10}
+        y1={saddle.y}
+        x2={saddle.x + 8}
+        y2={saddle.y}
+        strokeDasharray="none"
+        strokeWidth={2.2}
+      />
+
+      <circle cx={saddle.x} cy={saddle.y} r={5} strokeDasharray="2 3" />
+      <circle cx={hoods.x} cy={hoods.y} r={5} strokeDasharray="2 3" />
+
+      {/* Baseline crank and pedal */}
+      <g data-part="ghost-crank">
+        <line x1={bb.x} y1={bb.y} x2={pedal.x} y2={pedal.y} />
+        <circle cx={pedal.x} cy={pedal.y} r={5} strokeDasharray="3 3" />
+      </g>
+
+      {/* Baseline rider posture */}
+      {showRider ? (
+        <g data-part="ghost-rider">
+          <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} strokeWidth={2.6} />
+          <line x1={shoulder.x} y1={shoulder.y} x2={elbow.x} y2={elbow.y} />
+          <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} />
+          <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} />
+          <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} />
+          <line x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} />
+          <circle cx={head.x} cy={head.y} r={15} strokeDasharray="5 5" />
+        </g>
+      ) : null}
+    </g>
+  )
+}
