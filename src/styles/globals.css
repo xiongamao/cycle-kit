@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme static {
+  /* Warm-stone surfaces */
+  --color-page: #f3f4ef;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f7f8f4;
+  --color-ink: #18211d;
+  --color-ink-soft: #4f5f56;
+  --color-muted: #6e7b73;
+  --color-line: #dfe4de;
+  --color-line-strong: #cbd3cc;
+
+  /* Deep carbon-forest stage */
+  --color-stage: #111916;
+  --color-stage-raised: #18221e;
+  --color-stage-ink: #edf4f0;
+  --color-stage-muted: #93a89f;
+
+  /* Brand + semantic accents */
+  --color-accent: #c9f56a;
+  --color-accent-ink: #48650f;
+  --color-frame-blue: #338ced;
+  --color-rider-terracotta: #e76624;
+  --color-good: #287a3d;
+  --color-critical: #c4343b;
+
+  /* Typography */
+  --font-sans:
+    "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-popover-in: popover-in 150ms var(--ease-out-soft);
+  --animate-tooltip-in: tooltip-in 120ms var(--ease-out-soft);
+  --animate-toast-in: toast-in 220ms var(--ease-out-soft);
+
+  @keyframes popover-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes tooltip-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+    color: var(--color-ink);
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-frame-blue);
+    outline-offset: 2px;
+  }
+}
+
+/* Tabular figures for live readouts, geometry chips and numeric inputs. */
+@utility tnum {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

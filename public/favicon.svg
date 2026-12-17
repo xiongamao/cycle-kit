@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Cycle Kit">
+  <rect width="64" height="64" rx="14" fill="#111916"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="16" cy="41" r="11" stroke="#edf4f0" stroke-width="3"/>
+    <circle cx="48" cy="41" r="11" stroke="#edf4f0" stroke-width="3"/>
+    <path d="M16 41 30 41 23 22h18l7 19M23 22l7 19M30 41l14-15" stroke="#c9f56a" stroke-width="3.2"/>
+    <path d="M19 20h9" stroke="#e76624" stroke-width="3.2"/>
+  </g>
+</svg>
