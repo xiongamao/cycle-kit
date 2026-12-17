@@ -1,77 +1,170 @@
-# Cycle Kit — Fitting Studio
+# Cycle Kit — Precision Cycling Toolbox
 
-一个无运行时依赖的自行车几何 × 人体姿态交互页面。原始单文件版本保留在 `archive/bike-geometry-fitter.html`。
+一套本地优先的自行车几何与骑行姿态工具箱：以 **Fitting Studio** 为起点，逐步扩展车架几何对比、齿比速度与胎压计算。所有计算都在浏览器内完成，无需后端或账号。
 
-## 运行
+## 技术栈
 
-需要 Node.js 18 或更高版本，无需安装依赖：
+- **Vite 8** + **React 19** + **TypeScript**（strict 模式）
+- **TanStack Router**：文件路由、`HashRouter`、`autoCodeSplitting`
+- **Tailwind CSS v4**：`@theme` 设计令牌（暖石 × 深碳森林 × 酸性青柠）
+- **Radix UI**：Slider、Tabs、Select、Switch、Tooltip、Collapsible 无障碍基元
+- **Zustand**：Fitting 状态、撤销/重做、手势批处理、`persist` 本地持久化
+- **i18next / react-i18next**：完整 `zh-CN` / `en` 双语，键结构严格对齐
+- **Vitest** + **Testing Library** + **jsdom**：领域、状态、UI 与页面集成测试
+
+## 本地运行
+
+需要 Node.js `>= 22.12.0` 与 `pnpm`。
 
 ```sh
-npm run dev
+pnpm install
+pnpm dev        # 启动 Vite 开发服务器（默认 http://localhost:5173/cycle-kit/#/）
+pnpm typecheck  # 同时检查 tsconfig.json 与 tsconfig.node.json
+pnpm test       # 运行 Vitest 测试
+pnpm build      # 生成 dist/ 生产构建
+pnpm preview    # 本地预览生产构建（默认 http://localhost:4173/cycle-kit/#/）
 ```
 
-打开 <http://127.0.0.1:4173>。不要直接双击 `index.html`，浏览器对 `file://` 下的 ES Modules 有限制。
+> `index.html` 通过 ES Modules 加载，请使用开发/预览服务器访问，不要直接双击打开。
 
-## 测试
-
-```sh
-npm test
-```
-
-测试使用 Node.js 内置测试运行器，覆盖车架几何、座垫与曲柄调整、人体可及性、拖拽反算和车型预设。
-
-## 文件结构
+## 目录概览
 
 ```text
-index.html                 页面语义结构
+index.html                 Vite HTML 入口（React 挂载点、Google Fonts）
+public/favicon.svg         Cycle Kit 矢量图标
 src/
-  app.js                   状态、表单、拖拽、导入导出
-  configuration.js         默认配置、控件元数据、车型预设
-  fitting.js               纯计算模块，无 DOM 依赖
-  scene.js                 SVG 场景渲染与指针坐标转换
-  styles.css               工作台视觉与响应式布局
-tests/fitting.test.js      计算模块测试
-scripts/dev-server.mjs     本地静态服务器
+  routes/                  TanStack Router 文件路由
+    __root.tsx             AppShell：TooltipProvider + Header + main + Footer + Toaster
+    index.tsx              Hub 首页路由
+    fitting.tsx            Fitting Studio 路由（validateSearch 解析 ?cfg=）
+  router.tsx               HashRouter 实例与 Register 类型注册
+  routeTree.gen.ts         @tanstack/router-plugin 自动生成的路由树
+  tools/registry.ts        多工具注册表（fitting 已上线；compare / gearing / tire-pressure 规划中）
+  features/
+    hub/                   Hub 首页、FeaturedToolCard、PlannedToolCard、MiniBikePreview
+    fitting/
+      domain/              纯计算领域层（零 DOM / React / UI 文案）
+        types.ts           配置、控件、几何、相机、导出载荷类型
+        configuration.ts   默认配置、5 个车架预设、24 个控件、夹取/格式化辅助函数
+        fitting.ts         calculateFit 与拖拽反算纯函数
+        camera.ts          computeCamera（含幽灵对比边界）与 pointerToModel
+        share.ts           cycle-kit/fitting@1 JSON 与 ?cfg= 编码/解码
+      store/               Zustand store：撤销/重做、手势批处理、基准对比、持久化
+      components/          ControlPanel、ParameterControl、FittingStage（stage/ 模块化 SVG 图层）、
+                           MetricsStrip、ModelNotes、FittingToolbar
+      FittingPage.tsx      Fitting Studio 页面组装与分享链接水合
+  components/
+    layout/                BrandMark、LanguageSwitcher、AppHeader、AppFooter
+    ui/                    Button、Slider、Tabs、Select、Switch、Tooltip、Collapsible、Badge、Toaster
+  i18n/
+    index.ts               i18next 初始化、语言检测、localStorage 持久化、document.lang 同步
+    types.ts               CustomTypeOptions 资源类型增强
+    locales/zh-CN|en/      common / hub / fitting 字典
+  lib/                     cn 类名合并、exportImage（SVG/PNG 导出）
+  styles/globals.css       Tailwind v4 主题令牌、排版、焦点样式、减弱动效
 ```
 
-## 计算模块 interface
+## 领域计算 API
 
-```js
-import { calculateFit } from './src/fitting.js';
+`src/features/fitting/domain/` 完全无 DOM、无 React 依赖，可直接用于测试、其他渲染器或未来工具：
 
-const fit = calculateFit(configuration);
-// fit.frame   — 车架、接触点和轮组坐标
-// fit.rider   — 骑手关节坐标、角度和可及性
-// fit.metrics — 轴距、Trail、手变落差、手臂余量等读数
+```ts
+import {
+  calculateFit,
+  cloneConfiguration,
+  computeCamera,
+  createPresetConfiguration,
+  projectPoint,
+} from '@/features/fitting/domain'
+
+const configuration = createPresetConfiguration('madrid-510')
+const fit = calculateFit(configuration)
+// fit.frame   — 车架、轮组、座垫、车把、曲柄等坐标
+// fit.rider   — 骑手关节坐标、角度与可及性（armOK / legOK）
+// fit.metrics — 轴距、Trail、手变落差、膝角、手臂余量等读数
+
+const camera = computeCamera(fit, null, { width: 1160, height: 820 })
+const screenPoint = projectPoint(camera, fit.rider.head)
 ```
 
-坐标单位为毫米，BB 为 `(0, 0)`，x 轴向前、y 轴向上。`calculateFit` 不修改传入配置，也不访问 DOM，因此可以直接用于测试、其他渲染器或未来的配置对比。
+- 坐标单位为毫米，BB 为 `(0, 0)`，x 轴向前、y 轴向上。
+- `calculateFit` 不修改传入配置；`withParameter` 返回夹取并归整后的新配置。
+- `computeCamera(fit, ghostFit?, viewBox?)` 为纯函数，幽灵对比时自动扩展边界；`pointerToModel` 处理 `xMidYMid meet` letterbox 与折叠矩形。
+- 拖拽反算：`saddlePlacementFromPoint`、`crankAngleFromPoint`、`torsoAngleFromPoint`。
+- 配置分组：`frame`、`saddle`、`cockpit`、`drivetrain`、`rider`；5 个预设（马德里 470/490/510/530、RC500 M）共享同一套 24 参数控件。
 
-完整配置按以下组组织：
+## Fitting Studio 功能
 
-```js
-{
-  frame: { stack, reach, hta, sta, seatTube, cs, bbDrop, htLen, forkRake },
-  saddle: { saddleLen, setback },
-  cockpit: { steerer, spacers, stemLen, stemAng, barReach, barDrop },
-  drivetrain: { crankLen, crankAngle },
-  rider: { torso, torsoAng, upperArm, foreArm, inseam }
-}
-```
+- **实时建模**：Precision Control Panel 调整 24 个参数，声明式 React SVG 舞台（`FittingStage` + `stage/` 分层）实时联动车架、骑手与读数。
+- **直接拖拽**：拖动座垫、脚踏、肩部手柄更新姿态；拖拽期间冻结相机避免视口跳动，整段手势合并为一条撤销记录。
+- **图层开关**：舞台左上角切换网格、骑手、标注；不可及时的红警示与拖拽实时读数以响应式 HTML 浮层呈现。
+- **Ghost Compare**：工具栏固定当前姿态为基准，舞台叠加半透明虚线基准车架/骑手/曲柄，KPI 与顶部遥测显示 `Δ` 差异；再次点击清除基准。
+- **撤销/重做**：工具栏按钮或 `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z`、`Ctrl+Y`（输入框内与 IME 组合输入时自动让行）。
+- **本地持久化**：配置、当前预设、分栏、基准与图层偏好保存在 `localStorage`，重载时按控件范围防御性归一化。
 
-`saddlePlacementFromPoint`、`crankAngleFromPoint` 和 `torsoAngleFromPoint` 是图上拖拽的纯计算反向转换。SVG 场景会根据轮组、座垫和骑手头部范围自动缩放与居中，同时保持外层画布尺寸不变。
+## 配置、分享与导出
 
-## 配置与后续扩展
+### `cycle-kit/fitting@1` JSON
 
-页面支持导出、导入 JSON。导入文件可以包含完整配置；缺少的参数使用默认值，超出控件范围的数值会被限制在现有范围内。
+导出/导入使用带格式标识的 JSON，导入支持完整或部分配置（缺失字段回落默认值，越界值夹取）：
 
 ```json
 {
   "format": "cycle-kit/fitting@1",
   "configuration": {
-    "frame": { "stack": 522, "reach": 390 }
+    "frame": { "stack": 522, "reach": 390 },
+    "rider": { "torsoAng": 35 }
   }
 }
 ```
 
-未来可以在配置中增加轮组、套件、制动等组，并为它们添加独立的 SVG 图层或计算模块。单盘/双盘、手变品牌、碟刹/圈刹的具体规格与规则目前尚未建模。
+```ts
+import { parseFittingJson, serializeFittingJson } from '@/features/fitting/domain'
+
+const json = serializeFittingJson(configuration)
+const result = parseFittingJson(json)
+// result.ok === true  → { configuration, importedCount }
+// result.ok === false → { errorCode: 'INVALID_JSON' | 'NO_VALID_PARAMETERS' }
+```
+
+### URL 分享（`?cfg=`）
+
+分享链接只编码相对默认值有变化的参数（紧凑 JSON → UTF-8 base64url）：
+
+```text
+https://<host>/<base>/#/fitting?cfg=<base64url>
+```
+
+示例：`#/fitting?cfg=eyJmcmFtZS5zdGFjayI6NTYwLjd9`。页面挂载并水合后会以 `replace` 导航移除 `cfg` 参数，因此之后的编辑不会在刷新时被旧链接覆盖；无效链接会显示本地化提示并保留当前配置。
+
+```ts
+import { decodeConfigFromQuery, encodeConfigToQuery } from '@/features/fitting/domain'
+
+const encoded = encodeConfigToQuery(configuration)
+const decoded = decodeConfigFromQuery(encoded) // BikeConfiguration | null
+```
+
+### 图像导出
+
+- **SVG**：`exportSvgFile(svg, filename)` 克隆舞台 SVG，固定 `1160×820`、注入 `#111916` 背景、内嵌字体与 `tabular-nums` 样式，并将响应式标注强制显示后下载。
+- **PNG**：`exportPngFile(svg, filename, scale = 2)` 通过 2x HiDPI 画布（`2320×1640`）以 `#111916` 背景栅格化并清理 object URL；失败时安全返回 `false`。
+
+## 测试与构建
+
+```sh
+pnpm test
+pnpm typecheck
+pnpm build
+```
+
+测试覆盖：纯领域计算（拟合、相机、分享编解码）、Zustand store（批处理、撤销/重做、水合）、ControlPanel / FittingStage / FittingPage 组件与集成流程、Hub 页面、i18n 双语键结构对齐、SVG 导出工具。
+
+## 部署说明
+
+`vite.config.ts` 默认将基础路径设为 `/cycle-kit/`，可通过环境变量 `VITE_BASE_PATH` 覆盖：
+
+```ts
+base: process.env.VITE_BASE_PATH ?? '/cycle-kit/'
+```
+
+项目使用 TanStack Router `HashRouter`（`createHashHistory`），构建产物 `dist/` 为纯静态文件，放在 GitHub Pages 或任意子路径静态托管即可工作，无需服务器重写规则。目前尚未添加 GitHub Actions 部署工作流。
