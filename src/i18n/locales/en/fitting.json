@@ -3,7 +3,7 @@
     "title": "Cycle Kit — Fitting Studio"
   },
   "hero": {
-    "eyebrow": "FITTING STUDIO / LIVE MODEL",
+    "eyebrow": "BIKE FITTING / LIVE MODEL",
     "title": "Find your ",
     "highlight": "riding position.",
     "subtitle": "Connect frame geometry with body dimensions. Every adjustment is visible in real time.",
@@ -11,7 +11,7 @@
   },
   "status": {
     "label": "Fit status",
-    "reachable": "Reachable contacts",
+    "reachable": "Reachable",
     "armProblem": "Arms out of reach",
     "legProblem": "Legs out of reach",
     "armUnreachable": "Arms cannot reach the hoods",
@@ -40,6 +40,31 @@
       "frame": "Frame",
       "setup": "Setup",
       "rider": "Rider"
+    }
+  },
+  "toolbar": {
+    "ariaLabel": "Fitting toolbar",
+    "undo": "Undo",
+    "redo": "Redo",
+    "pinCompare": "Pin Compare",
+    "clearCompare": "Clear Compare",
+    "shareLink": "Share Link",
+    "importJson": "Import JSON",
+    "exportJson": "Export JSON",
+    "exportPng": "Export PNG",
+    "exportSvg": "Export SVG",
+    "reset": "Reset",
+    "tooltips": {
+      "undo": "Undo the last adjustment (Ctrl/Cmd + Z)",
+      "redo": "Redo an adjustment (Ctrl/Cmd + Shift + Z)",
+      "pinCompare": "Pin the current pose as a baseline for ghost comparison",
+      "clearCompare": "Clear the baseline comparison",
+      "shareLink": "Copy a share link containing this configuration",
+      "importJson": "Import a cycle-kit/fitting@1 JSON configuration",
+      "exportJson": "Export the current configuration as a JSON file",
+      "exportPng": "Export the stage as a 2x PNG image",
+      "exportSvg": "Export the stage as an SVG vector file",
+      "reset": "Restore all default parameters (undoable)"
     }
   },
   "sections": {
@@ -167,6 +192,8 @@
     "sectionSubtitle": "Updated live with every adjustment",
     "delta": "vs baseline",
     "deltaAriaLabel": "Change relative to baseline",
+    "deltaMm": "Δ {{value}} mm",
+    "deltaDeg": "Δ {{value}}°",
     "state": {
       "neutral": "Live",
       "good": "Good",
@@ -303,13 +330,16 @@
     "baselinePinned": "Current pose pinned as baseline",
     "baselineCleared": "Baseline comparison cleared",
     "undoDone": "Last adjustment undone",
-    "redoDone": "Adjustment redone"
+    "redoDone": "Adjustment redone",
+    "sharedLoaded": "Shared configuration loaded",
+    "invalidShare": "Invalid share link — current configuration kept"
   },
   "errors": {
     "importFailed": "Import failed: {{message}}",
     "INVALID_JSON": "The file is not valid JSON.",
     "NO_VALID_PARAMETERS": "No recognizable fitting parameters were found in the file.",
     "shareFailed": "Could not create a share link.",
+    "exportJsonFailed": "Could not export JSON.",
     "exportPngFailed": "Could not export PNG.",
     "exportSvgFailed": "Could not export SVG."
   }

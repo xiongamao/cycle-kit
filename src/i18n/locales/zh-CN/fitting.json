@@ -3,7 +3,7 @@
     "title": "Cycle Kit — Fitting Studio"
   },
   "hero": {
-    "eyebrow": "FITTING STUDIO / LIVE MODEL",
+    "eyebrow": "BIKE FITTING / LIVE MODEL",
     "title": "找到你的",
     "highlight": "骑行姿态。",
     "subtitle": "连接车架几何与身体尺寸。每一次调整，都实时可见。",
@@ -40,6 +40,31 @@
       "frame": "车架",
       "setup": "装配",
       "rider": "人体"
+    }
+  },
+  "toolbar": {
+    "ariaLabel": "拟合工具栏",
+    "undo": "撤销",
+    "redo": "重做",
+    "pinCompare": "固定对比",
+    "clearCompare": "清除对比",
+    "shareLink": "分享链接",
+    "importJson": "导入 JSON",
+    "exportJson": "导出 JSON",
+    "exportPng": "导出 PNG",
+    "exportSvg": "导出 SVG",
+    "reset": "重置",
+    "tooltips": {
+      "undo": "撤销上一步调整（Ctrl/Cmd + Z）",
+      "redo": "重做调整（Ctrl/Cmd + Shift + Z）",
+      "pinCompare": "固定当前姿态为基准，用于幽灵对比",
+      "clearCompare": "清除基准对比",
+      "shareLink": "复制包含当前配置的分享链接",
+      "importJson": "导入 cycle-kit/fitting@1 JSON 配置",
+      "exportJson": "导出当前配置为 JSON 文件",
+      "exportPng": "导出当前舞台为 2x PNG 图像",
+      "exportSvg": "导出当前舞台为 SVG 矢量图",
+      "reset": "恢复全部默认参数（可撤销）"
     }
   },
   "sections": {
@@ -167,6 +192,8 @@
     "sectionSubtitle": "随参数实时更新",
     "delta": "较基准",
     "deltaAriaLabel": "相对基准的变化",
+    "deltaMm": "Δ {{value}} mm",
+    "deltaDeg": "Δ {{value}}°",
     "state": {
       "neutral": "实时",
       "good": "正常",
@@ -303,13 +330,16 @@
     "baselinePinned": "已固定当前姿态为基准",
     "baselineCleared": "已清除基准对比",
     "undoDone": "已撤销上一步调整",
-    "redoDone": "已重做调整"
+    "redoDone": "已重做调整",
+    "sharedLoaded": "已载入分享链接中的配置",
+    "invalidShare": "分享链接无效，已保持当前配置"
   },
   "errors": {
     "importFailed": "导入失败：{{message}}",
     "INVALID_JSON": "文件不是有效的 JSON。",
     "NO_VALID_PARAMETERS": "文件中没有可识别的 fitting 参数。",
     "shareFailed": "无法生成分享链接。",
+    "exportJsonFailed": "无法导出 JSON。",
     "exportPngFailed": "无法导出 PNG。",
     "exportSvgFailed": "无法导出 SVG。"
   }

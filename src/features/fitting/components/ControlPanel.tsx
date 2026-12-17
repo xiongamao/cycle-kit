@@ -16,6 +16,7 @@ import type {
   ControlSectionId,
 } from '@/features/fitting/domain'
 import { useFittingStore } from '@/features/fitting/store/useFittingStore'
+import { cn } from '@/lib/cn'
 import { ParameterControl } from './ParameterControl'
 
 interface ControlGroup {
@@ -85,7 +86,11 @@ function SectionControls({ section }: { section: ControlSectionDescriptor }) {
   )
 }
 
-export function ControlPanel() {
+export interface ControlPanelProps {
+  className?: string
+}
+
+export function ControlPanel({ className }: ControlPanelProps = {}) {
   const { t } = useTranslation('fitting')
   const selectedPreset = useFittingStore((state) => state.selectedPreset)
   const configuredStack = useFittingStore((state) => state.configuration.frame.stack)
@@ -116,7 +121,10 @@ export function ControlPanel() {
   return (
     <aside
       aria-label={t('panel.ariaLabel')}
-      className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_8px_26px_rgba(25,37,30,0.04)] lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-104px)]"
+      className={cn(
+        'flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_8px_26px_rgba(25,37,30,0.04)] lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-104px)]',
+        className,
+      )}
     >
       <div className="shrink-0 px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
         <div className="flex items-center justify-between gap-3">

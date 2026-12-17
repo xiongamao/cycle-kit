@@ -1,0 +1,350 @@
+import {
+  Download,
+  FileCode2,
+  FileImage,
+  Pin,
+  PinOff,
+  Redo2,
+  RotateCcw,
+  Share2,
+  Undo2,
+  Upload,
+  type LucideIcon,
+} from 'lucide-react'
+import { useEffect, useRef, type ChangeEvent, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/Button'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/Tooltip'
+import {
+  encodeConfigToQuery,
+  parseFittingJson,
+  serializeFittingJson,
+} from '@/features/fitting/domain'
+import { useFittingStore } from '@/features/fitting/store/useFittingStore'
+import { exportPngFile, exportSvgFile } from '@/lib/exportImage'
+import { toast } from '@/stores/useToastStore'
+
+interface ToolbarButtonProps {
+  label: string
+  tooltip: string
+  icon: LucideIcon
+  onClick: () => void
+  variant?: 'primary' | 'secondary' | 'ghost' | 'stage' | 'accent'
+  disabled?: boolean
+  pressed?: boolean
+  iconOnly?: boolean
+}
+
+function ToolbarButton({
+  label,
+  tooltip,
+  icon: Icon,
+  onClick,
+  variant = 'secondary',
+  disabled = false,
+  pressed,
+  iconOnly = false,
+}: ToolbarButtonProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant={variant}
+          size="sm"
+          aria-label={iconOnly ? label : undefined}
+          aria-pressed={pressed}
+          disabled={disabled}
+          onClick={onClick}
+          className={iconOnly ? 'px-2.5' : undefined}
+        >
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          {iconOnly ? null : <span>{label}</span>}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{tooltip}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Fall through to the legacy copy path.
+  }
+
+  try {
+    if (typeof document === 'undefined') return false
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.top = '-1000px'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const copied =
+      typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+    textarea.remove()
+    return copied
+  } catch {
+    return false
+  }
+}
+
+export interface FittingToolbarProps {
+  svgRef: RefObject<SVGSVGElement | null>
+}
+
+export function FittingToolbar({ svgRef }: FittingToolbarProps) {
+  const { t } = useTranslation('fitting')
+  const canUndo = useFittingStore((state) => state.history.past.length > 0)
+  const canRedo = useFittingStore((state) => state.history.future.length > 0)
+  const baseline = useFittingStore((state) => state.baseline)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
+      if (!event.ctrlKey && !event.metaKey) return
+      if (event.altKey) return
+      if (event.defaultPrevented) return
+
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable]')
+      ) {
+        return
+      }
+      if (target instanceof HTMLElement && target.isContentEditable) return
+
+      const key = event.key.toLowerCase()
+      if (key === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) useFittingStore.getState().redo()
+        else useFittingStore.getState().undo()
+      } else if (key === 'y' && !event.shiftKey) {
+        event.preventDefault()
+        useFittingStore.getState().redo()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  const handleUndo = () => {
+    useFittingStore.getState().undo()
+  }
+
+  const handleRedo = () => {
+    useFittingStore.getState().redo()
+  }
+
+  const handleGhostToggle = () => {
+    const store = useFittingStore.getState()
+    if (store.baseline) {
+      store.clearBaseline()
+      toast({ message: t('ghost.clearedToast'), tone: 'success' })
+    } else {
+      store.pinBaseline()
+      toast({ message: t('ghost.pinnedToast'), tone: 'success' })
+    }
+  }
+
+  const handleShare = async () => {
+    try {
+      const store = useFittingStore.getState()
+      const encoded = encodeConfigToQuery(store.configuration)
+      const shareUrl = `${window.location.origin}${window.location.pathname}#/fitting?cfg=${encodeURIComponent(encoded)}`
+      const copied = await copyToClipboard(shareUrl)
+      toast({
+        message: t(copied ? 'toasts.shareLinkCopied' : 'errors.shareFailed'),
+        tone: copied ? 'success' : 'error',
+      })
+    } catch {
+      toast({ message: t('errors.shareFailed'), tone: 'error' })
+    }
+  }
+
+  const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+
+    try {
+      const rawText = await file.text()
+      const result = parseFittingJson(rawText)
+      if (result.ok) {
+        useFittingStore.getState().loadConfiguration(result.configuration)
+        toast({ message: t('toasts.imported'), tone: 'success' })
+      } else {
+        toast({ message: t(`errors.${result.errorCode}`), tone: 'error' })
+      }
+    } catch {
+      toast({ message: t('errors.INVALID_JSON'), tone: 'error' })
+    }
+  }
+
+  const handleExportJson = () => {
+    try {
+      const store = useFittingStore.getState()
+      const payload = serializeFittingJson(store.configuration)
+      if (typeof URL.createObjectURL !== 'function') {
+        toast({ message: t('errors.exportJsonFailed'), tone: 'error' })
+        return
+      }
+      const blob = new Blob([payload], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `cycle-kit-${store.selectedPreset}.json`
+      link.style.display = 'none'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      toast({ message: t('toasts.exportedJson'), tone: 'success' })
+    } catch {
+      toast({ message: t('errors.exportJsonFailed'), tone: 'error' })
+    }
+  }
+
+  const handleExportSvg = () => {
+    const store = useFittingStore.getState()
+    const svg = svgRef.current
+    const ok = svg ? exportSvgFile(svg, `cycle-kit-${store.selectedPreset}.svg`) : false
+    toast({
+      message: t(ok ? 'toasts.exportedSvg' : 'errors.exportSvgFailed'),
+      tone: ok ? 'success' : 'error',
+    })
+  }
+
+  const handleExportPng = async () => {
+    const store = useFittingStore.getState()
+    const svg = svgRef.current
+    const ok = svg ? await exportPngFile(svg, `cycle-kit-${store.selectedPreset}.png`) : false
+    toast({
+      message: t(ok ? 'toasts.exportedPng' : 'errors.exportPngFailed'),
+      tone: ok ? 'success' : 'error',
+    })
+  }
+
+  const handleReset = () => {
+    useFittingStore.getState().reset()
+    toast({ message: t('toasts.resetDone'), tone: 'success' })
+  }
+
+  const compareLabel = baseline ? t('toolbar.clearCompare') : t('toolbar.pinCompare')
+  const compareTooltip = baseline
+    ? t('toolbar.tooltips.clearCompare')
+    : t('toolbar.tooltips.pinCompare')
+
+  return (
+    <TooltipProvider delayDuration={220} skipDelayDuration={120}>
+      <div
+        role="toolbar"
+        aria-label={t('toolbar.ariaLabel')}
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/80 p-2 shadow-[0_1px_2px_rgba(17,25,22,0.04)] backdrop-blur-sm"
+      >
+        <div className="flex items-center gap-1">
+          <ToolbarButton
+            icon={Undo2}
+            label={t('toolbar.undo')}
+            tooltip={t('toolbar.tooltips.undo')}
+            onClick={handleUndo}
+            disabled={!canUndo}
+            iconOnly
+          />
+          <ToolbarButton
+            icon={Redo2}
+            label={t('toolbar.redo')}
+            tooltip={t('toolbar.tooltips.redo')}
+            onClick={handleRedo}
+            disabled={!canRedo}
+            iconOnly
+          />
+        </div>
+
+        <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
+
+        <ToolbarButton
+          icon={baseline ? PinOff : Pin}
+          label={compareLabel}
+          tooltip={compareTooltip}
+          onClick={handleGhostToggle}
+          variant={baseline ? 'accent' : 'secondary'}
+          pressed={baseline !== null}
+        />
+
+        <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
+
+        <ToolbarButton
+          icon={Share2}
+          label={t('toolbar.shareLink')}
+          tooltip={t('toolbar.tooltips.shareLink')}
+          onClick={() => {
+            void handleShare()
+          }}
+        />
+        <ToolbarButton
+          icon={Upload}
+          label={t('toolbar.importJson')}
+          tooltip={t('toolbar.tooltips.importJson')}
+          onClick={() => fileInputRef.current?.click()}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            void handleImportFile(event)
+          }}
+        />
+        <ToolbarButton
+          icon={FileCode2}
+          label={t('toolbar.exportJson')}
+          tooltip={t('toolbar.tooltips.exportJson')}
+          onClick={handleExportJson}
+        />
+        <ToolbarButton
+          icon={FileImage}
+          label={t('toolbar.exportPng')}
+          tooltip={t('toolbar.tooltips.exportPng')}
+          onClick={() => {
+            void handleExportPng()
+          }}
+        />
+        <ToolbarButton
+          icon={Download}
+          label={t('toolbar.exportSvg')}
+          tooltip={t('toolbar.tooltips.exportSvg')}
+          onClick={handleExportSvg}
+        />
+
+        <span className="ml-auto hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
+        <ToolbarButton
+          icon={RotateCcw}
+          label={t('toolbar.reset')}
+          tooltip={t('toolbar.tooltips.reset')}
+          onClick={handleReset}
+          variant="primary"
+        />
+      </div>
+    </TooltipProvider>
+  )
+}
