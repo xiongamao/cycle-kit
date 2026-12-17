@@ -61,9 +61,9 @@ function ToolbarButton({
           aria-pressed={pressed}
           disabled={disabled}
           onClick={onClick}
-          className={iconOnly ? 'px-2.5' : undefined}
+          className="h-8 gap-1.5 px-2.5 text-[12px]"
         >
-          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
           {iconOnly ? null : <span>{label}</span>}
         </Button>
       </TooltipTrigger>
@@ -256,94 +256,97 @@ export function FittingToolbar({ svgRef }: FittingToolbarProps) {
       <div
         role="toolbar"
         aria-label={t('toolbar.ariaLabel')}
-        className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/80 p-2 shadow-[0_1px_2px_rgba(17,25,22,0.04)] backdrop-blur-sm"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface/80 p-2 shadow-[0_1px_2px_rgba(17,25,22,0.04)] backdrop-blur-sm max-[1399px]:justify-start"
       >
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-[1399px]:contents">
+          <div className="flex items-center gap-1">
+            <ToolbarButton
+              icon={Undo2}
+              label={t('toolbar.undo')}
+              tooltip={t('toolbar.tooltips.undo')}
+              onClick={handleUndo}
+              disabled={!canUndo}
+              iconOnly
+            />
+            <ToolbarButton
+              icon={Redo2}
+              label={t('toolbar.redo')}
+              tooltip={t('toolbar.tooltips.redo')}
+              onClick={handleRedo}
+              disabled={!canRedo}
+              iconOnly
+            />
+          </div>
+
+          <span className="h-5 w-px bg-line" aria-hidden="true" />
+
           <ToolbarButton
-            icon={Undo2}
-            label={t('toolbar.undo')}
-            tooltip={t('toolbar.tooltips.undo')}
-            onClick={handleUndo}
-            disabled={!canUndo}
-            iconOnly
+            icon={baseline ? PinOff : Pin}
+            label={compareLabel}
+            tooltip={compareTooltip}
+            onClick={handleGhostToggle}
+            variant={baseline ? 'accent' : 'secondary'}
+            pressed={baseline !== null}
+          />
+
+          <span className="h-5 w-px bg-line" aria-hidden="true" />
+
+          <ToolbarButton
+            icon={Share2}
+            label={t('toolbar.shareLink')}
+            tooltip={t('toolbar.tooltips.shareLink')}
+            onClick={() => {
+              void handleShare()
+            }}
           />
           <ToolbarButton
-            icon={Redo2}
-            label={t('toolbar.redo')}
-            tooltip={t('toolbar.tooltips.redo')}
-            onClick={handleRedo}
-            disabled={!canRedo}
-            iconOnly
+            icon={Upload}
+            label={t('toolbar.importJson')}
+            tooltip={t('toolbar.tooltips.importJson')}
+            onClick={() => fileInputRef.current?.click()}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              void handleImportFile(event)
+            }}
+          />
+          <ToolbarButton
+            icon={FileCode2}
+            label={t('toolbar.exportJson')}
+            tooltip={t('toolbar.tooltips.exportJson')}
+            onClick={handleExportJson}
+          />
+          <ToolbarButton
+            icon={FileImage}
+            label={t('toolbar.exportPng')}
+            tooltip={t('toolbar.tooltips.exportPng')}
+            onClick={() => {
+              void handleExportPng()
+            }}
+          />
+          <ToolbarButton
+            icon={Download}
+            label={t('toolbar.exportSvg')}
+            tooltip={t('toolbar.tooltips.exportSvg')}
+            onClick={handleExportSvg}
           />
         </div>
 
-        <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
-
-        <ToolbarButton
-          icon={baseline ? PinOff : Pin}
-          label={compareLabel}
-          tooltip={compareTooltip}
-          onClick={handleGhostToggle}
-          variant={baseline ? 'accent' : 'secondary'}
-          pressed={baseline !== null}
-        />
-
-        <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
-
-        <ToolbarButton
-          icon={Share2}
-          label={t('toolbar.shareLink')}
-          tooltip={t('toolbar.tooltips.shareLink')}
-          onClick={() => {
-            void handleShare()
-          }}
-        />
-        <ToolbarButton
-          icon={Upload}
-          label={t('toolbar.importJson')}
-          tooltip={t('toolbar.tooltips.importJson')}
-          onClick={() => fileInputRef.current?.click()}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            void handleImportFile(event)
-          }}
-        />
-        <ToolbarButton
-          icon={FileCode2}
-          label={t('toolbar.exportJson')}
-          tooltip={t('toolbar.tooltips.exportJson')}
-          onClick={handleExportJson}
-        />
-        <ToolbarButton
-          icon={FileImage}
-          label={t('toolbar.exportPng')}
-          tooltip={t('toolbar.tooltips.exportPng')}
-          onClick={() => {
-            void handleExportPng()
-          }}
-        />
-        <ToolbarButton
-          icon={Download}
-          label={t('toolbar.exportSvg')}
-          tooltip={t('toolbar.tooltips.exportSvg')}
-          onClick={handleExportSvg}
-        />
-
-        <span className="ml-auto hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
-        <ToolbarButton
-          icon={RotateCcw}
-          label={t('toolbar.reset')}
-          tooltip={t('toolbar.tooltips.reset')}
-          onClick={handleReset}
-          variant="primary"
-        />
+        <div className="ml-auto flex shrink-0 items-center">
+          <ToolbarButton
+            icon={RotateCcw}
+            label={t('toolbar.reset')}
+            tooltip={t('toolbar.tooltips.reset')}
+            onClick={handleReset}
+            variant="primary"
+          />
+        </div>
       </div>
     </TooltipProvider>
   )

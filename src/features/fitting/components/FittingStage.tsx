@@ -283,6 +283,92 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
         </dl>
       </div>
 
+      {/* Stage sub-bar: live status, layer toggles and derived telemetry */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#24322c] bg-[#141d19] px-4 py-2 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stage-muted/25 bg-stage/80 px-2.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-[0.14em] text-accent">
+            <span className="relative flex size-1.5" aria-hidden="true">
+              <span className="absolute inline-flex size-full rounded-full bg-accent/60 motion-safe:animate-ping" />
+              <span className="relative inline-flex size-1.5 rounded-full bg-accent" />
+            </span>
+            {t('stage.liveBadge')}
+          </span>
+
+          <div
+            role="group"
+            aria-label={t('stage.toolbar.ariaLabel')}
+            className="inline-flex flex-wrap items-center gap-1"
+          >
+            {LAYER_TOGGLES.map(({ key, labelKey, Icon }) => {
+              const pressed = layers[key]
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={pressed}
+                  onClick={() => toggleLayer(key)}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[11px] font-semibold leading-none tracking-[0.04em] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                    pressed
+                      ? 'border-[#384d43] bg-[#1e2c26] text-stage-ink'
+                      : 'border-transparent bg-transparent text-stage-muted hover:bg-white/5 hover:text-stage-ink',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'h-1.5 w-1.5 shrink-0 rounded-full',
+                      pressed ? 'bg-accent' : 'bg-[#41534a]',
+                    )}
+                    aria-hidden="true"
+                  />
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {t(labelKey)}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <dl
+          aria-label={t('stage.hudAriaLabel')}
+          className="flex flex-wrap items-center gap-x-4 gap-y-1"
+        >
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
+              {t('stage.chips.wheelbase')}
+            </dt>
+            <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
+              {formatParameter(fit.metrics.wheelbase, 1)}
+              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
+                {t('stage.units.mm')}
+              </span>
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
+              {t('stage.chips.trail')}
+            </dt>
+            <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
+              {formatParameter(fit.metrics.trail, 1)}
+              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
+                {t('stage.units.mm')}
+              </span>
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
+              {t('stage.chips.stemAngle')}
+            </dt>
+            <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
+              {formatParameter(fit.metrics.stemPitch, 0.1)}
+              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
+                {t('stage.units.deg')}
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+
       {/* Interactive SVG canvas */}
       <div className="relative">
         <svg
@@ -330,86 +416,6 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
             onPointerDown={handlePointerDown}
           />
         </svg>
-
-        {/* Top-left live badge + layer toggles */}
-        <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-stage-muted/25 bg-stage/80 px-2.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-[0.14em] text-accent backdrop-blur-sm">
-            <span className="relative flex size-1.5" aria-hidden="true">
-              <span className="absolute inline-flex size-full rounded-full bg-accent/60 motion-safe:animate-ping" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-accent" />
-            </span>
-            {t('stage.liveBadge')}
-          </span>
-
-          <div
-            role="group"
-            aria-label={t('stage.toolbar.ariaLabel')}
-            className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-stage-muted/20 bg-stage/80 p-1 backdrop-blur-sm"
-          >
-            {LAYER_TOGGLES.map(({ key, labelKey, Icon }) => {
-              const pressed = layers[key]
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={pressed}
-                  onClick={() => toggleLayer(key)}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-2 font-mono text-[11px] font-semibold leading-none tracking-[0.04em] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-                    pressed
-                      ? 'bg-accent text-stage'
-                      : 'text-stage-muted hover:bg-stage-raised hover:text-stage-ink',
-                  )}
-                >
-                  <Icon className="size-3.5" aria-hidden="true" />
-                  {t(labelKey)}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Top-right derived telemetry HUD (desktop) */}
-        <dl
-          aria-label={t('stage.hudAriaLabel')}
-          className="pointer-events-none absolute right-4 top-4 hidden items-center gap-3 rounded-xl border border-stage-muted/20 bg-stage/75 px-3 py-2 backdrop-blur-sm sm:flex"
-        >
-          <div className="flex flex-col gap-0.5">
-            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.wheelbase')}
-            </dt>
-            <dd className="tabular-nums font-mono text-xs font-semibold leading-tight text-stage-ink">
-              {formatParameter(fit.metrics.wheelbase, 1)}
-              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
-                {t('stage.units.mm')}
-              </span>
-            </dd>
-          </div>
-          <span className="h-6 w-px bg-stage-muted/20" aria-hidden="true" />
-          <div className="flex flex-col gap-0.5">
-            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.trail')}
-            </dt>
-            <dd className="tabular-nums font-mono text-xs font-semibold leading-tight text-stage-ink">
-              {formatParameter(fit.metrics.trail, 1)}
-              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
-                {t('stage.units.mm')}
-              </span>
-            </dd>
-          </div>
-          <span className="h-6 w-px bg-stage-muted/20" aria-hidden="true" />
-          <div className="flex flex-col gap-0.5">
-            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.stemAngle')}
-            </dt>
-            <dd className="tabular-nums font-mono text-xs font-semibold leading-tight text-stage-ink">
-              {formatParameter(fit.metrics.stemPitch, 0.1)}
-              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
-                {t('stage.units.deg')}
-              </span>
-            </dd>
-          </div>
-        </dl>
 
         {/* Responsive HTML overlay: critical reachability warnings */}
         {hasArmWarning || hasLegWarning ? (
