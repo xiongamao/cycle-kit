@@ -7,6 +7,7 @@
 ## 1. 项目核心架构约束
 
 1. **纯机械车架领域层（`src/features/fitting/domain/`）**
+   - 完整闭式几何方程、节点定义、IK 规则与 `v1 → v2` 迁移公式见 [docs/geometry-model.md](docs/geometry-model.md)。
    - 领域层严禁引入 React、DOM 或界面文案依赖，必须保持纯 TypeScript 计算。
    - 坐标系规范：五通 BB 为原点 `(0, 0)`，单位毫米（mm），`+x` 向前，`+y` 向上。
    - **禁止把 `Stack`、`Reach` 或 `ETT` 重新做成可编辑滑块**：车架可编辑输入固定为 9 项物理管材与角度（`downTubeLen`、`forkLen`、`htLen`、`seatTube`、`hta`、`sta`、`forkRake`、`cs`、`bbDrop`）；`Stack`、`Reach`、`ETT`、`Actual Top Tube`、`Front Center`、`Wheelbase`、`Trail` 均为只读派生输出。
