@@ -126,11 +126,11 @@ const fit = calculateFit(config)
 
 ## 部署（GitHub Pages）
 
-项目已内置 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)，采用 GitHub Actions 自动构建并部署纯静态产物（无需手动维护 `gh-pages` 分支）：
+项目已内置 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)，采用 GitHub Actions 按需手动触发构建并部署纯静态产物（无需维护 `gh-pages` 分支，也不会在每次提交时自动构建）：
 
 1. 在 GitHub 仓库打开 **Settings → Pages**；
 2. 将 **Build and deployment → Source** 设为 **GitHub Actions**；
-3. 推送到 `main` 分支（或在 Actions 页面手动触发），流水线会自动执行类型检查、测试、构建并上线至 `https://<username>.github.io/cycle-kit/`。
+3. 需要发布时，在 **Actions → Deploy to GitHub Pages → Run workflow** 手动触发，流水线会自动执行类型检查、测试、构建并上线至 `https://<username>.github.io/cycle-kit/`。
 
 > 如需部署到其他子路径或自定义域名，构建时通过环境变量覆盖基础路径即可：`VITE_BASE_PATH=/ pnpm build`。
 

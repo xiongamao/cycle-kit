@@ -126,11 +126,11 @@ const fit = calculateFit(config)
 
 ## Deployment (GitHub Pages)
 
-This repository ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml) using GitHub Actions to build and publish static artifacts directly (no separate `gh-pages` branch needed):
+This repository ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml) for on-demand static deployment via GitHub Actions (no separate `gh-pages` branch needed):
 
 1. Open **Settings → Pages** in your GitHub repository.
 2. Under **Build and deployment → Source**, choose **GitHub Actions**.
-3. Push to `main` (or run the workflow manually) to run typecheck, tests, build, and publish to `https://<username>.github.io/cycle-kit/`.
+3. Whenever you want to publish `main`, go to **Actions → Deploy to GitHub Pages → Run workflow** to run typecheck, tests, build, and deploy to `https://<username>.github.io/cycle-kit/`.
 
 > To host at a custom domain or root path, override the base path at build time: `VITE_BASE_PATH=/ pnpm build`.
 
