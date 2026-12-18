@@ -18,6 +18,7 @@ interface SceneLabelProps {
   anchor?: 'start' | 'middle' | 'end'
   weight?: number
   strokeWidth?: number
+  part?: string
   children: ReactNode
 }
 
@@ -29,10 +30,12 @@ function SceneLabel({
   anchor = 'start',
   weight,
   strokeWidth = 4,
+  part,
   children,
 }: SceneLabelProps) {
   return (
     <text
+      data-part={part}
       x={x}
       y={y}
       fill={fill}
@@ -79,7 +82,12 @@ export function AnnotationsLayer({
   const stemMid = { x: (stemBase.x + bar.x) / 2, y: (stemBase.y + bar.y) / 2 }
 
   const torsoValue = formatParameter(rider.torsoAng, 1)
-  const kneeValue = formatParameter(rider.kneeAng, 1)
+  const kneeLabel =
+    rider.targetKneeAng === null
+      ? t('svg.annotations.kneeUnavailable')
+      : t('svg.annotations.knee', {
+          value: formatParameter(rider.targetKneeAng, 1),
+        })
 
   if (!showAnnotations) return null
 
@@ -100,8 +108,8 @@ export function AnnotationsLayer({
           <SceneLabel x={torso.x} y={torso.y} fill={INK} size={12} anchor="middle">
             {t('svg.annotations.torso', { value: torsoValue })}
           </SceneLabel>
-          <SceneLabel x={knee.x} y={knee.y} fill={INK} size={12} anchor="middle">
-            {t('svg.annotations.knee', { value: kneeValue })}
+          <SceneLabel x={knee.x} y={knee.y} fill={INK} size={12} anchor="middle" part="annotation-knee">
+            {kneeLabel}
           </SceneLabel>
         </>
       ) : null}

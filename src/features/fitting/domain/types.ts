@@ -183,13 +183,18 @@ export interface RiderKinematics {
   handTarget: Point
   knee: Point
   foot: Point
+  footTarget: Point
   head: Point
+  footGap: number
+  legStatus: 'ok' | 'too-far'
+  armStatus: 'ok' | 'too-close' | 'too-far'
   dSH: number
   dLeg: number
   armOK: boolean
   legOK: boolean
   torsoAng: number
   kneeAng: number
+  targetKneeAng: number | null
   elbowAng: number
 }
 
@@ -201,6 +206,9 @@ export interface FitMetrics {
   torsoAngle: number
   kneeAngle: number
   armMargin: number
+  armExtensionReserve: number
+  fullCycleLegMargin: number
+  fullCycleLegOK: boolean
   shoulderToHood: number
 }
 

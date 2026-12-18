@@ -63,6 +63,7 @@ export interface FittingStore extends PersistedFittingState {
 
   beginBatch: (owner?: string) => void
   commitBatch: (owner?: string) => void
+  cancelBatch: (owner?: string) => void
   setParameterValue: (
     path: ControlPath,
     value: number,
@@ -235,6 +236,7 @@ type FittingActions = Pick<
   FittingStore,
   | 'beginBatch'
   | 'commitBatch'
+  | 'cancelBatch'
   | 'setParameterValue'
   | 'applyBatchParameters'
   | 'selectPreset'
@@ -305,6 +307,18 @@ export const useFittingStore = create<FittingStore>()(
         })
       },
 
+      cancelBatch: (owner) => {
+        const state = get()
+        if (!state.batchStart) return
+        if (owner !== undefined && state.batchOwner !== owner) return
+        set({
+          configuration: cloneConfiguration(state.batchStart.configuration),
+          selectedPreset: state.batchStart.selectedPreset,
+          batchStart: null,
+          batchOwner: null,
+        })
+      },
+
       setParameterValue: (path, value, options) => {
         if (!Number.isFinite(value)) return
         const state = get()
@@ -326,7 +340,7 @@ export const useFittingStore = create<FittingStore>()(
 
         const patch: Partial<FittingStore> = {
           configuration: nextConfiguration,
-          selectedPreset: 'custom',
+          selectedPreset: path.startsWith('rider.') ? state.selectedPreset : 'custom',
         }
         if (options?.recordHistory !== false && state.batchStart === null) {
           patch.history = pushHistory(state.history, createSnapshot(state))
@@ -357,9 +371,10 @@ export const useFittingStore = create<FittingStore>()(
         }
         if (configurationsEqual(state.configuration, nextConfiguration)) return
 
+        const riderOnly = updates.every((update) => update.path.startsWith('rider.'))
         const patch: Partial<FittingStore> = {
           configuration: nextConfiguration,
-          selectedPreset: 'custom',
+          selectedPreset: riderOnly ? state.selectedPreset : 'custom',
         }
         if (state.batchStart === null) {
           patch.history = pushHistory(state.history, createSnapshot(state))
@@ -411,7 +426,7 @@ export const useFittingStore = create<FittingStore>()(
         const { presetId = 'custom', recordHistory = true } = options ?? {}
         const state = get()
         const nextConfiguration = normalizeConfiguration(config)
-        const nextPreset = normalizePresetId(presetId)
+        const nextPreset = reconcilePresetId(normalizePresetId(presetId), nextConfiguration)
         const changed =
           nextPreset !== state.selectedPreset ||
           !configurationsEqual(state.configuration, nextConfiguration)

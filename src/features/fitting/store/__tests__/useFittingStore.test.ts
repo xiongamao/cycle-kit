@@ -337,6 +337,74 @@ describe('useFittingStore', () => {
     expect(state.configuration.frame.reach).toBe(381)
   })
 
+  it('restores the exact pre-edit snapshot without history when cancelBatch matches the owner', () => {
+    useFittingStore.getState().selectPreset('madrid-490')
+    const before = useFittingStore.getState().configuration
+    const historyBefore = useFittingStore.getState().history.past.length
+
+    useFittingStore.getState().beginBatch('numeric:frame.stack')
+    useFittingStore.getState().setParameterValue('frame.stack', 560)
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().selectedPreset).toBe('custom')
+
+    useFittingStore.getState().cancelBatch('slider:frame.stack')
+    expect(useFittingStore.getState().batchStart).not.toBeNull()
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+
+    useFittingStore.getState().cancelBatch('numeric:frame.stack')
+    const state = useFittingStore.getState()
+    expect(state.configuration).toEqual(before)
+    expect(state.selectedPreset).toBe('madrid-490')
+    expect(state.history.past).toHaveLength(historyBefore)
+    expect(state.history.future).toHaveLength(0)
+    expect(state.batchStart).toBeNull()
+    expect(state.batchOwner).toBeNull()
+  })
+
+  it('preserves selectedPreset when editing only rider parameters', () => {
+    useFittingStore.getState().selectPreset('madrid-510')
+    useFittingStore.getState().setParameterValue('rider.torso', 600)
+    expect(useFittingStore.getState().selectedPreset).toBe('madrid-510')
+    useFittingStore.getState().setParameterValue('rider.inseam', 850)
+    expect(useFittingStore.getState().selectedPreset).toBe('madrid-510')
+
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([
+      { path: 'rider.upperArm', value: 350 },
+      { path: 'rider.foreArm', value: 320 },
+    ])
+    useFittingStore.getState().commitBatch()
+    expect(useFittingStore.getState().selectedPreset).toBe('madrid-510')
+
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([
+      { path: 'rider.torsoAng', value: 42 },
+      { path: 'frame.stack', value: 535 },
+    ])
+    expect(useFittingStore.getState().selectedPreset).toBe('custom')
+    useFittingStore.getState().commitBatch()
+  })
+
+  it('reconciles mismatched preset ids on loadConfiguration', () => {
+    const defaultConfig = cloneConfiguration()
+    useFittingStore.getState().loadConfiguration(defaultConfig, { presetId: 'madrid-510' })
+    let state = useFittingStore.getState()
+    expect(state.selectedPreset).toBe('custom')
+    expect(state.configuration).toEqual(defaultConfig)
+
+    useFittingStore
+      .getState()
+      .loadConfiguration(createPresetConfiguration('madrid-470'), { presetId: 'madrid-470' })
+    state = useFittingStore.getState()
+    expect(state.selectedPreset).toBe('madrid-470')
+
+    useFittingStore
+      .getState()
+      .loadConfiguration(createPresetConfiguration('madrid-470'), { presetId: 'madrid-530' })
+    state = useFittingStore.getState()
+    expect(state.selectedPreset).toBe('custom')
+  })
+
   it('clears batch ownership on selectPreset, loadConfiguration, undo and reset', () => {
     useFittingStore.getState().beginBatch('numeric:frame.htLen')
     useFittingStore.getState().selectPreset('madrid-470')

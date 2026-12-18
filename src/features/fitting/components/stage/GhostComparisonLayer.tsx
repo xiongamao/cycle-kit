@@ -1,6 +1,6 @@
 import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
-import { neckEndPoint } from './stageGeometry'
+import { neckEndPoint, shoeSilhouettePath } from './stageGeometry'
 
 export interface GhostComparisonLayerProps {
   ghostFit: FitSnapshot
@@ -37,10 +37,16 @@ export function GhostComparisonLayer({
   const shoulder = project(rider.shoulder)
   const elbow = project(rider.elbow)
   const hand = project(rider.hand)
+  const handTarget = project(rider.handTarget)
   const knee = project(rider.knee)
   const foot = project(rider.foot)
+  const footTarget = project(rider.footTarget)
   const head = project(rider.head)
   const neck = project(neckEndPoint(rider.shoulder, rider.head))
+  const attainablePedal = rider.legOK
+    ? frame.pedal
+    : { x: rider.foot.x - 18, y: rider.foot.y - 26 }
+  const ghostShoePath = shoeSilhouettePath(rider.foot, attainablePedal, camera)
 
   return (
     <g
@@ -97,8 +103,29 @@ export function GhostComparisonLayer({
           <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} />
           <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} />
           <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} />
+          <path data-part="ghost-shoe" d={ghostShoePath} strokeDasharray="4 4" />
           <line data-part="ghost-rider-neck" x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} />
           <circle data-part="ghost-rider-head" cx={head.x} cy={head.y} r={15} strokeDasharray="5 5" />
+          {!rider.legOK ? (
+            <line
+              data-part="ghost-leg-gap"
+              x1={foot.x}
+              y1={foot.y}
+              x2={footTarget.x}
+              y2={footTarget.y}
+              strokeDasharray="3 4"
+            />
+          ) : null}
+          {!rider.armOK ? (
+            <line
+              data-part="ghost-arm-gap"
+              x1={hand.x}
+              y1={hand.y}
+              x2={handTarget.x}
+              y2={handTarget.y}
+              strokeDasharray="3 4"
+            />
+          ) : null}
         </g>
       ) : null}
     </g>

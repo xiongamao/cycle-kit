@@ -165,13 +165,14 @@
         "label": "Crank length"
       },
       "crankAngle": {
-        "label": "Crank angle"
+        "label": "Crank angle",
+        "note": "5° steps · or drag the pedal"
       }
     },
     "rider": {
       "inseam": {
         "label": "Inseam",
-        "note": "Hip → ankle"
+        "note": "Hip → ankle · splits into equal thigh and shin"
       },
       "torso": {
         "label": "Torso length",
@@ -217,17 +218,20 @@
     },
     "kneeAngle": {
       "label": "Knee angle",
-      "description": "Knee joint angle at the current crank position",
+      "description": "Knee joint angle at the current crank position · shows — when unreachable",
       "unit": "°",
       "good": "Legs reach",
-      "critical": "Legs out of reach"
+      "critical": "Legs out of reach",
+      "unavailable": "—",
+      "fullCycleHint": "Current crank position reaches, but a full pedal revolution does not"
     },
     "armMargin": {
       "label": "Arm margin",
-      "description": "Upper arm + forearm − shoulder-to-hood distance",
+      "description": "Signed margin against minimum reach and maximum arm length",
       "unit": "mm",
       "good": "Within reach",
-      "critical": "Out of range"
+      "critical": "Out of range",
+      "tooClose": "Too close / folded"
     }
   },
   "ghost": {
@@ -258,6 +262,8 @@
     "warnings": {
       "ariaLabel": "Geometry and reachability warnings",
       "arm": "Arms can't reach the hoods",
+      "armTooClose": "Arms too close — hoods inside minimum reach",
+      "armTooFar": "Arms can't reach the hoods",
       "leg": "Legs can't reach the pedals",
       "crown": "Front tire interferes with the fork crown",
       "downTube": "Front tire interferes with the down tube",
@@ -298,6 +304,7 @@
       "bb": "BB",
       "torso": "Torso {{value}}°",
       "knee": "Knee {{value}}°",
+      "kneeUnavailable": "Knee —",
       "hoods": "Hoods · Calc",
       "saddle": "Saddle · Drag",
       "pedal": "Pedal · Drag",
@@ -329,7 +336,7 @@
     },
     "angles": {
       "title": "Angles and reachability",
-      "body": "A smaller torso angle is more aero, and you can drag the shoulder directly to adjust it. Knee angle is the joint angle at the current crank position. Red warnings mean a contact point is outside the model's reach."
+      "body": "A smaller torso angle is more aero, and you can drag the shoulder directly to adjust it. Knee angle is the joint angle at the current crank position and shows — when the pedal is out of reach. Red warnings mean a contact point is outside the model's reach; the knee card hint also covers full-revolution reach."
     }
   },
   "toasts": {

@@ -465,6 +465,225 @@ describe('fitting domain', () => {
     expect(nan).not.toBe(cloneConfiguration())
   })
 
+  it('preserves exact leg and arm link lengths at every 5° crank position across default and all presets', () => {
+    const configs = [
+      cloneConfiguration(),
+      ...FRAME_PRESETS.map((preset) => createPresetConfiguration(preset.id)),
+    ]
+    for (const baseConfig of configs) {
+      const thigh = baseConfig.rider.inseam * 0.5
+      const shin = baseConfig.rider.inseam * 0.5
+      for (let crankAngle = 0; crankAngle < 360; crankAngle += 5) {
+        const configuration = cloneConfiguration(baseConfig)
+        configuration.drivetrain.crankAngle = crankAngle
+        const fit = calculateFit(configuration)
+        const hipKnee = Math.hypot(
+          fit.rider.knee.x - fit.rider.hip.x,
+          fit.rider.knee.y - fit.rider.hip.y,
+        )
+        const kneeFoot = Math.hypot(
+          fit.rider.foot.x - fit.rider.knee.x,
+          fit.rider.foot.y - fit.rider.knee.y,
+        )
+        expect(Math.abs(hipKnee - thigh), `hip-knee at ${crankAngle}°`).toBeLessThanOrEqual(1e-6)
+        expect(Math.abs(kneeFoot - shin), `knee-foot at ${crankAngle}°`).toBeLessThanOrEqual(1e-6)
+
+        if (fit.rider.legOK) {
+          expect(fit.rider.foot, `foot at ${crankAngle}°`).toEqual(fit.rider.footTarget)
+          expect(fit.rider.footGap).toBe(0)
+          expect(fit.rider.legStatus).toBe('ok')
+          expect(fit.rider.targetKneeAng).toBe(fit.rider.kneeAng)
+        } else {
+          expect(fit.rider.legStatus).toBe('too-far')
+          expect(fit.rider.targetKneeAng).toBeNull()
+          expect(fit.rider.footGap).toBeGreaterThan(0)
+        }
+
+        const shoulderElbow = Math.hypot(
+          fit.rider.elbow.x - fit.rider.shoulder.x,
+          fit.rider.elbow.y - fit.rider.shoulder.y,
+        )
+        const elbowHand = Math.hypot(
+          fit.rider.hand.x - fit.rider.elbow.x,
+          fit.rider.hand.y - fit.rider.elbow.y,
+        )
+        expect(Math.abs(shoulderElbow - configuration.rider.upperArm)).toBeLessThanOrEqual(1e-6)
+        expect(Math.abs(elbowHand - configuration.rider.foreArm)).toBeLessThanOrEqual(1e-6)
+      }
+    }
+  })
+
+  it('reports the unreachable default 290° crank pose with foot gap and no target knee angle', () => {
+    const configuration = cloneConfiguration()
+    configuration.drivetrain.crankAngle = 290
+    const fit = calculateFit(configuration)
+    expect(fit.rider.legOK).toBe(false)
+    expect(fit.rider.legStatus).toBe('too-far')
+    expect(fit.rider.foot).not.toEqual(fit.rider.footTarget)
+    expect(fit.rider.footGap).toBeCloseTo(38.03, 2)
+    expect(fit.rider.targetKneeAng).toBeNull()
+    expect(fit.rider.kneeAng).toBeCloseTo(180, 6)
+    expect(fit.metrics.fullCycleLegOK).toBe(false)
+    expect(fit.metrics.fullCycleLegMargin).toBeCloseTo(-38.03, 2)
+  })
+
+  it('reports signed arm reach margins for too-close and too-far hoods', () => {
+    const reference = calculateFit(cloneConfiguration())
+    const dx = reference.frame.hoods.x - reference.frame.hip.x
+    const dy = reference.frame.hoods.y - reference.frame.hip.y
+    const configuration = cloneConfiguration()
+    configuration.rider.torso = Math.hypot(dx, dy) - 10.16
+    configuration.rider.torsoAng = (Math.atan2(dy, dx) * 180) / Math.PI
+    configuration.rider.upperArm = 380
+    configuration.rider.foreArm = 220
+    const closeFit = calculateFit(configuration)
+    expect(closeFit.rider.dSH).toBeCloseTo(10.16, 4)
+    expect(closeFit.rider.armOK).toBe(false)
+    expect(closeFit.rider.armStatus).toBe('too-close')
+    expect(closeFit.metrics.armMargin).toBeCloseTo(-149.84, 2)
+    expect(closeFit.metrics.armExtensionReserve).toBeCloseTo(600 - closeFit.rider.dSH, 6)
+
+    const far = cloneConfiguration()
+    far.frame.reach = 430
+    far.cockpit.stemLen = 150
+    far.cockpit.barReach = 100
+    far.rider.torsoAng = 70
+    far.rider.upperArm = 260
+    far.rider.foreArm = 220
+    const farFit = calculateFit(far)
+    expect(farFit.rider.armOK).toBe(false)
+    expect(farFit.rider.armStatus).toBe('too-far')
+    expect(farFit.metrics.armMargin).toBeLessThan(0)
+    expect(farFit.metrics.armMargin).toBeCloseTo(260 + 220 - farFit.rider.dSH, 6)
+  })
+
+  it('keeps exact limb lengths on coincident shoulder/hood and hip/foot targets', () => {
+    const reference = calculateFit(cloneConfiguration())
+    const dx = reference.frame.hoods.x - reference.frame.hip.x
+    const dy = reference.frame.hoods.y - reference.frame.hip.y
+    const armConfiguration = cloneConfiguration()
+    armConfiguration.rider.torso = Math.hypot(dx, dy)
+    armConfiguration.rider.torsoAng = (Math.atan2(dy, dx) * 180) / Math.PI
+    armConfiguration.rider.upperArm = 300
+    armConfiguration.rider.foreArm = 300
+    const armFit = calculateFit(armConfiguration)
+    expect(armFit.rider.dSH).toBeLessThan(1e-6)
+    expect(armFit.rider.armStatus).toBe('ok')
+    expect(
+      Math.hypot(
+        armFit.rider.elbow.x - armFit.rider.shoulder.x,
+        armFit.rider.elbow.y - armFit.rider.shoulder.y,
+      ),
+    ).toBeCloseTo(300, 6)
+    expect(
+      Math.hypot(
+        armFit.rider.hand.x - armFit.rider.elbow.x,
+        armFit.rider.hand.y - armFit.rider.elbow.y,
+      ),
+    ).toBeCloseTo(300, 6)
+    // zero-distance fallback points downward deterministically
+    expect(armFit.rider.elbow.y).toBeLessThan(armFit.rider.shoulder.y)
+
+    const base = cloneConfiguration()
+    const seatAngle = (90 * Math.PI) / 180
+    const legConfiguration = cloneConfiguration()
+    legConfiguration.frame.sta = 90
+    legConfiguration.frame.seatTube = 0
+    legConfiguration.saddle.saddleLen = 32
+    legConfiguration.saddle.setback =
+      -(32 * Math.cos(seatAngle)) - base.drivetrain.crankLen - 24
+    legConfiguration.drivetrain.crankLen = base.drivetrain.crankLen
+    legConfiguration.drivetrain.crankAngle = 0
+    const legFit = calculateFit(legConfiguration)
+    expect(legFit.rider.dLeg).toBeLessThan(1e-6)
+    expect(legFit.rider.legOK).toBe(true)
+    expect(legFit.rider.foot).toEqual(legFit.rider.footTarget)
+    expect(
+      Math.hypot(
+        legFit.rider.knee.x - legFit.rider.hip.x,
+        legFit.rider.knee.y - legFit.rider.hip.y,
+      ),
+    ).toBeCloseTo(410, 6)
+    expect(
+      Math.hypot(
+        legFit.rider.foot.x - legFit.rider.knee.x,
+        legFit.rider.foot.y - legFit.rider.knee.y,
+      ),
+    ).toBeCloseTo(410, 6)
+    expect(legFit.rider.knee.y).toBeLessThan(legFit.rider.hip.y)
+    expect(legFit.rider.foot.x).toBeCloseTo(18 + base.drivetrain.crankLen, 6)
+    expect(legFit.rider.foot.y).toBeCloseTo(26, 6)
+  })
+
+  it('keeps the elbow branch continuous when the shoulder crosses the hand target', () => {
+    const extreme = cloneConfiguration()
+    extreme.frame.reach = 350
+    extreme.frame.hta = 76
+    extreme.cockpit.steerer = 0
+    extreme.cockpit.spacers = 0
+    extreme.cockpit.stemLen = 70
+    extreme.cockpit.stemAng = -25
+    extreme.cockpit.barReach = 60
+    extreme.frame.seatTube = 430
+    extreme.frame.sta = 78.8
+    extreme.saddle.saddleLen = 80
+    extreme.saddle.setback = -40
+    extreme.rider.torsoAng = 0
+    extreme.rider.upperArm = 340
+    extreme.rider.foreArm = 340
+
+    const fit540 = calculateFit({ ...extreme, rider: { ...extreme.rider, torso: 540 } })
+    const fit545 = calculateFit({ ...extreme, rider: { ...extreme.rider, torso: 545 } })
+    const jump = Math.hypot(
+      fit545.rider.elbow.x - fit540.rider.elbow.x,
+      fit545.rider.elbow.y - fit540.rider.elbow.y,
+    )
+    expect(jump).toBeLessThan(100)
+    expect(fit540.rider.armOK).toBe(true)
+    expect(fit545.rider.armOK).toBe(true)
+  })
+
+  it('clamps saddleLen before solving setback so vertical drags keep horizontal x', () => {
+    const configuration = cloneConfiguration()
+    const fit = calculateFit(configuration)
+    const requested = { x: fit.frame.saddle.x, y: 1000 }
+    const placement = saddlePlacementFromPoint(configuration, requested)
+    expect(placement.saddleLen).toBe(320)
+    expect(placement.setback).toBe(-12)
+    const seatAngle = (configuration.frame.sta * Math.PI) / 180
+    const achievedX =
+      -(configuration.frame.seatTube + placement.saddleLen) * Math.cos(seatAngle) -
+      placement.setback
+    expect(Math.abs(achievedX - requested.x)).toBeLessThanOrEqual(1)
+  })
+
+  it('dead-zones and shortest-arc projects torso drags, and canonicalises crank angles', () => {
+    const hip = { x: 100, y: 100 }
+    expect(torsoAngleFromPoint(hip, { x: 105, y: 100 }, 42)).toBe(42)
+    expect(torsoAngleFromPoint(hip, { x: 105, y: 100 })).toBe(25)
+
+    const pointAt = (degrees: number, radius = 100) => ({
+      x: hip.x + radius * Math.cos((degrees * Math.PI) / 180),
+      y: hip.y + radius * Math.sin((degrees * Math.PI) / 180),
+    })
+    expect(torsoAngleFromPoint(hip, pointAt(40, 20))).toBeCloseTo(40, 6)
+    expect(torsoAngleFromPoint(hip, pointAt(-170))).toBe(70)
+    expect(torsoAngleFromPoint(hip, { x: hip.x - 100, y: hip.y })).toBe(70)
+    expect(torsoAngleFromPoint(hip, pointAt(-10))).toBe(25)
+    expect(torsoAngleFromPoint(hip, pointAt(150))).toBe(70)
+    expect(torsoAngleFromPoint(hip, pointAt(-120))).toBe(25)
+
+    const crankPointAt = (degrees: number, radius = 100) => ({
+      x: radius * Math.cos((degrees * Math.PI) / 180),
+      y: radius * Math.sin((degrees * Math.PI) / 180),
+    })
+    expect(crankAngleFromPoint({ x: 3, y: 4 }, 135)).toBe(135)
+    expect(crankAngleFromPoint(crankPointAt(0), 90)).toBe(0)
+    expect(crankAngleFromPoint(crankPointAt(359))).toBe(0)
+    expect(crankAngleFromPoint(crankPointAt(-1))).toBe(0)
+    expect(crankAngleFromPoint({ x: 2, y: -2 }, 90)).toBe(90)
+  })
+
   it('unknown preset ids fall back to an independent default configuration', () => {
     const configuration = createPresetConfiguration('not-a-preset')
     expect(configuration).toEqual(cloneConfiguration())

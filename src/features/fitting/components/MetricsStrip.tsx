@@ -18,6 +18,7 @@ interface MetricCardModel {
   statusLabel: string
   deltaKind: DeltaKind
   deltaValue: number | null
+  hint?: string
 }
 
 const STATUS_CLASSES: Record<MetricStatus, string> = {
@@ -53,6 +54,9 @@ export function MetricsStrip({ fit, ghostFit }: MetricsStripProps) {
   const metrics = fit.metrics
   const rider = fit.rider
   const ghostMetrics = ghostFit?.metrics ?? null
+  const kneeAvailable = rider.legOK
+  const ghostKneeAvailable = ghostFit?.rider.legOK ?? false
+  const armTooClose = rider.armStatus === 'too-close'
 
   const cards: MetricCardModel[] = [
     {
@@ -84,12 +88,19 @@ export function MetricsStrip({ fit, ghostFit }: MetricsStripProps) {
       index: '03',
       label: t('kpis.kneeAngle.label'),
       description: t('kpis.kneeAngle.description'),
-      valueText: formatFixed(metrics.kneeAngle),
-      unit: t('kpis.kneeAngle.unit'),
-      status: rider.legOK ? 'good' : 'critical',
-      statusLabel: rider.legOK ? t('kpis.kneeAngle.good') : t('kpis.kneeAngle.critical'),
+      valueText: kneeAvailable
+        ? formatFixed(metrics.kneeAngle)
+        : t('kpis.kneeAngle.unavailable'),
+      unit: kneeAvailable ? t('kpis.kneeAngle.unit') : '',
+      status: kneeAvailable ? 'good' : 'critical',
+      statusLabel: kneeAvailable ? t('kpis.kneeAngle.good') : t('kpis.kneeAngle.critical'),
       deltaKind: 'deg',
-      deltaValue: ghostMetrics ? metrics.kneeAngle - ghostMetrics.kneeAngle : null,
+      deltaValue:
+        ghostMetrics && kneeAvailable && ghostKneeAvailable
+          ? metrics.kneeAngle - ghostMetrics.kneeAngle
+          : null,
+      hint:
+        kneeAvailable && !metrics.fullCycleLegOK ? t('kpis.kneeAngle.fullCycleHint') : undefined,
     },
     {
       key: 'armMargin',
@@ -99,7 +110,11 @@ export function MetricsStrip({ fit, ghostFit }: MetricsStripProps) {
       valueText: formatSigned(metrics.armMargin),
       unit: t('kpis.armMargin.unit'),
       status: rider.armOK ? 'good' : 'critical',
-      statusLabel: rider.armOK ? t('kpis.armMargin.good') : t('kpis.armMargin.critical'),
+      statusLabel: rider.armOK
+        ? t('kpis.armMargin.good')
+        : armTooClose
+          ? t('kpis.armMargin.tooClose')
+          : t('kpis.armMargin.critical'),
       deltaKind: 'mm',
       deltaValue: ghostMetrics ? metrics.armMargin - ghostMetrics.armMargin : null,
     },
@@ -174,9 +189,11 @@ export function MetricsStrip({ fit, ghostFit }: MetricsStripProps) {
                   )}
                 >
                   {card.valueText}
-                  <span className="text-[11px] font-medium tracking-[0.06em] text-muted">
-                    {card.unit}
-                  </span>
+                  {card.unit ? (
+                    <span className="text-[11px] font-medium tracking-[0.06em] text-muted">
+                      {card.unit}
+                    </span>
+                  ) : null}
                 </p>
                 {deltaText ? (
                   <span
@@ -192,6 +209,14 @@ export function MetricsStrip({ fit, ghostFit }: MetricsStripProps) {
               <p className="relative mt-2.5 text-[11px] leading-relaxed text-muted">
                 {card.description}
               </p>
+              {card.hint ? (
+                <p
+                  data-part={`metric-hint-${card.key}`}
+                  className="relative mt-1.5 text-[11px] font-medium leading-snug text-critical"
+                >
+                  {card.hint}
+                </p>
+              ) : null}
             </article>
           )
         })}

@@ -193,7 +193,15 @@ export const CONTROL_SECTIONS: readonly ControlSectionDescriptor[] = [
         unit: 'mm',
         options: [165, 170, 172.5, 175],
       },
-      { path: 'drivetrain.crankAngle', groupKey: 'pedaling', min: 0, max: 360, step: 5, unit: '°' },
+      {
+        path: 'drivetrain.crankAngle',
+        groupKey: 'pedaling',
+        min: 0,
+        max: 360,
+        step: 5,
+        unit: '°',
+        hasNote: true,
+      },
     ],
   },
   {

@@ -32,10 +32,15 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
   const shoulder = project(rider.shoulder)
   const elbow = project(rider.elbow)
   const hand = project(rider.hand)
+  const handTarget = project(rider.handTarget)
   const knee = project(rider.knee)
   const foot = project(rider.foot)
+  const footTarget = project(rider.footTarget)
   const head = project(rider.head)
 
+  const attainablePedal = rider.legOK
+    ? frame.pedal
+    : { x: rider.foot.x - 18, y: rider.foot.y - 26 }
   const neckModel = neckEndPoint(rider.shoulder, rider.head)
   const neck = project(neckModel)
 
@@ -44,8 +49,8 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
   const torsoHighlight = torsoHighlightPath(rider.hip, rider.shoulder, camera)
   const handPath = handSilhouettePath(rider.hand, rider.elbow, camera)
   const handCrease = handHighlightPath(rider.hand, rider.elbow, camera)
-  const shoePath = shoeSilhouettePath(rider.foot, frame.pedal, camera)
-  const shoeSole = shoeSolePath(frame.pedal, camera)
+  const shoePath = shoeSilhouettePath(rider.foot, attainablePedal, camera)
+  const shoeSole = shoeSolePath(attainablePedal, camera)
 
   const helmetPath = [
     `M ${f(head.x - 18)} ${f(head.y - 2)}`,
@@ -184,6 +189,37 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
           strokeLinecap="round"
           opacity={0.82}
         />
+      </g>
+
+      {/* Disconnected contact indicators: attainable joints vs target contact points */}
+      <g
+        data-layer="rider-gaps"
+        fill="none"
+        stroke="#ffd0b7"
+        strokeWidth={1.4}
+        strokeLinecap="round"
+        strokeDasharray="4 4"
+        opacity={0.85}
+        pointerEvents="none"
+      >
+        {!rider.legOK ? (
+          <line
+            data-part="rider-leg-gap"
+            x1={foot.x}
+            y1={foot.y}
+            x2={footTarget.x}
+            y2={footTarget.y}
+          />
+        ) : null}
+        {!rider.armOK ? (
+          <line
+            data-part="rider-arm-gap"
+            x1={hand.x}
+            y1={hand.y}
+            x2={handTarget.x}
+            y2={handTarget.y}
+          />
+        ) : null}
       </g>
 
       {/* Joint markers */}

@@ -92,6 +92,46 @@ describe('FittingPage', () => {
     expect(screen.getByText('固定前叉肩高编辑头管')).toBeInTheDocument()
   })
 
+  it('shows — for an unreachable knee angle and surfaces the full-cycle hint', () => {
+    const { container } = renderPage()
+    const defaultKnee = container.querySelector('[data-metric="kneeAngle"]')
+    expect(defaultKnee).not.toBeNull()
+    expect(defaultKnee?.textContent).toMatch(/\d+\s*°/)
+    expect(
+      defaultKnee?.querySelector('[data-part="metric-hint-kneeAngle"]'),
+    ).not.toBeNull()
+
+    act(() => {
+      useFittingStore.getState().setParameterValue('drivetrain.crankAngle', 290)
+    })
+    const kneeCard = container.querySelector('[data-metric="kneeAngle"]')
+    expect(kneeCard).not.toBeNull()
+    expect(kneeCard?.textContent).toContain('—')
+    expect(kneeCard?.textContent).not.toContain('180')
+    expect(kneeCard?.textContent).toContain('腿部不可及')
+    expect(kneeCard?.querySelector('[data-part="metric-hint-kneeAngle"]')).toBeNull()
+  })
+
+  it('shows the too-close arm margin status label on the KPI card', () => {
+    const reference = calculateFit(cloneConfiguration())
+    const dx = reference.frame.hoods.x - reference.frame.hip.x
+    const dy = reference.frame.hoods.y - reference.frame.hip.y
+    const closeConfig = cloneConfiguration()
+    closeConfig.rider.torso = Math.hypot(dx, dy) - 10.16
+    closeConfig.rider.torsoAng = (Math.atan2(dy, dx) * 180) / Math.PI
+    closeConfig.rider.upperArm = 380
+    closeConfig.rider.foreArm = 220
+
+    const { container } = renderPage()
+    act(() => {
+      useFittingStore.setState({ configuration: closeConfig, selectedPreset: 'custom' })
+    })
+    const card = container.querySelector('[data-metric="armMargin"]')
+    expect(card).not.toBeNull()
+    expect(card?.textContent).toContain('过近折叠')
+    expect(card?.textContent).toContain('-150')
+  })
+
   it('pins a baseline, shows delta badges after switching presets, and clears them', () => {
     const { container } = renderPage()
     const toolbar = screen.getByRole('toolbar', { name: '拟合工具栏' })

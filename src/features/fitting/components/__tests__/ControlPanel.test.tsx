@@ -336,6 +336,97 @@ describe('ControlPanel', () => {
     expect(useFittingStore.getState().history.past).toHaveLength(0)
   })
 
+  it('rolls back live numeric edits on Escape with zero history entries', () => {
+    render(<ControlPanel />)
+    const stackInput = screen.getByRole('textbox', { name: 'Stack 堆高' })
+    fireEvent.focus(stackInput)
+    fireEvent.change(stackInput, { target: { value: '560' } })
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().batchStart).not.toBeNull()
+
+    fireEvent.keyDown(stackInput, { key: 'Escape' })
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    expect(useFittingStore.getState().batchStart).toBeNull()
+    expect(stackInput).toHaveValue('522')
+
+    const htInput = screen.getByRole('textbox', { name: '头管长度' })
+    fireEvent.focus(htInput)
+    fireEvent.change(htInput, { target: { value: '160' } })
+    expect(useFittingStore.getState().configuration.frame).toMatchObject({
+      htLen: 160,
+      stack: 560.1,
+      reach: 378,
+    })
+    fireEvent.keyDown(htInput, { key: 'Escape' })
+    expect(useFittingStore.getState().configuration.frame).toMatchObject({
+      htLen: 120,
+      stack: 522,
+      reach: 390,
+    })
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    expect(useFittingStore.getState().batchStart).toBeNull()
+    expect(htInput).toHaveValue('120')
+  })
+
+  it('leaves zero history when numeric edits round-trip to the starting value', () => {
+    render(<ControlPanel />)
+    const stackInput = screen.getByRole('textbox', { name: 'Stack 堆高' })
+    fireEvent.focus(stackInput)
+    fireEvent.change(stackInput, { target: { value: '560' } })
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    fireEvent.change(stackInput, { target: { value: '522' } })
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    fireEvent.blur(stackInput)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    expect(useFittingStore.getState().batchStart).toBeNull()
+    expect(useFittingStore.getState().selectedPreset).toBe('custom')
+
+    const htInput = screen.getByRole('textbox', { name: '头管长度' })
+    fireEvent.focus(htInput)
+    fireEvent.change(htInput, { target: { value: '160' } })
+    fireEvent.change(htInput, { target: { value: '120' } })
+    expect(useFittingStore.getState().configuration.frame).toMatchObject({
+      htLen: 120,
+      stack: 522,
+      reach: 390,
+    })
+    fireEvent.blur(htInput)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    expect(useFittingStore.getState().history.future).toHaveLength(0)
+    expect(htInput).toHaveValue('120')
+  })
+
+  it('unlocks the htLen slider from live Stack edits owned by another batch', () => {
+    const locked = cloneConfiguration()
+    locked.frame.stack = 470
+    locked.frame.reach = 350
+    act(() => {
+      useFittingStore.getState().loadConfiguration(locked, { recordHistory: false })
+    })
+    render(<ControlPanel />)
+    const initialSlider = screen.getByRole('slider', { name: '头管长度' })
+    expect(initialSlider).toHaveAttribute('data-disabled', '')
+    expect(initialSlider).toHaveAttribute('aria-valuemin', '100')
+    expect(initialSlider).toHaveAttribute('aria-valuemax', '220')
+    expect(screen.getByText('联动范围 120–120 mm')).toBeInTheDocument()
+
+    const stackInput = screen.getByRole('textbox', { name: 'Stack 堆高' })
+    fireEvent.focus(stackInput)
+    fireEvent.change(stackInput, { target: { value: '522' } })
+    // No blur: the Stack batch is still active, but htLen bounds use live config.
+    expect(useFittingStore.getState().batchOwner).toBe('numeric:frame.stack')
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.htLen).toBe(120)
+
+    const liveSlider = screen.getByRole('slider', { name: '头管长度' })
+    expect(liveSlider).not.toHaveAttribute('data-disabled')
+    expect(liveSlider).toHaveAttribute('aria-valuemin', '100')
+    expect(liveSlider).toHaveAttribute('aria-valuemax', '120')
+    expect(liveSlider.parentElement?.parentElement).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByText('联动范围 100–120 mm')).toBeInTheDocument()
+  })
+
   it('renders quick crank length pills and accessible slider thumbs', () => {
     render(<ControlPanel />)
 
@@ -395,10 +486,10 @@ describe('ControlPanel', () => {
     act(() => {
       useFittingStore.getState().undo()
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(521.8)
-    expect(input).toHaveValue('521.8')
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(input).toHaveValue('522')
     fireEvent.blur(input)
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(521.8)
+    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
   })
 
   it('commits an active batch on lost pointer capture and on unmount', () => {

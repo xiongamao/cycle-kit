@@ -9,6 +9,7 @@ import {
   createPresetConfiguration,
   neckEndPoint,
   projectPoint,
+  saddlePlacementFromPoint,
   withParameter,
 } from '@/features/fitting/domain'
 import type { BikeConfiguration } from '@/features/fitting/domain'
@@ -250,7 +251,7 @@ describe('FittingStage', () => {
     expect(svg.textContent).toContain('座垫 · 拖动')
     expect(svg.textContent).toContain('脚踏 · 拖动')
     expect(svg.textContent).toMatch(/躯干 \d+°/)
-    expect(svg.textContent).toMatch(/膝 \d+°/)
+    expect(svg.textContent).toMatch(/膝角 \d+°/)
     expect(svg.textContent).toContain('躯干 · 拖动')
 
     fireEvent.click(screen.getByRole('button', { name: '骑手' }))
@@ -258,7 +259,7 @@ describe('FittingStage', () => {
     expect(svg.querySelector('[data-handle="torso"]')).toBeNull()
     expect(svg.querySelector('[data-part="rider-neck"]')).toBeNull()
     expect(svg.textContent).not.toMatch(/躯干 \d+°/)
-    expect(svg.textContent).not.toMatch(/膝 \d+°/)
+    expect(svg.textContent).not.toMatch(/膝角 \d+°/)
     expect(svg.textContent).not.toContain('躯干 · 拖动')
     expect(svg.textContent).toContain('后轴')
     expect(svg.textContent).toContain('手变 · 算定')
@@ -312,7 +313,7 @@ describe('FittingStage', () => {
     expect(container.querySelector('[data-warning="down-tube"]')?.textContent).toContain(
       '前胎与下管干涉',
     )
-    expect(container.querySelector('[data-warning="arm"]')).toBeNull()
+    expect(container.querySelector('[data-warning^="arm"]')).toBeNull()
     expect(container.querySelector('[data-warning="leg"]')).toBeNull()
     expect(container.querySelector('[data-part="a2c"] dd')?.className).toContain('text-[#ff8d8d]')
   })
@@ -427,7 +428,7 @@ describe('FittingStage', () => {
     expect(svg()?.querySelector('[data-layer="annotations"]')).not.toBeNull()
     expect(screen.getByText('手臂够不到车把')).toBeInTheDocument()
     expect(screen.getByText('腿够不到踏板')).toBeInTheDocument()
-    expect(container.querySelector('[data-warning="arm"]')).not.toBeNull()
+    expect(container.querySelector('[data-warning="arm-too-far"]')).not.toBeNull()
     expect(container.querySelector('[data-warning="leg"]')).not.toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '网格' }))
@@ -462,7 +463,7 @@ describe('FittingStage', () => {
     if (!svg) return
     mockRect(svg)
 
-    const armWarning = container.querySelector('[data-warning="arm"]')
+    const armWarning = container.querySelector('[data-warning="arm-too-far"]')
     const legWarning = container.querySelector('[data-warning="leg"]')
     expect(armWarning?.tagName.toLowerCase()).toBe('span')
     expect(armWarning?.textContent).toContain('手臂够不到车把')
@@ -506,7 +507,7 @@ describe('FittingStage', () => {
     expect(svg?.textContent).toContain('脚踏 · 拖动')
     expect(svg?.textContent).toContain('躯干 · 拖动')
     expect(svg?.textContent).toMatch(/躯干 \d+°/)
-    expect(svg?.textContent).toMatch(/膝 \d+°/)
+    expect(svg?.textContent).toMatch(/膝角 \d+°/)
     expect(svg?.querySelector('title')?.textContent).toBe('自行车几何与骑手姿态')
     expect(screen.getByText('SIDE VIEW / 01')).toBeInTheDocument()
     expect(screen.getByText('自定义设定')).toBeInTheDocument()
@@ -584,13 +585,14 @@ describe('FittingStage', () => {
     const handle = svg.querySelector('[data-handle="saddle"]')
     expect(handle).not.toBeNull()
     if (!handle) return
+    const startScreen = projectPoint(camera, fit.frame.saddle)
 
     fireEvent.pointerDown(handle, {
       pointerId: 1,
       pointerType: 'mouse',
       button: 0,
-      clientX: 500,
-      clientY: 500,
+      clientX: startScreen.x,
+      clientY: startScreen.y,
     })
     expect(useFittingStore.getState().batchStart).not.toBeNull()
     expect(svg.querySelector('[data-guide="saddle"]')).not.toBeNull()
@@ -640,13 +642,14 @@ describe('FittingStage', () => {
     const handle = svg.querySelector('[data-handle="saddle"]')
     expect(handle).not.toBeNull()
     if (!handle) return
+    const startScreen = projectPoint(initialCamera, initialFit.frame.saddle)
 
     fireEvent.pointerDown(handle, {
       pointerId: 1,
       pointerType: 'mouse',
       button: 0,
-      clientX: 500,
-      clientY: 500,
+      clientX: startScreen.x,
+      clientY: startScreen.y,
     })
     fireEvent.pointerMove(svg, {
       pointerId: 1,
@@ -741,6 +744,393 @@ describe('FittingStage', () => {
     expect(container.querySelector('[data-drag-pill]')).toBeNull()
   })
 
+  it('applies an off-center grab offset so the first pointer move has zero jump', () => {
+    const { config, fit } = makeFit()
+    const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+    mockRect(svg)
+
+    const anchorScreen = projectPoint(camera, fit.frame.saddle)
+    const downScreen = { x: anchorScreen.x + 12, y: anchorScreen.y - 10 }
+    const handle = svg.querySelector('[data-handle="saddle"]')
+    expect(handle).not.toBeNull()
+    if (!handle) return
+
+    fireEvent.pointerDown(handle, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: downScreen.x,
+      clientY: downScreen.y,
+    })
+    expect(useFittingStore.getState().batchOwner).toBe('stage:saddle')
+
+    // Stationary pointer after an off-center grab must produce zero change.
+    fireEvent.pointerMove(svg, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: downScreen.x,
+      clientY: downScreen.y,
+    })
+    expect(useFittingStore.getState().configuration.saddle).toEqual(config.saddle)
+
+    // A 10px upward pointer move moves the handle from its anchor, not to the pointer.
+    fireEvent.pointerMove(svg, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: downScreen.x,
+      clientY: downScreen.y - 10,
+    })
+    const expectedTarget = {
+      x: fit.frame.saddle.x,
+      y: fit.frame.saddle.y + 10 / camera.scale,
+    }
+    const expected = saddlePlacementFromPoint(config, expectedTarget)
+    const moved = useFittingStore.getState().configuration.saddle
+    expect(moved.saddleLen).toBe(expected.saddleLen)
+    expect(moved.setback).toBe(expected.setback)
+    expect(moved.saddleLen).toBeGreaterThan(config.saddle.saddleLen)
+
+    // Repeating the same pointer coordinate stays put.
+    fireEvent.pointerMove(svg, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: downScreen.x,
+      clientY: downScreen.y - 10,
+    })
+    expect(useFittingStore.getState().configuration.saddle).toEqual(moved)
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'mouse' })
+  })
+
+  it('restores the exact starting value when a handle is dragged away and back to its origin', () => {
+    resetStore()
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+    const { container, unmount } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+    mockRect(svg)
+
+    // Saddle: drag 20px up, then return to the exact grab origin.
+    const saddleInitial = structuredClone(useFittingStore.getState().configuration)
+    const saddleAnchor = projectPoint(camera, fit.frame.saddle)
+    const saddleHandle = svg.querySelector('[data-handle="saddle"]')
+    expect(saddleHandle).not.toBeNull()
+    if (!saddleHandle) return
+    fireEvent.pointerDown(saddleHandle, {
+      pointerId: 11,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: saddleAnchor.x,
+      clientY: saddleAnchor.y,
+    })
+    fireEvent.pointerMove(svg, {
+      pointerId: 11,
+      pointerType: 'mouse',
+      clientX: saddleAnchor.x,
+      clientY: saddleAnchor.y - 20,
+    })
+    expect(useFittingStore.getState().configuration.saddle).not.toEqual(saddleInitial.saddle)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    fireEvent.pointerMove(svg, {
+      pointerId: 11,
+      pointerType: 'mouse',
+      clientX: saddleAnchor.x,
+      clientY: saddleAnchor.y,
+    })
+    expect(useFittingStore.getState().configuration).toEqual(saddleInitial)
+    fireEvent.pointerUp(svg, { pointerId: 11, pointerType: 'mouse' })
+    expect(useFittingStore.getState().configuration).toEqual(saddleInitial)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    expect(useFittingStore.getState().batchStart).toBeNull()
+
+    // Torso: drag to a 50° shoulder angle, then return to the exact grab origin.
+    const torsoInitial = structuredClone(useFittingStore.getState().configuration)
+    const torsoAnchor = projectPoint(camera, fit.rider.shoulder)
+    const torsoAwayAngle = (50 * Math.PI) / 180
+    const torsoAway = projectPoint(camera, {
+      x: fit.frame.hip.x + 200 * Math.cos(torsoAwayAngle),
+      y: fit.frame.hip.y + 200 * Math.sin(torsoAwayAngle),
+    })
+    const torsoHandle = svg.querySelector('[data-handle="torso"]')
+    expect(torsoHandle).not.toBeNull()
+    if (!torsoHandle) return
+    fireEvent.pointerDown(torsoHandle, {
+      pointerId: 11,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: torsoAnchor.x,
+      clientY: torsoAnchor.y,
+    })
+    fireEvent.pointerMove(svg, {
+      pointerId: 11,
+      pointerType: 'mouse',
+      clientX: torsoAway.x,
+      clientY: torsoAway.y,
+    })
+    expect(useFittingStore.getState().configuration.rider.torsoAng).toBe(50)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    fireEvent.pointerMove(svg, {
+      pointerId: 11,
+      pointerType: 'mouse',
+      clientX: torsoAnchor.x,
+      clientY: torsoAnchor.y,
+    })
+    expect(useFittingStore.getState().configuration).toEqual(torsoInitial)
+    fireEvent.pointerUp(svg, { pointerId: 11, pointerType: 'mouse' })
+    expect(useFittingStore.getState().configuration).toEqual(torsoInitial)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+    expect(useFittingStore.getState().batchStart).toBeNull()
+
+    unmount()
+
+    // Pedal: away -> exact origin for both non-step 3° and 360° starting angles.
+    for (const crankAngle of [3, 360]) {
+      resetStore()
+      const { config, fit: pedalFit } = makeFit((candidate) => {
+        candidate.drivetrain.crankAngle = crankAngle
+      })
+      useFittingStore.setState({
+        configuration: config,
+        selectedPreset: 'custom',
+        history: { past: [], future: [] },
+        batchStart: null,
+        batchOwner: null,
+      })
+      const pedalCamera = computeCamera(pedalFit, null, DEFAULT_VIEWBOX)
+      const rendered = render(<FittingStage fit={pedalFit} ghostFit={null} />)
+      const pedalSvg = rendered.container.querySelector('svg[viewBox="0 0 1160 820"]')
+      expect(pedalSvg).not.toBeNull()
+      if (!pedalSvg) {
+        rendered.unmount()
+        continue
+      }
+      mockRect(pedalSvg)
+      const pedalAnchor = projectPoint(pedalCamera, pedalFit.frame.pedal)
+      const pedalAway = projectPoint(pedalCamera, { x: 0, y: 200 })
+      const pedalHandle = pedalSvg.querySelector('[data-handle="pedal"]')
+      expect(pedalHandle).not.toBeNull()
+      if (!pedalHandle) {
+        rendered.unmount()
+        continue
+      }
+      fireEvent.pointerDown(pedalHandle, {
+        pointerId: 12,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: pedalAnchor.x,
+        clientY: pedalAnchor.y,
+      })
+      fireEvent.pointerMove(pedalSvg, {
+        pointerId: 12,
+        pointerType: 'mouse',
+        clientX: pedalAway.x,
+        clientY: pedalAway.y,
+      })
+      expect(useFittingStore.getState().configuration.drivetrain.crankAngle).toBe(90)
+      expect(useFittingStore.getState().history.past).toHaveLength(0)
+      fireEvent.pointerMove(pedalSvg, {
+        pointerId: 12,
+        pointerType: 'mouse',
+        clientX: pedalAnchor.x,
+        clientY: pedalAnchor.y,
+      })
+      expect(useFittingStore.getState().configuration.drivetrain.crankAngle).toBe(crankAngle)
+      fireEvent.pointerUp(pedalSvg, { pointerId: 12, pointerType: 'mouse' })
+      expect(useFittingStore.getState().configuration).toEqual(config)
+      expect(useFittingStore.getState().history.past).toHaveLength(0)
+      expect(useFittingStore.getState().batchStart).toBeNull()
+      rendered.unmount()
+    }
+  })
+
+  it('cancels the stage drag when undo clears its batch and ignores later pointer moves', () => {
+    const { config, fit } = makeFit()
+    const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+    mockRect(svg)
+
+    const sta = (config.frame.sta * Math.PI) / 180
+    const startScreen = projectPoint(camera, fit.frame.saddle)
+    const handle = svg.querySelector('[data-handle="saddle"]')
+    expect(handle).not.toBeNull()
+    if (!handle) return
+
+    fireEvent.pointerDown(handle, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: startScreen.x,
+      clientY: startScreen.y,
+    })
+    expect(useFittingStore.getState().batchOwner).toBe('stage:saddle')
+
+    const targetModel = {
+      x: -(config.frame.seatTube + 220) * Math.cos(sta) - 30,
+      y: (config.frame.seatTube + 220) * Math.sin(sta),
+    }
+    const targetScreen = projectPoint(camera, targetModel)
+    fireEvent.pointerMove(svg, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: targetScreen.x,
+      clientY: targetScreen.y,
+    })
+    expect(useFittingStore.getState().configuration.saddle.saddleLen).toBe(220)
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+
+    act(() => {
+      useFittingStore.getState().undo()
+    })
+    const afterUndo = useFittingStore.getState()
+    expect(afterUndo.batchStart).toBeNull()
+    expect(afterUndo.batchOwner).toBeNull()
+    expect(afterUndo.configuration.saddle).toEqual(config.saddle)
+    expect(afterUndo.history.past).toHaveLength(0)
+    // Drag state clears immediately, before any further pointer event.
+    expect(container.querySelector('[data-drag-pill]')).toBeNull()
+    expect(svg.querySelector('[data-guide="saddle"]')).toBeNull()
+
+    const otherModel = {
+      x: -(config.frame.seatTube + 240) * Math.cos(sta) - 35,
+      y: (config.frame.seatTube + 240) * Math.sin(sta),
+    }
+    const otherScreen = projectPoint(camera, otherModel)
+    fireEvent.pointerMove(svg, {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: otherScreen.x,
+      clientY: otherScreen.y,
+    })
+    const afterMove = useFittingStore.getState()
+    expect(afterMove.configuration.saddle).toEqual(config.saddle)
+    expect(afterMove.history.past).toHaveLength(0)
+    expect(container.querySelector('[data-drag-pill]')).toBeNull()
+    expect(svg.querySelector('[data-guide="saddle"]')).toBeNull()
+
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'mouse' })
+    expect(useFittingStore.getState().history.past).toHaveLength(0)
+  })
+
+  it('renders unavailable knee angle instead of 180° and marks disconnected contacts', () => {
+    const { fit } = makeFit((config) => {
+      config.drivetrain.crankAngle = 290
+    })
+    expect(fit.rider.legOK).toBe(false)
+    const { container } = render(<FittingStage fit={fit} ghostFit={fit} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const kneeLabel = svg.querySelector('[data-part="annotation-knee"]')
+    expect(kneeLabel).not.toBeNull()
+    expect(kneeLabel?.textContent).toBe('膝角 —')
+    expect(kneeLabel?.textContent).not.toContain('—°')
+    expect(kneeLabel?.textContent).not.toMatch(/\d+°/)
+    expect(svg.textContent).not.toMatch(/膝角 \d+°/)
+    expect(svg.querySelector('[data-part="rider-leg-gap"]')).not.toBeNull()
+    expect(svg.querySelector('[data-part="ghost-leg-gap"]')).not.toBeNull()
+    expect(svg.querySelector('[data-part="ghost-shoe"]')).not.toBeNull()
+  })
+
+  it('preserves an exact non-step pedal angle on a stationary grab with zero history', () => {
+    for (const crankAngle of [3, 360]) {
+      resetStore()
+      const { config, fit } = makeFit((candidate) => {
+        candidate.drivetrain.crankAngle = crankAngle
+      })
+      useFittingStore.setState({
+        configuration: config,
+        selectedPreset: 'custom',
+        history: { past: [], future: [] },
+        batchStart: null,
+        batchOwner: null,
+      })
+      const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+      const { container, unmount } = render(<FittingStage fit={fit} ghostFit={null} />)
+      const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+      expect(svg).not.toBeNull()
+      if (!svg) {
+        unmount()
+        continue
+      }
+      mockRect(svg)
+      const handle = svg.querySelector('[data-handle="pedal"]')
+      expect(handle).not.toBeNull()
+      if (!handle) {
+        unmount()
+        continue
+      }
+      const anchor = projectPoint(camera, fit.frame.pedal)
+      fireEvent.pointerDown(handle, {
+        pointerId: 6,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: anchor.x,
+        clientY: anchor.y,
+      })
+      expect(useFittingStore.getState().configuration.drivetrain.crankAngle).toBe(crankAngle)
+
+      fireEvent.pointerMove(svg, {
+        pointerId: 6,
+        pointerType: 'mouse',
+        clientX: anchor.x,
+        clientY: anchor.y,
+      })
+      expect(useFittingStore.getState().configuration.drivetrain.crankAngle).toBe(crankAngle)
+      expect(useFittingStore.getState().history.past).toHaveLength(0)
+
+      fireEvent.pointerUp(svg, { pointerId: 6, pointerType: 'mouse' })
+      expect(useFittingStore.getState().configuration.drivetrain.crankAngle).toBe(crankAngle)
+      expect(useFittingStore.getState().history.past).toHaveLength(0)
+      expect(useFittingStore.getState().batchStart).toBeNull()
+      unmount()
+    }
+  })
+
+  it('shows distinct arm warning badges and gap markers for too-close vs too-far hoods', () => {
+    const reference = calculateFit(cloneConfiguration())
+    const dx = reference.frame.hoods.x - reference.frame.hip.x
+    const dy = reference.frame.hoods.y - reference.frame.hip.y
+    const closeConfig = cloneConfiguration()
+    closeConfig.rider.torso = Math.hypot(dx, dy) - 10.16
+    closeConfig.rider.torsoAng = (Math.atan2(dy, dx) * 180) / Math.PI
+    closeConfig.rider.upperArm = 380
+    closeConfig.rider.foreArm = 220
+    const closeFit = calculateFit(closeConfig)
+    expect(closeFit.rider.armStatus).toBe('too-close')
+
+    const { container, rerender } = render(<FittingStage fit={closeFit} ghostFit={null} />)
+    expect(container.querySelector('[data-warning="arm-too-close"]')?.textContent).toContain(
+      '手臂过近',
+    )
+    expect(container.querySelector('[data-warning="arm-too-far"]')).toBeNull()
+    expect(container.querySelector('[data-part="rider-arm-gap"]')).not.toBeNull()
+
+    const { fit: farFit } = makeFit((config) => {
+      config.frame.reach = 430
+      config.cockpit.stemLen = 150
+      config.cockpit.barReach = 100
+      config.rider.torsoAng = 70
+      config.rider.upperArm = 260
+      config.rider.foreArm = 220
+    })
+    expect(farFit.rider.armStatus).toBe('too-far')
+    rerender(<FittingStage fit={farFit} ghostFit={null} />)
+    expect(container.querySelector('[data-warning="arm-too-far"]')?.textContent).toContain(
+      '手臂够不到车把',
+    )
+    expect(container.querySelector('[data-warning="arm-too-close"]')).toBeNull()
+    expect(container.querySelector('[data-part="rider-arm-gap"]')).not.toBeNull()
+  })
+
   it('commits an active drag batch if the stage unmounts mid-gesture', () => {
     const { fit } = makeFit()
     const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
@@ -755,13 +1145,14 @@ describe('FittingStage', () => {
     const handle = svg.querySelector('[data-handle="pedal"]')
     expect(handle).not.toBeNull()
     if (!handle) return
+    const startScreen = projectPoint(camera, fit.frame.pedal)
 
     fireEvent.pointerDown(handle, {
       pointerId: 2,
       pointerType: 'mouse',
       button: 0,
-      clientX: 500,
-      clientY: 500,
+      clientX: startScreen.x,
+      clientY: startScreen.y,
     })
     fireEvent.pointerMove(svg, {
       pointerId: 2,

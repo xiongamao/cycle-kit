@@ -14,7 +14,7 @@ import {
   saddlePlacementFromPoint,
   torsoAngleFromPoint,
 } from '@/features/fitting/domain'
-import type { Camera, FitSnapshot } from '@/features/fitting/domain'
+import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
 import { useFittingStore, type LayerKey } from '@/features/fitting/store/useFittingStore'
 import { cn } from '@/lib/cn'
 import { AnnotationsLayer } from './stage/AnnotationsLayer'
@@ -49,6 +49,9 @@ interface ActiveDrag {
   handle: DragHandleId
   pointerId: number
   camera: Camera
+  owner: string
+  grabOffset: Point
+  startPointerModel: Point
 }
 
 export interface FittingStageProps {
@@ -67,6 +70,7 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
   const toggleLayer = useFittingStore((state) => state.toggleLayer)
   const selectedPreset = useFittingStore((state) => state.selectedPreset)
   const configuration = useFittingStore((state) => state.configuration)
+  const batchOwner = useFittingStore((state) => state.batchOwner)
 
   const computedCamera = useMemo(
     () => computeCamera(fit, ghostFit, DEFAULT_VIEWBOX),
@@ -84,12 +88,22 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
 
   useEffect(() => {
     return () => {
-      if (activeDragRef.current) {
-        activeDragRef.current = null
-        useFittingStore.getState().commitBatch()
-      }
+      const drag = activeDragRef.current
+      if (!drag) return
+      activeDragRef.current = null
+      useFittingStore.getState().commitBatch(drag.owner)
     }
   }, [])
+
+  // An external undo/redo/reset/selectPreset replaces the batch owner; drop the
+  // drag state immediately so guides/pill hide and the camera unfreezes.
+  useEffect(() => {
+    const drag = activeDragRef.current
+    if (drag && batchOwner !== drag.owner) {
+      activeDragRef.current = null
+      setActiveDrag(null)
+    }
+  }, [batchOwner])
 
   const finishDrag = useCallback((event?: ReactPointerEvent<SVGSVGElement>) => {
     const drag = activeDragRef.current
@@ -97,7 +111,7 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
     if (event && event.pointerId !== drag.pointerId) return
     activeDragRef.current = null
     setActiveDrag(null)
-    useFittingStore.getState().commitBatch()
+    useFittingStore.getState().commitBatch(drag.owner)
   }, [])
 
   // Hiding the rider mid-drag removes the torso handle, so commit that gesture.
@@ -107,7 +121,7 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
     if (drag?.handle !== 'torso') return
     activeDragRef.current = null
     setActiveDrag(null)
-    useFittingStore.getState().commitBatch()
+    useFittingStore.getState().commitBatch(drag.owner)
   }, [layers.showRider])
 
   const handlePointerDown = useCallback(
@@ -126,16 +140,35 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
         }
       }
 
+      const camera = computedCameraRef.current
+      const anchorModel =
+        handle === 'saddle'
+          ? fit.frame.saddle
+          : handle === 'pedal'
+            ? fit.frame.pedal
+            : fit.rider.shoulder
+      const rect = svg?.getBoundingClientRect()
+      const pointerModel =
+        svg && rect && rect.width > 0 && rect.height > 0
+          ? pointerToModel(camera, rect, event, DEFAULT_VIEWBOX)
+          : anchorModel
+      const owner = `stage:${handle}`
       const drag: ActiveDrag = {
         handle,
         pointerId: event.pointerId,
-        camera: computedCameraRef.current,
+        camera,
+        owner,
+        grabOffset: {
+          x: anchorModel.x - pointerModel.x,
+          y: anchorModel.y - pointerModel.y,
+        },
+        startPointerModel: pointerModel,
       }
       activeDragRef.current = drag
       setActiveDrag(drag)
-      useFittingStore.getState().beginBatch()
+      useFittingStore.getState().beginBatch(owner)
     },
-    [],
+    [fit],
   )
 
   const handlePointerMove = useCallback((event: ReactPointerEvent<SVGSVGElement>) => {
@@ -147,23 +180,71 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
 
     // Fresh configuration/fit for the inverse maths, frozen camera for pointer mapping.
     const store = useFittingStore.getState()
+    if (store.batchOwner !== drag.owner) {
+      // An external undo/redo/reset/selectPreset replaced the drag batch.
+      activeDragRef.current = null
+      setActiveDrag(null)
+      return
+    }
     const currentConfiguration = store.configuration
-    const currentFit = calculateFit(currentConfiguration)
     const modelPoint = pointerToModel(drag.camera, rect, event, DEFAULT_VIEWBOX)
+    if (
+      Math.hypot(
+        modelPoint.x - drag.startPointerModel.x,
+        modelPoint.y - drag.startPointerModel.y,
+      ) < 1e-6
+    ) {
+      // Back at the exact grab origin (or never left it): reapply the gesture's
+      // starting values so no-op drags stay exact and away-then-back restores
+      // the batchStart snapshot without recording history.
+      const startConfig = store.batchStart?.configuration
+      if (startConfig) {
+        if (drag.handle === 'saddle') {
+          store.applyBatchParameters([
+            { path: 'saddle.saddleLen', value: startConfig.saddle.saddleLen },
+            { path: 'saddle.setback', value: startConfig.saddle.setback },
+          ])
+        } else if (drag.handle === 'pedal') {
+          store.applyBatchParameters([
+            { path: 'drivetrain.crankAngle', value: startConfig.drivetrain.crankAngle },
+          ])
+        } else {
+          store.applyBatchParameters([
+            { path: 'rider.torsoAng', value: startConfig.rider.torsoAng },
+          ])
+        }
+      }
+      return
+    }
+    const currentFit = calculateFit(currentConfiguration)
+    const targetModel = {
+      x: modelPoint.x + drag.grabOffset.x,
+      y: modelPoint.y + drag.grabOffset.y,
+    }
 
     if (drag.handle === 'saddle') {
-      const placement = saddlePlacementFromPoint(currentConfiguration, modelPoint)
+      const placement = saddlePlacementFromPoint(currentConfiguration, targetModel)
       store.applyBatchParameters([
         { path: 'saddle.saddleLen', value: placement.saddleLen },
         { path: 'saddle.setback', value: placement.setback },
       ])
     } else if (drag.handle === 'pedal') {
       store.applyBatchParameters([
-        { path: 'drivetrain.crankAngle', value: crankAngleFromPoint(modelPoint) },
+        {
+          path: 'drivetrain.crankAngle',
+          value: crankAngleFromPoint(targetModel, currentConfiguration.drivetrain.crankAngle),
+        },
       ])
     } else {
       store.applyBatchParameters([
-        { path: 'rider.torsoAng', value: torsoAngleFromPoint(currentFit.frame.hip, modelPoint) },
+        {
+          path: 'rider.torsoAng',
+          value: torsoAngleFromPoint(
+            currentFit.frame.hip,
+            targetModel,
+            currentConfiguration.rider.torsoAng,
+          ),
+        },
       ])
     }
   }, [])
@@ -216,7 +297,13 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
   const dragPillBelow = dragPillTop < 14
   const clearance = fit.frame.clearance
   const warningItems: { key: string; text: string }[] = []
-  if (!fit.rider.armOK) warningItems.push({ key: 'arm', text: t('stage.warnings.arm') })
+  if (!fit.rider.armOK) {
+    const armTooClose = fit.rider.armStatus === 'too-close'
+    warningItems.push({
+      key: armTooClose ? 'arm-too-close' : 'arm-too-far',
+      text: t(armTooClose ? 'stage.warnings.armTooClose' : 'stage.warnings.armTooFar'),
+    })
+  }
   if (!fit.rider.legOK) warningItems.push({ key: 'leg', text: t('stage.warnings.leg') })
   if (!clearance.crownOK) warningItems.push({ key: 'crown', text: t('stage.warnings.crown') })
   if (!clearance.downTubeOK) {

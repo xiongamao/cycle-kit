@@ -7,9 +7,20 @@ import {
   getCoupledHeadTubeBounds,
   getParameter,
 } from '@/features/fitting/domain'
-import type { ControlDescriptor } from '@/features/fitting/domain'
+import type { BikeConfiguration, ControlDescriptor } from '@/features/fitting/domain'
 import { useFittingStore } from '@/features/fitting/store/useFittingStore'
 import { cn } from '@/lib/cn'
+
+function resolveHeadTubeReference(
+  configuration: BikeConfiguration,
+  batchStart: { configuration: BikeConfiguration } | null,
+  batchOwner: string | null,
+): BikeConfiguration {
+  const htLenOwnsBatch =
+    batchStart !== null &&
+    (batchOwner === 'numeric:frame.htLen' || batchOwner === 'slider:frame.htLen')
+  return htLenOwnsBatch ? batchStart.configuration : configuration
+}
 
 type ControlWithNotePath =
   | 'frame.htLen'
@@ -43,12 +54,15 @@ export function ParameterControl({ control }: ParameterControlProps) {
   const { t } = useTranslation('fitting')
   const value = useFittingStore((state) => getParameter(state.configuration, control.path))
   const gestureReference = useFittingStore((state) =>
-    control.path === 'frame.htLen' ? (state.batchStart?.configuration ?? state.configuration) : null,
+    control.path === 'frame.htLen'
+      ? resolveHeadTubeReference(state.configuration, state.batchStart, state.batchOwner)
+      : null,
   )
   const setParameterValue = useFittingStore((state) => state.setParameterValue)
   const applyBatchParameters = useFittingStore((state) => state.applyBatchParameters)
   const beginBatch = useFittingStore((state) => state.beginBatch)
   const commitBatch = useFittingStore((state) => state.commitBatch)
+  const cancelBatch = useFittingStore((state) => state.cancelBatch)
 
   const [draft, setDraft] = useState<string | null>(null)
   const draftRef = useRef<string | null>(null)
@@ -118,7 +132,9 @@ export function ParameterControl({ control }: ParameterControlProps) {
     const state = useFittingStore.getState()
     const current = getParameter(state.configuration, control.path)
     const bounds = isHeadTube
-      ? getCoupledHeadTubeBounds(state.batchStart?.configuration ?? state.configuration)
+      ? getCoupledHeadTubeBounds(
+          resolveHeadTubeReference(state.configuration, state.batchStart, state.batchOwner),
+        )
       : null
     const clamped = clampCandidate(candidate, bounds)
     if (clamped === current) return
@@ -137,7 +153,7 @@ export function ParameterControl({ control }: ParameterControlProps) {
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextDraft = event.target.value
     editedRef.current = true
-    if (isHeadTube) beginBatch(numericOwner)
+    beginBatch(numericOwner)
     updateDraft(nextDraft)
     const parsed = parseNumericDraft(nextDraft)
     if (parsed !== null) applyNumericCandidate(parsed)
@@ -170,6 +186,7 @@ export function ParameterControl({ control }: ParameterControlProps) {
       dirtyRef.current = false
       editedRef.current = false
       lastAppliedValueRef.current = null
+      cancelBatch(numericOwner)
       event.currentTarget.blur()
     }
   }
@@ -196,7 +213,9 @@ export function ParameterControl({ control }: ParameterControlProps) {
       }
       const state = useFittingStore.getState()
       const bounds = isHeadTube
-        ? getCoupledHeadTubeBounds(state.batchStart?.configuration ?? state.configuration)
+        ? getCoupledHeadTubeBounds(
+            resolveHeadTubeReference(state.configuration, state.batchStart, state.batchOwner),
+          )
         : null
       const current = getParameter(state.configuration, control.path)
       if (clampCandidate(nextValue, bounds) !== current) {

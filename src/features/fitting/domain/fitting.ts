@@ -1,6 +1,7 @@
 // Pure fitting calculations. Coordinates are millimetres, with the BB at (0, 0),
 // x pointing forwards and y pointing up. This module has no DOM dependencies.
 
+import { clampParameter } from './configuration'
 import type {
   BikeConfiguration,
   CockpitConfig,
@@ -65,12 +66,31 @@ function isWithinLinkReach(distance: number, linkA: number, linkB: number): bool
   )
 }
 
-function pointAlong(from: Point, to: Point, distance: number, total: number): Point {
-  if (total === 0) return { x: from.x, y: from.y }
+const DOWNWARD: Point = { x: 0, y: -1 }
+
+const DEGENERATE_LINK_EPSILON = 1e-9
+
+function pointAlongWithFallback(
+  from: Point,
+  to: Point,
+  distance: number,
+  total: number,
+  fallbackDirection: Point,
+): Point {
+  if (total <= DEGENERATE_LINK_EPSILON) {
+    return {
+      x: from.x + fallbackDirection.x * distance,
+      y: from.y + fallbackDirection.y * distance,
+    }
+  }
   return {
     x: from.x + ((to.x - from.x) * distance) / total,
     y: from.y + ((to.y - from.y) * distance) / total,
   }
+}
+
+function circularDistance(a: number, b: number): number {
+  return Math.abs((((a - b) % 360) + 540) % 360 - 180)
 }
 
 /** Shortest distance from `point` to the closed segment `a -> b`. */
@@ -198,7 +218,7 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
 function calculateRider(frame: FrameGeometry, p: FittingParameters): RiderKinematics {
   const hip = frame.hip
   const handTarget = frame.hoods
-  const foot = frame.foot
+  const footTarget = frame.foot
   const torsoAngle = rad(p.torsoAng)
   const shoulder = {
     x: hip.x + p.torso * Math.cos(torsoAngle),
@@ -210,34 +230,57 @@ function calculateRider(frame: FrameGeometry, p: FittingParameters): RiderKinema
   const armLength = p.upperArm + p.foreArm
   const minArmReach = Math.abs(p.upperArm - p.foreArm)
   const armOK = isWithinLinkReach(shoulderToHand, p.upperArm, p.foreArm)
+  const armTooClose = shoulderToHand < minArmReach - 1e-6
+  const armStatus: RiderKinematics['armStatus'] = armOK
+    ? 'ok'
+    : armTooClose
+      ? 'too-close'
+      : 'too-far'
   // When the hoods sit inside the inner reach radius, fold the arm to its
   // minimum reach: place the hand on the ray at |upperArm - forearm| and keep
   // the elbow on the same line so both link lengths stay exact.
-  const armTooClose = shoulderToHand < minArmReach - 1e-6
   const fallbackElbowDistance = armTooClose
     ? (p.upperArm >= p.foreArm ? p.upperArm : -p.upperArm)
     : p.upperArm
   const fallbackHandDistance = armTooClose ? minArmReach : armLength
-  const relaxedElbow = pointAlong(shoulder, handTarget, fallbackElbowDistance, shoulderToHand)
+  const relaxedElbow = pointAlongWithFallback(
+    shoulder,
+    handTarget,
+    fallbackElbowDistance,
+    shoulderToHand,
+    DOWNWARD,
+  )
+  const relaxedHand = pointAlongWithFallback(
+    shoulder,
+    handTarget,
+    fallbackHandDistance,
+    shoulderToHand,
+    DOWNWARD,
+  )
   const elbow = armOK
-    ? (intersect(shoulder, handTarget, p.upperArm, p.foreArm, (first, second) =>
-        first.y < second.y ? first : second,
-      ) ?? relaxedElbow)
+    ? ((shoulderToHand > DEGENERATE_LINK_EPSILON
+        ? intersect(shoulder, handTarget, p.upperArm, p.foreArm, (_first, second) => second)
+        : null) ?? relaxedElbow)
     : relaxedElbow
-  const hand = armOK
-    ? handTarget
-    : pointAlong(shoulder, handTarget, fallbackHandDistance, shoulderToHand)
+  const hand = armOK ? handTarget : relaxedHand
 
   const thigh = p.inseam * 0.5
   const shin = p.inseam * 0.5
-  const hipToFoot = Math.hypot(foot.x - hip.x, foot.y - hip.y)
+  const maxLeg = thigh + shin
+  const hipToFoot = Math.hypot(footTarget.x - hip.x, footTarget.y - hip.y)
   const legOK = isWithinLinkReach(hipToFoot, thigh, shin)
-  const relaxedKnee = pointAlong(hip, foot, thigh, hipToFoot)
+  const legStatus: RiderKinematics['legStatus'] = legOK ? 'ok' : 'too-far'
+  const footGap = legOK ? 0 : Math.max(0, hipToFoot - maxLeg)
+  const relaxedKnee = pointAlongWithFallback(hip, footTarget, thigh, hipToFoot, DOWNWARD)
+  const attainableFoot = legOK
+    ? footTarget
+    : pointAlongWithFallback(hip, footTarget, maxLeg, hipToFoot, DOWNWARD)
   const knee = legOK
-    ? (intersect(hip, foot, thigh, shin, (first, second) =>
-        first.x > second.x ? first : second,
-      ) ?? relaxedKnee)
+    ? ((hipToFoot > DEGENERATE_LINK_EPSILON
+        ? intersect(hip, footTarget, thigh, shin, (first) => first)
+        : null) ?? relaxedKnee)
     : relaxedKnee
+  const kneeAng = angleAt(hip, knee, attainableFoot)
 
   return {
     hip,
@@ -246,14 +289,19 @@ function calculateRider(frame: FrameGeometry, p: FittingParameters): RiderKinema
     hand,
     handTarget,
     knee,
-    foot,
+    foot: attainableFoot,
+    footTarget,
     head,
+    footGap,
+    legStatus,
+    armStatus,
     dSH: shoulderToHand,
     dLeg: hipToFoot,
     armOK,
     legOK,
     torsoAng: p.torsoAng,
-    kneeAng: angleAt(hip, knee, foot),
+    kneeAng,
+    targetKneeAng: legOK ? kneeAng : null,
     elbowAng: angleAt(shoulder, elbow, hand),
   }
 }
@@ -274,6 +322,14 @@ export function calculateFit(configuration: BikeConfiguration): FitSnapshot {
   const frame = calculateFrame(p)
   const rider = calculateRider(frame, p)
 
+  const armLength = p.upperArm + p.foreArm
+  const minArmReach = Math.abs(p.upperArm - p.foreArm)
+  const armExtensionReserve = armLength - rider.dSH
+  const armReachMargin = Math.min(rider.dSH - minArmReach, armExtensionReserve)
+  const maxLegTargetDistance = Math.hypot(frame.hip.x - 18, frame.hip.y - 26) + p.crankLen
+  const fullCycleLegMargin = p.inseam - maxLegTargetDistance
+  const fullCycleLegOK = fullCycleLegMargin >= -1e-6
+
   return {
     frame,
     rider,
@@ -284,32 +340,52 @@ export function calculateFit(configuration: BikeConfiguration): FitSnapshot {
       stemPitch: frame.stemPitch,
       torsoAngle: rider.torsoAng,
       kneeAngle: rider.kneeAng,
-      armMargin: p.upperArm + p.foreArm - rider.dSH,
+      armMargin: armReachMargin,
+      armExtensionReserve,
+      fullCycleLegMargin,
+      fullCycleLegOK,
       shoulderToHood: rider.dSH,
     },
   }
 }
 
-/** Inverse of the saddle assembly calculation, before applying control limits. */
+/** Inverse of the saddle assembly calculation, clamped to saddle control limits. */
 export function saddlePlacementFromPoint(
   configuration: BikeConfiguration,
   point: Point,
 ): { saddleLen: number; setback: number } {
   const seatAngle = rad(configuration.frame.sta)
-  const saddleLen = point.y / Math.sin(seatAngle) - configuration.frame.seatTube
-  const setback = -(configuration.frame.seatTube + saddleLen) * Math.cos(seatAngle) - point.x
+  const rawSaddleLen = point.y / Math.sin(seatAngle) - configuration.frame.seatTube
+  const saddleLen = clampParameter('saddle.saddleLen', rawSaddleLen)
+  const rawSetback = -(configuration.frame.seatTube + saddleLen) * Math.cos(seatAngle) - point.x
+  const setback = clampParameter('saddle.setback', rawSetback)
   return { saddleLen, setback }
 }
 
-/** Return the torso angle around the hip, before applying control limits. */
-export function torsoAngleFromPoint(hip: Point, point: Point): number {
-  return (Math.atan2(point.y - hip.y, point.x - hip.x) * 180) / Math.PI
+const TORSO_MIN_ANGLE = 25
+const TORSO_MAX_ANGLE = 70
+const INVERSE_DEAD_ZONE = 10
+
+/** Project a point around the hip onto the [25°, 70°] torso arc by shortest angle. */
+export function torsoAngleFromPoint(hip: Point, point: Point, fallbackAngle?: number): number {
+  const distance = Math.hypot(point.x - hip.x, point.y - hip.y)
+  if (distance < INVERSE_DEAD_ZONE && fallbackAngle !== undefined) return fallbackAngle
+  const rawAngle = (Math.atan2(point.y - hip.y, point.x - hip.x) * 180) / Math.PI
+  const wrapped = rawAngle <= -180 ? 180 : rawAngle
+  if (wrapped >= TORSO_MIN_ANGLE && wrapped <= TORSO_MAX_ANGLE) return wrapped
+  return circularDistance(wrapped, TORSO_MIN_ANGLE) <= circularDistance(wrapped, TORSO_MAX_ANGLE)
+    ? TORSO_MIN_ANGLE
+    : TORSO_MAX_ANGLE
 }
 
-/** Return the crank angle in degrees, normalised to the same five-degree steps as the UI. */
-export function crankAngleFromPoint(point: Point): number {
+/** Return the crank angle in degrees, normalised to 5° steps and canonicalised to 0..355. */
+export function crankAngleFromPoint(point: Point, fallbackAngle?: number): number {
+  if (Math.hypot(point.x, point.y) < INVERSE_DEAD_ZONE && fallbackAngle !== undefined) {
+    return fallbackAngle
+  }
   const angle = (Math.atan2(point.y, point.x) * 180) / Math.PI
-  return ((Math.round((((angle % 360) + 360) % 360) / 5) * 5) % 360)
+  const normalized = ((angle % 360) + 360) % 360
+  return (Math.round(normalized / 5) * 5) % 360
 }
 
 /**

@@ -165,13 +165,14 @@
         "label": "曲柄长度"
       },
       "crankAngle": {
-        "label": "曲柄角度"
+        "label": "曲柄角度",
+        "note": "5° 步进 · 也可拖动脚踏"
       }
     },
     "rider": {
       "inseam": {
         "label": "跨高",
-        "note": "髋 → 踝"
+        "note": "髋 → 踝 · 大腿与小腿各占一半"
       },
       "torso": {
         "label": "上身高",
@@ -217,17 +218,20 @@
     },
     "kneeAngle": {
       "label": "膝角",
-      "description": "当前曲柄角度下的膝关节夹角",
+      "description": "当前曲柄角度下的膝关节夹角 · 不可及时显示 —",
       "unit": "°",
       "good": "腿部可及",
-      "critical": "腿部不可及"
+      "critical": "腿部不可及",
+      "unavailable": "—",
+      "fullCycleHint": "当前曲柄位置可及，但无法完成整周踩踏"
     },
     "armMargin": {
       "label": "手臂余量",
-      "description": "上臂 + 前臂 − 肩到手变距离",
+      "description": "肩到手变距离相对最小/最大臂展的带符号余量",
       "unit": "mm",
       "good": "可触及",
-      "critical": "超出范围"
+      "critical": "超出范围",
+      "tooClose": "过近折叠"
     }
   },
   "ghost": {
@@ -258,6 +262,8 @@
     "warnings": {
       "ariaLabel": "几何与可及性警告",
       "arm": "手臂够不到车把",
+      "armTooClose": "手臂过近：手变位于最小可及半径内",
+      "armTooFar": "手臂够不到车把",
       "leg": "腿够不到踏板",
       "crown": "前胎与前叉肩部干涉",
       "downTube": "前胎与下管干涉",
@@ -297,7 +303,8 @@
       "frontAxle": "前轴",
       "bb": "BB",
       "torso": "躯干 {{value}}°",
-      "knee": "膝 {{value}}°",
+      "knee": "膝角 {{value}}°",
+      "kneeUnavailable": "膝角 —",
       "hoods": "手变 · 算定",
       "saddle": "座垫 · 拖动",
       "pedal": "脚踏 · 拖动",
@@ -329,7 +336,7 @@
     },
     "angles": {
       "title": "角度与可及性",
-      "body": "躯干角越小越趴，可拖动肩部直接调整；膝角是当前曲柄位置下的关节夹角。红色提示代表接触点超出模型可及范围。"
+      "body": "躯干角越小越趴，可拖动肩部直接调整；膝角是当前曲柄位置下的关节夹角，超出可及范围时显示 —。红色提示代表接触点超出模型可及范围；膝角卡片会同时提示当前曲柄位置可及但无法完成整周踩踏的情况。"
     }
   },
   "toasts": {
