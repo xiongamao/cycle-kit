@@ -3,17 +3,19 @@ import { useMemo } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_VIEWBOX,
+  LEGACY_DEFAULT_FRAME,
   calculateFit,
   cloneConfiguration,
   computeCamera,
   createPresetConfiguration,
+  legacyFrameToMechanical,
   neckEndPoint,
   projectPoint,
   projectY,
   saddlePlacementFromPoint,
   withParameter,
 } from '@/features/fitting/domain'
-import type { BikeConfiguration, Camera } from '@/features/fitting/domain'
+import type { BikeConfiguration, Camera, LegacyFrameConfig } from '@/features/fitting/domain'
 import { TaperedTube } from '../stage/FrameLayer'
 import {
   PHYSICAL_DIMS,
@@ -41,6 +43,9 @@ function makeFit(configure?: (config: BikeConfiguration) => void) {
   configure?.(config)
   return { config, fit: calculateFit(config) }
 }
+
+const legacyFrame = (overrides: Partial<LegacyFrameConfig> = {}) =>
+  legacyFrameToMechanical({ ...LEGACY_DEFAULT_FRAME, ...overrides })
 
 function mockRect(svg: Element) {
   vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
@@ -303,7 +308,7 @@ describe('FittingStage', () => {
     expect(svg.querySelectorAll('text')).toHaveLength(0)
   })
 
-  it('shows the implied A2C readout and crown/down-tube interference warnings', () => {
+  it('shows the implied A2C readout and crown interference warning for a short fork', () => {
     const { fit } = makeFit()
     const { container, rerender } = render(<FittingStage fit={fit} ghostFit={null} />)
     const a2c = container.querySelector('[data-part="a2c"]')
@@ -312,31 +317,34 @@ describe('FittingStage', () => {
     expect(a2c?.textContent).toContain('370.9')
     expect(container.querySelector('[data-warning]')).toBeNull()
 
-    const crownFit = calculateFit(withParameter(cloneConfiguration(), 'frame.htLen', 152))
-    expect(crownFit.rider.armOK).toBe(true)
-    expect(crownFit.rider.legOK).toBe(true)
-    rerender(<FittingStage fit={crownFit} ghostFit={null} />)
+    const crownFit = calculateFit(
+      withParameter(withParameter(cloneConfiguration(), 'frame.htLen', 152), 'frame.cs', 405),
+    )
+    expect(crownFit.frame.clearance.crownOK).toBe(true)
+    const shortForkFit = makeFit((config) => {
+      config.frame.forkLen = 330
+    })
+    expect(shortForkFit.fit.frame.clearance.crownOK).toBe(false)
+    rerender(<FittingStage fit={shortForkFit.fit} ghostFit={null} />)
     expect(container.querySelector('[data-warning="crown"]')?.textContent).toContain(
       '前胎与前叉肩部干涉',
     )
-    expect(container.querySelector('[data-warning="down-tube"]')?.textContent).toContain(
-      '前胎与下管干涉',
-    )
-    expect(container.querySelector('[data-warning^="arm"]')).toBeNull()
-    expect(container.querySelector('[data-warning="leg"]')).toBeNull()
     expect(container.querySelector('[data-part="a2c"] dd')?.className).toContain('text-[#ff8d8d]')
   })
 
   it('surfaces separate down-tube, rear seat-tube and rear-triangle warnings', () => {
     const downTubeConfig = cloneConfiguration()
-    downTubeConfig.frame.stack = 510
-    downTubeConfig.frame.reach = 350
+    downTubeConfig.frame.downTubeLen = 520
+    downTubeConfig.frame.htLen = 90
     downTubeConfig.frame.hta = 76
-    downTubeConfig.frame.bbDrop = 60
-    downTubeConfig.frame.htLen = 100
-    downTubeConfig.frame.forkRake = 40
+    downTubeConfig.frame.bbDrop = 90
+    downTubeConfig.frame.forkLen = 430
+    downTubeConfig.frame.forkRake = 45
+    const downTubeFit = calculateFit(downTubeConfig)
+    expect(downTubeFit.rider.armOK).toBe(true)
+    expect(downTubeFit.rider.legOK).toBe(true)
     const { container, rerender } = render(
-      <FittingStage fit={calculateFit(downTubeConfig)} ghostFit={null} />,
+      <FittingStage fit={downTubeFit} ghostFit={null} />,
     )
     expect(container.querySelector('[data-warning="down-tube"]')?.textContent).toContain(
       '前胎与下管干涉',
@@ -419,7 +427,7 @@ describe('FittingStage', () => {
 
   it('toggles grid, rider and annotation layers while warnings stay visible', () => {
     const { fit } = makeFit((config) => {
-      config.frame.reach = 430
+      config.frame = legacyFrame({ reach: 430 })
       config.cockpit.stemLen = 150
       config.cockpit.barReach = 100
       config.rider.torsoAng = 70
@@ -462,7 +470,7 @@ describe('FittingStage', () => {
 
   it('renders warnings and the live drag readout as responsive HTML overlays outside the SVG', () => {
     const { fit } = makeFit((config) => {
-      config.frame.reach = 430
+      config.frame = legacyFrame({ reach: 430 })
       config.cockpit.stemLen = 150
       config.cockpit.barReach = 100
       config.rider.torsoAng = 70
@@ -1128,7 +1136,7 @@ describe('FittingStage', () => {
     expect(container.querySelector('[data-part="rider-arm-gap"]')).not.toBeNull()
 
     const { fit: farFit } = makeFit((config) => {
-      config.frame.reach = 430
+      config.frame = legacyFrame({ reach: 430 })
       config.cockpit.stemLen = 150
       config.cockpit.barReach = 100
       config.rider.torsoAng = 70
@@ -1402,7 +1410,7 @@ describe('FittingStage', () => {
 
   it('marks drag chrome as export-excluded and keeps export-only warnings hidden live', () => {
     const { fit } = makeFit((config) => {
-      config.frame.htLen = 152
+      config.frame.forkLen = 330
     })
     const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
     const handles = container.querySelector('[data-layer="handles"]')

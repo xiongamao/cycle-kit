@@ -1,56 +1,84 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_CONFIGURATION,
   FITTING_FORMAT,
-  applyInteractiveParameter,
+  FRAME_PRESETS,
+  LEGACY_DEFAULT_COCKPIT,
+  LEGACY_DEFAULT_FRAME,
+  LEGACY_SHARE_FORMAT,
+  SHARE_FORMAT,
   calculateFit,
   cloneConfiguration,
   createPresetConfiguration,
   decodeConfigFromQuery,
   encodeConfigToQuery,
+  migrateLegacyConfiguration,
+  parseConfigurationJson,
   parseFittingJson,
+  serializeConfigurationJson,
   serializeFittingJson,
   withParameter,
 } from '@/features/fitting/domain'
-import type { BikeConfiguration } from '@/features/fitting/domain'
+import type { BikeConfiguration, LegacyFrameConfig } from '@/features/fitting/domain'
 
 function toBase64Url(text: string): string {
   return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
 }
 
+const closeTo = (actual: number, expected: number, epsilon = 0.1) => {
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(epsilon)
+}
+
+function legacyConfiguration(frameOverrides: Partial<LegacyFrameConfig> = {}): BikeConfiguration {
+  const base = cloneConfiguration()
+  const legacy: Record<string, unknown> = {
+    frame: { ...LEGACY_DEFAULT_FRAME, ...frameOverrides },
+    cockpit: { ...LEGACY_DEFAULT_COCKPIT },
+    saddle: { ...base.saddle },
+    drivetrain: { ...base.drivetrain },
+    rider: { ...base.rider },
+  }
+  return legacy as unknown as BikeConfiguration
+}
+
 describe('fitting share codec', () => {
-  it('serializes and parses cycle-kit/fitting@1 JSON round-trip', () => {
+  it('serializes and parses cycle-kit/fitting@2 JSON round-trip', () => {
     const configuration = withParameter(
-      withParameter(createPresetConfiguration('madrid-510'), 'frame.stack', 535.4),
+      withParameter(createPresetConfiguration('madrid-510'), 'frame.downTubeLen', 620.4),
       'rider.torsoAng',
       42,
     )
-    const raw = serializeFittingJson(configuration)
+    const raw = serializeConfigurationJson(configuration)
 
     expect(raw.endsWith('\n')).toBe(true)
     const payload = JSON.parse(raw) as { format: string; configuration: BikeConfiguration }
-    expect(FITTING_FORMAT).toBe('cycle-kit/fitting@1')
-    expect(payload).toEqual({ format: 'cycle-kit/fitting@1', configuration })
+    expect(SHARE_FORMAT).toBe('cycle-kit/fitting@2')
+    expect(LEGACY_SHARE_FORMAT).toBe('cycle-kit/fitting@1')
+    expect(FITTING_FORMAT).toBe(SHARE_FORMAT)
+    expect(payload).toEqual({ format: 'cycle-kit/fitting@2', configuration })
+    expect(serializeFittingJson(configuration)).toBe(raw)
 
-    expect(parseFittingJson(raw)).toEqual({
+    expect(parseConfigurationJson(raw)).toEqual({
       ok: true,
       configuration,
-      importedCount: 24,
+      importedCount: 23,
     })
+    expect(parseFittingJson(raw)).toEqual({ ok: true, configuration, importedCount: 23 })
   })
 
-  it('imports partial raw configuration objects and clamps out-of-range values', () => {
+  it('imports partial raw v2 configuration objects and clamps out-of-range values', () => {
     const raw = JSON.stringify({
-      frame: { stack: 999.123456, reach: 300, unknownField: 5 },
+      frame: { downTubeLen: 999.123456, forkLen: 300, unknownField: 5 },
       saddle: { setback: -100 },
       rider: { torsoAng: 40, upperArm: '335' },
     })
-    const result = parseFittingJson(raw)
+    const result = parseConfigurationJson(raw)
     expect(result.ok).toBe(true)
     if (!result.ok) return
 
     expect(result.importedCount).toBe(4)
-    expect(result.configuration.frame.stack).toBe(620)
-    expect(result.configuration.frame.reach).toBe(350)
+    expect(result.configuration.frame.downTubeLen).toBe(700)
+    expect(result.configuration.frame.forkLen).toBe(350)
     expect(result.configuration.saddle.setback).toBe(-40)
     expect(result.configuration.rider.torsoAng).toBe(40)
     expect(result.configuration.rider.upperArm).toBe(335)
@@ -59,30 +87,102 @@ describe('fitting share codec', () => {
 
   it('accepts partial payloads wrapped in a configuration property', () => {
     const raw = JSON.stringify({
-      format: FITTING_FORMAT,
-      configuration: { frame: { stack: 560.7000122070312 } },
+      format: SHARE_FORMAT,
+      configuration: { frame: { downTubeLen: 620.123456 } },
     })
-    const result = parseFittingJson(raw)
+    const result = parseConfigurationJson(raw)
     expect(result.ok).toBe(true)
     if (!result.ok) return
 
     expect(result.importedCount).toBe(1)
-    expect(result.configuration.frame.stack).toBe(560.7)
-    expect(result.configuration.frame.reach).toBe(390)
+    expect(result.configuration.frame.downTubeLen).toBe(620.1)
+    expect(result.configuration.frame.forkLen).toBe(370.9)
   })
 
-  it('reports INVALID_JSON for malformed text', () => {
-    expect(parseFittingJson('{not json')).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
-    expect(parseFittingJson('')).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
+  it('reports INVALID_JSON for malformed text and unknown format strings', () => {
+    expect(parseConfigurationJson('{not json')).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
+    expect(parseConfigurationJson('')).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
+    expect(
+      parseConfigurationJson(
+        JSON.stringify({
+          format: 'cycle-kit/fitting@3',
+          configuration: { frame: { downTubeLen: 620 } },
+        }),
+      ),
+    ).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
   })
 
   it('reports NO_VALID_PARAMETERS for empty or unusable objects', () => {
     const expected = { ok: false, errorCode: 'NO_VALID_PARAMETERS' }
-    expect(parseFittingJson('{}')).toEqual(expected)
-    expect(parseFittingJson(JSON.stringify({ configuration: {} }))).toEqual(expected)
-    expect(parseFittingJson(JSON.stringify({ frame: { stack: 'not-a-number' } }))).toEqual(expected)
-    expect(parseFittingJson('[]')).toEqual(expected)
-    expect(parseFittingJson('null')).toEqual(expected)
+    expect(parseConfigurationJson('{}')).toEqual(expected)
+    expect(parseConfigurationJson(JSON.stringify({ configuration: {} }))).toEqual(expected)
+    expect(
+      parseConfigurationJson(JSON.stringify({ frame: { downTubeLen: 'not-a-number' } })),
+    ).toEqual(expected)
+    expect(parseConfigurationJson('[]')).toEqual(expected)
+    expect(parseConfigurationJson('null')).toEqual(expected)
+  })
+
+  it('migrates cycle-kit/fitting@1 JSON losslessly into the mechanical model', () => {
+    const legacy = legacyConfiguration({
+      stack: 521.8,
+      reach: 390.3,
+      hta: 72.5,
+      sta: 74.5,
+      seatTube: 521,
+      cs: 405,
+      htLen: 120,
+    })
+    ;(legacy.cockpit as unknown as Record<string, unknown>).spacers = 10
+    const raw = JSON.stringify({ format: LEGACY_SHARE_FORMAT, configuration: legacy })
+    const result = parseConfigurationJson(raw)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    expect(result.importedCount).toBe(24)
+    expect(result.configuration).toEqual(createPresetConfiguration('madrid-510'))
+    expect(result.configuration.cockpit.spacers).toBe(40)
+    const fit = calculateFit(result.configuration)
+    closeTo(fit.frame.stack, 521.8)
+    closeTo(fit.frame.reach, 390.3)
+  })
+
+  it('migrates partial legacy objects overlaid on v1 defaults and sums steerer + spacers', () => {
+    const raw = JSON.stringify({
+      frame: { stack: 540, reach: 395 },
+      cockpit: { steerer: 25, spacers: 15, stemLen: 90 },
+      saddle: { setback: 30 },
+    })
+    const result = parseConfigurationJson(raw)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    expect(result.importedCount).toBe(6)
+    expect(result.configuration.cockpit.spacers).toBe(40)
+    expect(result.configuration.cockpit.stemLen).toBe(90)
+    expect(result.configuration.saddle.setback).toBe(30)
+    expect(result.configuration.frame.sta).toBe(74.5)
+    const fit = calculateFit(result.configuration)
+    closeTo(fit.frame.stack, 540)
+    closeTo(fit.frame.reach, 395)
+
+    const cockpitOnly = parseConfigurationJson(
+      JSON.stringify({ cockpit: { steerer: 20, spacers: 5 } }),
+    )
+    expect(cockpitOnly.ok).toBe(true)
+    if (!cockpitOnly.ok) return
+    expect(cockpitOnly.importedCount).toBe(2)
+    expect(cockpitOnly.configuration.cockpit.spacers).toBe(25)
+    expect(cockpitOnly.configuration.frame.forkLen).toBe(370.9)
+  })
+
+  it('rejects migrateLegacyConfiguration for non-legacy or empty sources', () => {
+    expect(migrateLegacyConfiguration(null)).toBeNull()
+    expect(migrateLegacyConfiguration({})).toBeNull()
+    expect(migrateLegacyConfiguration({ saddle: { saddleLen: 'bad' } })).toBeNull()
+    expect(
+      migrateLegacyConfiguration({ frame: { forkLen: 400 } }),
+    ).toBeNull()
   })
 
   it('encodes changed parameters as a compact URL-safe query string and decodes them', () => {
@@ -97,84 +197,107 @@ describe('fitting share codec', () => {
     expect(decodeConfigFromQuery(encoded)).toEqual(configuration)
   })
 
-  it('round-trips the default configuration through an empty diff', () => {
+  it('round-trips the default configuration through a versioned empty diff', () => {
     const encoded = encodeConfigToQuery(cloneConfiguration())
-    expect(encoded).toBe(toBase64Url('{}'))
-    expect(encoded).toBe('e30')
+    expect(encoded).toBe(toBase64Url(JSON.stringify({ v: 2 })))
     expect(decodeConfigFromQuery(encoded)).toEqual(cloneConfiguration())
   })
 
-  it('applies recognized parameters from a compact diff and ignores unknown keys', () => {
-    const encoded = toBase64Url(JSON.stringify({ 'frame.stack': 530, extra: true }))
-    const decoded = decodeConfigFromQuery(encoded)
-    expect(decoded).not.toBeNull()
-    expect(decoded?.frame.stack).toBe(530)
-    expect(decoded?.frame.reach).toBe(390)
-  })
-
-  it('decodes a legacy htLen-only query literally and triggers crown interference', () => {
-    const encoded = toBase64Url(JSON.stringify({ 'frame.htLen': 220 }))
-    const decoded = decodeConfigFromQuery(encoded)
-    expect(decoded).not.toBeNull()
-    if (!decoded) return
-    expect(decoded.frame.htLen).toBe(220)
-    expect(decoded.frame.stack).toBe(522)
-    expect(decoded.frame.reach).toBe(390)
-
-    const fit = calculateFit(decoded)
-    expect(fit.frame.clearance.crownOK).toBe(false)
-    expect(fit.frame.clearance.frameOK).toBe(false)
-  })
-
-  it('imports an htLen-only JSON payload literally without coupling stack or reach', () => {
-    const raw = JSON.stringify({
-      format: FITTING_FORMAT,
-      configuration: { frame: { htLen: 220 } },
-    })
-    const result = parseFittingJson(raw)
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.importedCount).toBe(1)
-    expect(result.configuration.frame.htLen).toBe(220)
-    expect(result.configuration.frame.stack).toBe(522)
-    expect(result.configuration.frame.reach).toBe(390)
-    expect(calculateFit(result.configuration).frame.clearance.crownOK).toBe(false)
-  })
-
-  it('round-trips a coupled htLen edit with all changed fields in the query diff', () => {
-    const edited = applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 160)
-    const encoded = encodeConfigToQuery(edited)
-    const decoded = decodeConfigFromQuery(encoded)
-    expect(decoded).toEqual(edited)
-    expect(decoded?.frame.htLen).toBe(160)
-    expect(decoded?.frame.stack).toBe(560.1)
-    expect(decoded?.frame.reach).toBe(378)
-
+  it('versions v2 query diffs with v: 2 and keeps spacers the unified total rise', () => {
+    const configuration = withParameter(cloneConfiguration(), 'cockpit.spacers', 25)
+    const encoded = encodeConfigToQuery(configuration)
     const padded = encoded
       .replace(/-/g, '+')
       .replace(/_/g, '/')
       .padEnd(Math.ceil(encoded.length / 4) * 4, '=')
-    const diff = JSON.parse(atob(padded)) as Record<string, number>
-    expect(diff).toEqual({ 'frame.stack': 560.1, 'frame.reach': 378, 'frame.htLen': 160 })
+    expect(JSON.parse(atob(padded))).toEqual({ v: 2, 'cockpit.spacers': 25 })
+
+    const decoded = decodeConfigFromQuery(encoded)
+    expect(decoded).not.toBeNull()
+    expect(decoded?.cockpit.spacers).toBe(25)
+  })
+
+  it('migrates unmarked legacy queries like cockpit.spacers over v1 defaults', () => {
+    const legacySpacers = decodeConfigFromQuery(
+      toBase64Url(JSON.stringify({ 'cockpit.spacers': 25 })),
+    )
+    expect(legacySpacers).not.toBeNull()
+    expect(legacySpacers?.cockpit.spacers).toBe(55)
+    expect(legacySpacers?.frame.forkLen).toBe(370.9)
+
+    const legacyHtLen = decodeConfigFromQuery(
+      toBase64Url(JSON.stringify({ 'frame.htLen': 90 })),
+    )
+    expect(legacyHtLen).not.toBeNull()
+    expect(legacyHtLen?.frame.htLen).toBe(90)
+  })
+
+  it('rejects query payloads with an unknown version marker', () => {
+    expect(decodeConfigFromQuery(toBase64Url(JSON.stringify({ v: 99 })))).toBeNull()
+    expect(decodeConfigFromQuery(toBase64Url(JSON.stringify({ v: '2', 'cockpit.spacers': 25 })))).toBeNull()
+  })
+
+  it('applies recognized v2 parameters from a compact diff and ignores unknown keys', () => {
+    const encoded = toBase64Url(JSON.stringify({ 'frame.downTubeLen': 620, extra: true }))
+    const decoded = decodeConfigFromQuery(encoded)
+    expect(decoded).not.toBeNull()
+    expect(decoded?.frame.downTubeLen).toBe(620)
+    expect(decoded?.frame.forkLen).toBe(370.9)
+  })
+
+  it('migrates legacy flattened ?cfg= maps against v1 defaults', () => {
+    const legacyMap = toBase64Url(
+      JSON.stringify({
+        'frame.stack': 560.7,
+        'frame.reach': 400,
+        'cockpit.steerer': 20,
+        'cockpit.spacers': 15,
+        'saddle.setback': 10,
+        'rider.torsoAng': 42,
+      }),
+    )
+    const decoded = decodeConfigFromQuery(legacyMap)
+    expect(decoded).not.toBeNull()
+    if (!decoded) return
+
+    expect(decoded.cockpit.spacers).toBe(35)
+    expect(decoded.saddle.setback).toBe(10)
+    expect(decoded.rider.torsoAng).toBe(42)
+    expect(decoded.frame.hta).toBe(72.5)
+    const fit = calculateFit(decoded)
+    closeTo(fit.frame.stack, 560.7)
+    closeTo(fit.frame.reach, 400)
+  })
+
+  it('recognizes a legacy steerer key and rejects malformed legacy query values', () => {
+    const steererOnly = toBase64Url(JSON.stringify({ 'cockpit.steerer': 20 }))
+    const decoded = decodeConfigFromQuery(steererOnly)
+    expect(decoded).not.toBeNull()
+    expect(decoded?.cockpit.spacers).toBe(30)
+
+    expect(decodeConfigFromQuery(toBase64Url(JSON.stringify({ 'frame.stack': 'bad' })))).toBeNull()
+    expect(decodeConfigFromQuery(toBase64Url(JSON.stringify({ 'frame.reach': null })))).toBeNull()
   })
 
   it('rejects JSON wrappers with an unknown format and foreign-format query payloads', () => {
     const unknownWrapper = JSON.stringify({
-      format: 'cycle-kit/fitting@2',
-      configuration: { frame: { stack: 560 } },
+      format: 'cycle-kit/fitting@3',
+      configuration: { frame: { downTubeLen: 620 } },
     })
-    expect(parseFittingJson(unknownWrapper)).toEqual({
+    expect(parseConfigurationJson(unknownWrapper)).toEqual({
       ok: false,
       errorCode: 'INVALID_JSON',
     })
     expect(
       decodeConfigFromQuery(
-        toBase64Url(JSON.stringify({ format: 'cycle-kit/fitting@2', 'frame.stack': 560 })),
+        toBase64Url(JSON.stringify({ format: 'cycle-kit/fitting@3', 'frame.downTubeLen': 620 })),
       ),
     ).toBeNull()
 
     // Bare partial objects without a format property remain accepted.
-    expect(parseFittingJson(JSON.stringify({ frame: { stack: 560 } })).ok).toBe(true)
+    expect(
+      parseConfigurationJson(JSON.stringify({ frame: { downTubeLen: 620 } })).ok,
+    ).toBe(true)
   })
 
   it('returns null for malformed or non-configuration query strings', () => {
@@ -187,12 +310,18 @@ describe('fitting share codec', () => {
       toBase64Url('null'),
       toBase64Url('"hello"'),
       toBase64Url(JSON.stringify({ unknown: 1 })),
-      toBase64Url(JSON.stringify({ 'frame.stack': 'bad' })),
-      toBase64Url(JSON.stringify({ 'frame.stack': null })),
+      toBase64Url(JSON.stringify({ 'frame.downTubeLen': 'bad' })),
+      toBase64Url(JSON.stringify({ 'frame.downTubeLen': null })),
       toBase64Url(JSON.stringify({ frame: { stack: 530 } })),
     ]
     for (const value of malformed) {
       expect(decodeConfigFromQuery(value)).toBeNull()
     }
+  })
+
+  it('exposes control sections covering all physical defaults', () => {
+    expect(DEFAULT_CONFIGURATION.frame.forkLen).toBe(370.9)
+    expect(DEFAULT_CONFIGURATION.cockpit.spacers).toBe(40)
+    expect(FRAME_PRESETS).toHaveLength(5)
   })
 })

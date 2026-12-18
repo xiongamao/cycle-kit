@@ -3,11 +3,13 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import {
   CONTROL_SECTIONS,
   FRAME_PRESETS,
-  applyInteractiveParameter,
   cloneConfiguration,
   createPresetConfiguration,
   getParameter,
+  isLegacyConfigurationSource,
+  migrateLegacyConfiguration,
   setParameter,
+  withParameter,
 } from '@/features/fitting/domain'
 import type {
   BikeConfiguration,
@@ -98,6 +100,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Defensively rebuild a configuration from untrusted data, clamping to control bounds. */
 export function normalizeConfiguration(source: unknown): BikeConfiguration {
+  if (isRecord(source) && isLegacyConfigurationSource(source)) {
+    const migrated = migrateLegacyConfiguration(source)
+    if (migrated) return migrated
+  }
+
   const configuration = cloneConfiguration()
   if (!isRecord(source)) return configuration
 
@@ -162,6 +169,9 @@ function reconcilePresetId(presetId: string, configuration: BikeConfiguration): 
 
 function hasValidNumericParameter(source: unknown): boolean {
   if (!isRecord(source)) return false
+  if (isLegacyConfigurationSource(source)) {
+    return migrateLegacyConfiguration(source) !== null
+  }
   for (const section of CONTROL_SECTIONS) {
     for (const control of section.controls) {
       const separator = control.path.indexOf('.')
@@ -210,15 +220,24 @@ function pushHistory(history: FittingHistory, entry: HistoryEntry): FittingHisto
   }
 }
 
-function mergeCoupledHeadTube(
-  target: BikeConfiguration,
-  solved: BikeConfiguration,
-): BikeConfiguration {
-  const next = cloneConfiguration(target)
-  next.frame.htLen = solved.frame.htLen
-  next.frame.stack = solved.frame.stack
-  next.frame.reach = solved.frame.reach
-  return next
+interface UpgradedPersistedState {
+  configuration: BikeConfiguration
+  selectedPreset: string
+  baseline: BaselineState | null
+  raw: Record<string, unknown>
+}
+
+/**
+ * Upgrade persisted state from unversioned/v1 shapes to v2. Legacy v1
+ * configurations (current and baseline) are migrated through the mechanical
+ * conversion, and preset ids are reconciled against the migrated v2 presets.
+ */
+function upgradePersistedState(persistedState: unknown): UpgradedPersistedState {
+  const raw = isRecord(persistedState) ? persistedState : {}
+  const configuration = normalizeConfiguration(raw.configuration)
+  const selectedPreset = reconcilePresetId(normalizePresetId(raw.selectedPreset), configuration)
+  const baseline = normalizeBaseline(raw.baseline)
+  return { configuration, selectedPreset, baseline, raw }
 }
 
 const INITIAL_STATE: Omit<FittingStore, keyof FittingActions> = {
@@ -322,20 +341,7 @@ export const useFittingStore = create<FittingStore>()(
       setParameterValue: (path, value, options) => {
         if (!Number.isFinite(value)) return
         const state = get()
-        // Coupled edits solve from the gesture snapshot so incremental drag
-        // steps cannot accumulate rounding drift, then merge into the current
-        // configuration so unrelated in-batch edits are preserved.
-        let nextConfiguration: BikeConfiguration
-        if (path === 'frame.htLen') {
-          const solved = applyInteractiveParameter(
-            state.batchStart?.configuration ?? state.configuration,
-            'frame.htLen',
-            value,
-          )
-          nextConfiguration = mergeCoupledHeadTube(state.configuration, solved)
-        } else {
-          nextConfiguration = applyInteractiveParameter(state.configuration, path, value)
-        }
+        const nextConfiguration = withParameter(state.configuration, path, value)
         if (configurationsEqual(state.configuration, nextConfiguration)) return
 
         const patch: Partial<FittingStore> = {
@@ -354,20 +360,7 @@ export const useFittingStore = create<FittingStore>()(
 
         for (const update of updates) {
           if (!Number.isFinite(update.value)) continue
-          if (update.path === 'frame.htLen') {
-            const solved = applyInteractiveParameter(
-              state.batchStart?.configuration ?? nextConfiguration,
-              'frame.htLen',
-              update.value,
-            )
-            nextConfiguration = mergeCoupledHeadTube(nextConfiguration, solved)
-          } else {
-            nextConfiguration = applyInteractiveParameter(
-              nextConfiguration,
-              update.path,
-              update.value,
-            )
-          }
+          nextConfiguration = withParameter(nextConfiguration, update.path, update.value)
         }
         if (configurationsEqual(state.configuration, nextConfiguration)) return
 
@@ -558,6 +551,17 @@ export const useFittingStore = create<FittingStore>()(
     {
       name: FITTING_STORE_KEY,
       storage: createJSONStorage(() => localStorage),
+      version: 2,
+      migrate: (persistedState): PersistedFittingState => {
+        const upgraded = upgradePersistedState(persistedState)
+        return {
+          configuration: upgraded.configuration,
+          selectedPreset: upgraded.selectedPreset,
+          activeSection: normalizeSection(upgraded.raw.activeSection),
+          baseline: upgraded.baseline,
+          layers: normalizeLayers(upgraded.raw.layers),
+        }
+      },
       partialize: (state): PersistedFittingState => ({
         configuration: state.configuration,
         selectedPreset: state.selectedPreset,
@@ -566,19 +570,14 @@ export const useFittingStore = create<FittingStore>()(
         layers: state.layers,
       }),
       merge: (persistedState, currentState): FittingStore => {
-        const persisted = isRecord(persistedState) ? persistedState : {}
-        const configuration = normalizeConfiguration(persisted.configuration)
-        const selectedPreset = reconcilePresetId(
-          normalizePresetId(persisted.selectedPreset),
-          configuration,
-        )
+        const upgraded = upgradePersistedState(persistedState)
         return {
           ...currentState,
-          configuration,
-          selectedPreset,
-          activeSection: normalizeSection(persisted.activeSection),
-          baseline: normalizeBaseline(persisted.baseline),
-          layers: normalizeLayers(persisted.layers),
+          configuration: upgraded.configuration,
+          selectedPreset: upgraded.selectedPreset,
+          activeSection: normalizeSection(upgraded.raw.activeSection),
+          baseline: upgraded.baseline,
+          layers: normalizeLayers(upgraded.raw.layers),
           history: { past: [], future: [] },
           batchStart: null,
           batchOwner: null,

@@ -61,7 +61,7 @@
       "pinCompare": "Pin the current pose as a baseline for ghost comparison",
       "clearCompare": "Clear the baseline comparison",
       "shareLink": "Copy a share link containing this configuration",
-      "importJson": "Import a cycle-kit/fitting@1 JSON configuration",
+      "importJson": "Import a cycle-kit/fitting@2 JSON configuration",
       "exportJson": "Export the current configuration as a JSON file",
       "exportPng": "Export the stage as a 2x PNG image",
       "exportSvg": "Export the stage as an SVG vector file",
@@ -95,30 +95,30 @@
   },
   "controls": {
     "frame": {
-      "stack": {
-        "label": "Stack height"
+      "downTubeLen": {
+        "label": "Down tube length",
+        "note": "BB → head-tube junction"
       },
-      "reach": {
-        "label": "Reach"
+      "htLen": {
+        "label": "Head tube length",
+        "note": "Moves head-tube top along steering axis · Stack / Reach are derived"
       },
       "seatTube": {
         "label": "Seat tube length",
         "note": "BB → top of tube"
       },
-      "htLen": {
-        "label": "Head tube length",
-        "note": "Fixed fork crown · couples Stack / Reach",
-        "coupling": "+10 mm → +{{stack}} mm Stack, −{{reach}} mm Reach",
-        "limit": "Coupled range {{min}}–{{max}} mm"
+      "forkLen": {
+        "label": "Fork length (A2C)",
+        "note": "Straight-line axle-to-crown length"
+      },
+      "forkRake": {
+        "label": "Fork offset"
       },
       "hta": {
         "label": "Head tube angle"
       },
       "sta": {
         "label": "Seat tube angle"
-      },
-      "forkRake": {
-        "label": "Fork offset"
       },
       "cs": {
         "label": "Chainstay length"
@@ -138,11 +138,9 @@
       }
     },
     "cockpit": {
-      "steerer": {
-        "label": "Steerer exposure"
-      },
       "spacers": {
-        "label": "Spacer stack"
+        "label": "Spacer stack",
+        "note": "Total rise above head-tube top (headset cap + spacers + stem clamp)"
       },
       "stemLen": {
         "label": "Stem length"

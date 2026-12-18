@@ -1,30 +1,32 @@
+import { tryLegacyFrameToMechanical } from './fitting'
 import type {
   BikeConfiguration,
   ControlDescriptor,
   ControlPath,
   ControlSectionDescriptor,
   FramePreset,
+  LegacyCockpitConfig,
+  LegacyFrameConfig,
 } from './types'
 
 export const DEFAULT_CONFIGURATION: BikeConfiguration = {
   frame: {
-    stack: 522,
-    reach: 390,
+    forkLen: 370.9,
+    forkRake: 45,
+    htLen: 120,
     hta: 72.5,
-    sta: 74.5,
+    downTubeLen: 600.6,
     seatTube: 521,
+    sta: 74.5,
     cs: 405,
     bbDrop: 70,
-    htLen: 120,
-    forkRake: 45,
   },
   saddle: {
     saddleLen: 180,
     setback: 25,
   },
   cockpit: {
-    steerer: 30,
-    spacers: 10,
+    spacers: 40,
     stemLen: 105,
     stemAng: -7,
     barReach: 80,
@@ -43,13 +45,44 @@ export const DEFAULT_CONFIGURATION: BikeConfiguration = {
   },
 }
 
+/** Legacy v1 frame defaults used to migrate old saved state, files and links. */
+export const LEGACY_DEFAULT_FRAME: LegacyFrameConfig = {
+  stack: 522,
+  reach: 390,
+  hta: 72.5,
+  sta: 74.5,
+  seatTube: 521,
+  cs: 405,
+  bbDrop: 70,
+  htLen: 120,
+  forkRake: 45,
+}
+
+/** Legacy v1 cockpit defaults used to migrate old saved state, files and links. */
+export const LEGACY_DEFAULT_COCKPIT: LegacyCockpitConfig = {
+  steerer: 30,
+  spacers: 10,
+  stemLen: 105,
+  stemAng: -7,
+  barReach: 80,
+  barDrop: 125,
+}
+
 export const FRAME_PRESETS: readonly FramePreset[] = [
   {
     id: 'madrid-470',
     modelKey: 'madrid',
     size: '470',
     patch: {
-      frame: { stack: 509.3, reach: 374.2, hta: 70, sta: 75.5, seatTube: 507, cs: 405, htLen: 110 },
+      frame: {
+        forkLen: 376.6,
+        downTubeLen: 588.6,
+        htLen: 110,
+        hta: 70,
+        sta: 75.5,
+        seatTube: 507,
+        cs: 405,
+      },
       cockpit: { stemLen: 75 },
     },
   },
@@ -58,7 +91,15 @@ export const FRAME_PRESETS: readonly FramePreset[] = [
     modelKey: 'madrid',
     size: '490',
     patch: {
-      frame: { stack: 518.4, reach: 381.1, hta: 71.5, sta: 75, seatTube: 516, cs: 405, htLen: 120 },
+      frame: {
+        forkLen: 370.6,
+        downTubeLen: 593.3,
+        htLen: 120,
+        hta: 71.5,
+        sta: 75,
+        seatTube: 516,
+        cs: 405,
+      },
       cockpit: { stemLen: 90 },
     },
   },
@@ -67,7 +108,15 @@ export const FRAME_PRESETS: readonly FramePreset[] = [
     modelKey: 'madrid',
     size: '510',
     patch: {
-      frame: { stack: 521.8, reach: 390.3, hta: 72.5, sta: 74.5, seatTube: 521, cs: 405, htLen: 120 },
+      frame: {
+        forkLen: 370.7,
+        downTubeLen: 600.7,
+        htLen: 120,
+        hta: 72.5,
+        sta: 74.5,
+        seatTube: 521,
+        cs: 405,
+      },
       cockpit: { stemLen: 105 },
     },
   },
@@ -76,7 +125,15 @@ export const FRAME_PRESETS: readonly FramePreset[] = [
     modelKey: 'madrid',
     size: '530',
     patch: {
-      frame: { stack: 542.5, reach: 389.3, hta: 73, sta: 73.5, seatTube: 542, cs: 405, htLen: 140 },
+      frame: {
+        forkLen: 370.6,
+        downTubeLen: 604.5,
+        htLen: 140,
+        hta: 73,
+        sta: 73.5,
+        seatTube: 542,
+        cs: 405,
+      },
       cockpit: { stemLen: 120 },
     },
   },
@@ -86,14 +143,14 @@ export const FRAME_PRESETS: readonly FramePreset[] = [
     size: 'M',
     patch: {
       frame: {
-        stack: 569,
-        reach: 379,
+        forkLen: 388.9,
+        downTubeLen: 612.1,
+        htLen: 155,
         hta: 71.5,
         sta: 73.5,
         seatTube: 569,
         cs: 425,
         bbDrop: 70,
-        htLen: 155,
       },
       cockpit: { stemLen: 90 },
     },
@@ -105,8 +162,24 @@ export const CONTROL_SECTIONS: readonly ControlSectionDescriptor[] = [
     id: 'frame',
     number: '01',
     controls: [
-      { path: 'frame.stack', groupKey: 'core', min: 470, max: 620, step: 0.1, unit: 'mm' },
-      { path: 'frame.reach', groupKey: 'core', min: 350, max: 430, step: 0.1, unit: 'mm' },
+      {
+        path: 'frame.downTubeLen',
+        groupKey: 'core',
+        min: 520,
+        max: 700,
+        step: 0.1,
+        unit: 'mm',
+        hasNote: true,
+      },
+      {
+        path: 'frame.htLen',
+        groupKey: 'core',
+        min: 90,
+        max: 220,
+        step: 1,
+        unit: 'mm',
+        hasNote: true,
+      },
       {
         path: 'frame.seatTube',
         groupKey: 'core',
@@ -117,17 +190,17 @@ export const CONTROL_SECTIONS: readonly ControlSectionDescriptor[] = [
         hasNote: true,
       },
       {
-        path: 'frame.htLen',
-        groupKey: 'core',
-        min: 100,
-        max: 220,
-        step: 1,
+        path: 'frame.forkLen',
+        groupKey: 'anglesFork',
+        min: 350,
+        max: 430,
+        step: 0.1,
         unit: 'mm',
         hasNote: true,
       },
+      { path: 'frame.forkRake', groupKey: 'anglesFork', min: 40, max: 50, step: 1, unit: 'mm' },
       { path: 'frame.hta', groupKey: 'anglesFork', min: 68, max: 76, step: 0.5, unit: '°' },
       { path: 'frame.sta', groupKey: 'anglesFork', min: 70, max: 78, step: 0.5, unit: '°' },
-      { path: 'frame.forkRake', groupKey: 'anglesFork', min: 40, max: 50, step: 1, unit: 'mm' },
       { path: 'frame.cs', groupKey: 'rearTriangle', min: 390, max: 430, step: 1, unit: 'mm' },
       { path: 'frame.bbDrop', groupKey: 'rearTriangle', min: 60, max: 90, step: 1, unit: 'mm' },
     ],
@@ -154,8 +227,15 @@ export const CONTROL_SECTIONS: readonly ControlSectionDescriptor[] = [
         unit: 'mm',
         hasNote: true,
       },
-      { path: 'cockpit.steerer', groupKey: 'cockpitBar', min: 0, max: 60, step: 1, unit: 'mm' },
-      { path: 'cockpit.spacers', groupKey: 'cockpitBar', min: 0, max: 40, step: 1, unit: 'mm' },
+      {
+        path: 'cockpit.spacers',
+        groupKey: 'cockpitBar',
+        min: 0,
+        max: 80,
+        step: 1,
+        unit: 'mm',
+        hasNote: true,
+      },
       { path: 'cockpit.stemLen', groupKey: 'cockpitBar', min: 70, max: 150, step: 1, unit: 'mm' },
       {
         path: 'cockpit.stemAng',
@@ -256,6 +336,14 @@ const CONTROL_BY_PATH = new Map<ControlPath, ControlDescriptor>(
 
 type NumericGroup = Record<string, number>
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function hasOwn(source: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(source, key)
+}
+
 function splitPath(path: ControlPath): [keyof BikeConfiguration, string] {
   const separator = path.indexOf('.')
   return [
@@ -333,91 +421,6 @@ export function withParameter(
   return next
 }
 
-const COUPLED_HT_EPSILON = 1e-9
-
-/**
- * Feasible head-tube length range for fixed-crown editing. Moving the head-tube
- * top along the steering axis by ΔH moves Stack by +ΔH·sin(HTA) and Reach by
- * −ΔH·cos(HTA), so every coupled control must stay inside its own limits.
- */
-export function getCoupledHeadTubeBounds(reference: BikeConfiguration): {
-  min: number
-  max: number
-} {
-  const htControl = getControl('frame.htLen')
-  const stackControl = getControl('frame.stack')
-  const reachControl = getControl('frame.reach')
-  if (!htControl || !stackControl || !reachControl) {
-    const fallback = reference.frame.htLen
-    return { min: fallback, max: fallback }
-  }
-
-  const headTubeLength = reference.frame.htLen
-  const stack = reference.frame.stack
-  const reach = reference.frame.reach
-  const headAngle = (reference.frame.hta * Math.PI) / 180
-  const sin = Math.sin(headAngle)
-  const cos = Math.cos(headAngle)
-  const deltaMin = Math.max(
-    htControl.min - headTubeLength,
-    (stackControl.min - stack) / sin,
-    (reach - reachControl.max) / cos,
-  )
-  const deltaMax = Math.min(
-    htControl.max - headTubeLength,
-    (stackControl.max - stack) / sin,
-    (reach - reachControl.min) / cos,
-  )
-
-  const precision = stepPrecision(htControl.step)
-  const roundToStep = (value: number, direction: 'up' | 'down'): number => {
-    const units = value / htControl.step
-    const rounded =
-      direction === 'up'
-        ? Math.ceil(units - COUPLED_HT_EPSILON)
-        : Math.floor(units + COUPLED_HT_EPSILON)
-    return Number((rounded * htControl.step).toFixed(precision))
-  }
-
-  const min = roundToStep(headTubeLength + deltaMin, 'up')
-  const max = roundToStep(headTubeLength + deltaMax, 'down')
-  if (min > max) {
-    const fallback = clampParameter('frame.htLen', headTubeLength)
-    return { min: fallback, max: fallback }
-  }
-  return { min, max }
-}
-
-/**
- * Apply an interactive UI edit. Only `frame.htLen` is coupled: it holds the
- * implied fork crown (A2C) fixed by moving Stack and Reach along the steering
- * axis. Literal/import/storage paths must keep using `setParameter`/`withParameter`.
- */
-export function applyInteractiveParameter(
-  reference: BikeConfiguration,
-  path: ControlPath,
-  value: number,
-): BikeConfiguration {
-  if (!Number.isFinite(value)) return cloneConfiguration(reference)
-  if (path !== 'frame.htLen') return withParameter(reference, path, value)
-
-  const htControl = getControl('frame.htLen')
-  const precision = stepPrecision(htControl?.step ?? 1)
-  const { min, max } = getCoupledHeadTubeBounds(reference)
-  const clamped = Math.min(max, Math.max(min, value))
-  const nextHeadTubeLength = Number(clamped.toFixed(precision))
-  const currentHeadTubeLength = reference.frame.htLen
-  if (nextHeadTubeLength === currentHeadTubeLength) return cloneConfiguration(reference)
-
-  const headAngle = (reference.frame.hta * Math.PI) / 180
-  const deltaHeadTube = nextHeadTubeLength - currentHeadTubeLength
-  const next = cloneConfiguration(reference)
-  setParameter(next, 'frame.htLen', nextHeadTubeLength)
-  setParameter(next, 'frame.stack', reference.frame.stack + deltaHeadTube * Math.sin(headAngle))
-  setParameter(next, 'frame.reach', reference.frame.reach - deltaHeadTube * Math.cos(headAngle))
-  return next
-}
-
 export function getControl(path: ControlPath): ControlDescriptor | undefined {
   return CONTROL_BY_PATH.get(path)
 }
@@ -426,4 +429,101 @@ export function formatParameter(value: number, step = 1): string {
   return Number(value)
     .toFixed(step < 1 ? 1 : 0)
     .replace(/\.0$/, '')
+}
+
+const LEGACY_FRAME_KEYS = [
+  'stack',
+  'reach',
+  'hta',
+  'sta',
+  'seatTube',
+  'cs',
+  'bbDrop',
+  'htLen',
+  'forkRake',
+] as const satisfies readonly (keyof LegacyFrameConfig)[]
+
+const LEGACY_COCKPIT_KEYS = [
+  'steerer',
+  'spacers',
+  'stemLen',
+  'stemAng',
+  'barReach',
+  'barDrop',
+] as const satisfies readonly (keyof LegacyCockpitConfig)[]
+
+/** True when a raw payload carries any v1 editable-frame/cockpit key. */
+export function isLegacyConfigurationSource(source: unknown): boolean {
+  if (!isRecord(source)) return false
+  if (isRecord(source.frame) && (hasOwn(source.frame, 'stack') || hasOwn(source.frame, 'reach'))) {
+    return true
+  }
+  return isRecord(source.cockpit) && hasOwn(source.cockpit, 'steerer')
+}
+
+/**
+ * Migrate a v1 Stack/Reach configuration (full or partial, overlaid on the v1
+ * defaults) into the v2 mechanical configuration. Returns null when the source
+ * is not a legacy payload or contains no recognized finite numeric values.
+ */
+export function migrateLegacyConfiguration(source: unknown): BikeConfiguration | null {
+  if (!isRecord(source)) return null
+
+  let recognizedCount = 0
+  const readFinite = (value: unknown): number | undefined => {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      recognizedCount += 1
+      return value
+    }
+    return undefined
+  }
+
+  const legacyFrame: LegacyFrameConfig = { ...LEGACY_DEFAULT_FRAME }
+  if (isRecord(source.frame)) {
+    for (const key of LEGACY_FRAME_KEYS) {
+      const value = readFinite(source.frame[key])
+      if (value !== undefined) legacyFrame[key] = value
+    }
+  }
+
+  const legacyCockpit: LegacyCockpitConfig = { ...LEGACY_DEFAULT_COCKPIT }
+  if (isRecord(source.cockpit)) {
+    for (const key of LEGACY_COCKPIT_KEYS) {
+      const value = readFinite(source.cockpit[key])
+      if (value !== undefined) legacyCockpit[key] = value
+    }
+  }
+
+  const configuration = cloneConfiguration()
+  for (const section of CONTROL_SECTIONS) {
+    for (const control of section.controls) {
+      const group = splitPath(control.path)[0]
+      if (group !== 'saddle' && group !== 'drivetrain' && group !== 'rider') continue
+      const groupSource = source[group]
+      if (!isRecord(groupSource)) continue
+      const value = readFinite(groupSource[splitPath(control.path)[1]])
+      if (value !== undefined) setParameter(configuration, control.path, value)
+    }
+  }
+
+  if (recognizedCount === 0) return null
+
+  const conversion = tryLegacyFrameToMechanical(legacyFrame)
+  setParameter(configuration, 'frame.forkLen', conversion.config.forkLen)
+  setParameter(configuration, 'frame.forkRake', conversion.config.forkRake)
+  setParameter(configuration, 'frame.htLen', conversion.config.htLen)
+  setParameter(configuration, 'frame.hta', conversion.config.hta)
+  setParameter(configuration, 'frame.downTubeLen', conversion.config.downTubeLen)
+  setParameter(configuration, 'frame.seatTube', conversion.config.seatTube)
+  setParameter(configuration, 'frame.sta', conversion.config.sta)
+  setParameter(configuration, 'frame.cs', conversion.config.cs)
+  setParameter(configuration, 'frame.bbDrop', conversion.config.bbDrop)
+
+  setParameter(configuration, 'cockpit.spacers', legacyCockpit.steerer + legacyCockpit.spacers)
+  setParameter(configuration, 'cockpit.stemLen', legacyCockpit.stemLen)
+  setParameter(configuration, 'cockpit.stemAng', legacyCockpit.stemAng)
+  setParameter(configuration, 'cockpit.barReach', legacyCockpit.barReach)
+  setParameter(configuration, 'cockpit.barDrop', legacyCockpit.barDrop)
+
+  return configuration
 }

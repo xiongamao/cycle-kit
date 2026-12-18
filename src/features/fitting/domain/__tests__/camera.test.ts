@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_VIEWBOX,
+  LEGACY_DEFAULT_FRAME,
   calculateFit,
   cloneConfiguration,
   computeCamera,
+  legacyFrameToMechanical,
   pointerToModel,
   projectPoint,
   projectX,
@@ -92,11 +94,13 @@ describe('fitting camera', () => {
       {
         name: 'extreme cockpit',
         mutate: (configuration) => {
-          configuration.frame.reach = 430
-          configuration.frame.stack = 620
-          configuration.frame.hta = 76
-          configuration.cockpit.steerer = 60
-          configuration.cockpit.spacers = 40
+          configuration.frame = legacyFrameToMechanical({
+            ...LEGACY_DEFAULT_FRAME,
+            reach: 430,
+            stack: 620,
+            hta: 76,
+          })
+          configuration.cockpit.spacers = 80
           configuration.cockpit.stemLen = 150
           configuration.cockpit.stemAng = 25
           configuration.cockpit.barReach = 100

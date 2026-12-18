@@ -3,19 +3,8 @@ export interface Point {
   y: number
 }
 
+/** Pure mechanical frame dimensions (v2). Stack and Reach are derived outputs. */
 export interface FrameConfig {
-  stack: number
-  reach: number
-  hta: number
-  sta: number
-  seatTube: number
-  cs: number
-  bbDrop: number
-  htLen: number
-  forkRake: number
-}
-
-export interface MechanicalFrameConfig {
   /** Axle-to-crown length (mm) along the fork blade. */
   forkLen: number
   /** Fork offset / rake (mm), positive forward of the steering axis. */
@@ -36,12 +25,38 @@ export interface MechanicalFrameConfig {
   bbDrop: number
 }
 
+/** Backward-compatible alias for the mechanical frame configuration. */
+export type MechanicalFrameConfig = FrameConfig
+
+/** Legacy v1 editable frame configuration, kept for v1 -> v2 migration. */
+export interface LegacyFrameConfig {
+  stack: number
+  reach: number
+  hta: number
+  sta: number
+  seatTube: number
+  cs: number
+  bbDrop: number
+  htLen: number
+  forkRake: number
+}
+
 export interface SaddleConfig {
   saddleLen: number
   setback: number
 }
 
+/** Unified cockpit controls: total steering-axis rise above the head-tube top. */
 export interface CockpitConfig {
+  spacers: number
+  stemLen: number
+  stemAng: number
+  barReach: number
+  barDrop: number
+}
+
+/** Legacy v1 cockpit split into steerer exposure and spacer stack. */
+export interface LegacyCockpitConfig {
   steerer: number
   spacers: number
   stemLen: number
@@ -72,18 +87,17 @@ export interface BikeConfiguration {
 }
 
 export type ControlPath =
-  | 'frame.stack'
-  | 'frame.reach'
+  | 'frame.downTubeLen'
+  | 'frame.htLen'
+  | 'frame.seatTube'
+  | 'frame.forkLen'
+  | 'frame.forkRake'
   | 'frame.hta'
   | 'frame.sta'
-  | 'frame.seatTube'
   | 'frame.cs'
   | 'frame.bbDrop'
-  | 'frame.htLen'
-  | 'frame.forkRake'
   | 'saddle.saddleLen'
   | 'saddle.setback'
-  | 'cockpit.steerer'
   | 'cockpit.spacers'
   | 'cockpit.stemLen'
   | 'cockpit.stemAng'
@@ -300,6 +314,6 @@ export interface Camera {
 }
 
 export interface FittingExportPayload {
-  format: 'cycle-kit/fitting@1'
+  format: 'cycle-kit/fitting@2'
   configuration: BikeConfiguration
 }

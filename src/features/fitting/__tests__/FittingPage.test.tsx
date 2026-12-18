@@ -27,6 +27,14 @@ function resetAll() {
   localStorage.removeItem(FITTING_STORE_KEY)
 }
 
+function rearInterferenceConfig() {
+  return withParameter(
+    withParameter(withParameter(cloneConfiguration(), 'frame.cs', 390), 'frame.bbDrop', 90),
+    'frame.sta',
+    70,
+  )
+}
+
 function renderPage(sharedCfg?: string) {
   return render(
     <>
@@ -74,7 +82,7 @@ describe('FittingPage', () => {
 
   it('flags impossible frame geometry in the hero status even when rider reach is OK', () => {
     const { container } = renderPage()
-    const impossible = withParameter(cloneConfiguration(), 'frame.htLen', 152)
+    const impossible = rearInterferenceConfig()
     act(() => {
       useFittingStore.getState().loadConfiguration(impossible)
     })
@@ -88,7 +96,7 @@ describe('FittingPage', () => {
     expect(status).toHaveAttribute('data-state', 'frame')
     expect(status).toHaveTextContent('车架几何干涉')
     expect(status).not.toHaveTextContent('接触点可及')
-    expect(container.querySelector('[data-warning="crown"]')).not.toBeNull()
+    expect(container.querySelector('[data-warning="rear-seat-tube"]')).not.toBeNull()
     expect(screen.getByText('固定前叉肩高编辑头管')).toBeInTheDocument()
   })
 
@@ -184,39 +192,39 @@ describe('FittingPage', () => {
     expect(redoButton).toBeDisabled()
 
     act(() => {
-      useFittingStore.getState().setParameterValue('frame.stack', 560)
+      useFittingStore.getState().setParameterValue('frame.downTubeLen', 620)
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
     expect(undoButton).not.toBeDisabled()
     expect(redoButton).toBeDisabled()
 
     fireEvent.click(undoButton)
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
     expect(undoButton).toBeDisabled()
     expect(redoButton).not.toBeDisabled()
 
     fireEvent.click(redoButton)
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
 
     // Ctrl+Z inside a focused number input must not hijack store undo.
-    const stackInput = screen.getByRole('textbox', { name: 'Stack 堆高' })
+    const downTubeInput = screen.getByRole('textbox', { name: '下管长度' })
     act(() => {
-      stackInput.focus()
+      downTubeInput.focus()
     })
-    fireEvent.keyDown(stackInput, { key: 'z', ctrlKey: true })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    fireEvent.keyDown(downTubeInput, { key: 'z', ctrlKey: true })
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
     act(() => {
-      stackInput.blur()
+      downTubeInput.blur()
     })
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
     fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
   })
 
   it('imports valid JSON and reports localized errors for invalid files', async () => {
@@ -225,7 +233,7 @@ describe('FittingPage', () => {
     expect(fileInput).not.toBeNull()
     if (!fileInput) return
 
-    const importedConfig = withParameter(cloneConfiguration(), 'frame.stack', 560.7)
+    const importedConfig = withParameter(cloneConfiguration(), 'frame.downTubeLen', 620.4)
     const validFile = new File([serializeFittingJson(importedConfig)], 'fitting.json', {
       type: 'application/json',
     })
@@ -233,7 +241,7 @@ describe('FittingPage', () => {
     expect(
       await screen.findByText('配置已导入，未包含的参数使用默认值'),
     ).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560.7)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620.4)
     expect(useFittingStore.getState().selectedPreset).toBe('custom')
     act(() => {
       useToastStore.getState().clearToasts()
@@ -242,7 +250,7 @@ describe('FittingPage', () => {
     const invalidFile = new File(['{not json'], 'broken.json', { type: 'application/json' })
     fireEvent.change(fileInput, { target: { files: [invalidFile] } })
     expect(await screen.findByText('文件不是有效的 JSON。')).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560.7)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620.4)
     act(() => {
       useToastStore.getState().clearToasts()
     })
@@ -252,26 +260,26 @@ describe('FittingPage', () => {
     expect(
       await screen.findByText('文件中没有可识别的 fitting 参数。'),
     ).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560.7)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620.4)
   })
 
   it('hydrates from a shared cfg and handles malformed links gracefully', async () => {
     const sharedConfig = withParameter(
-      withParameter(cloneConfiguration(), 'frame.stack', 560.7),
-      'frame.reach',
-      400,
+      withParameter(cloneConfiguration(), 'frame.downTubeLen', 620.4),
+      'frame.htLen',
+      150,
     )
     const encoded = encodeConfigToQuery(sharedConfig)
     const { rerender } = renderPage(encoded)
 
     expect(await screen.findByText('已载入分享链接中的配置')).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560.7)
-    expect(useFittingStore.getState().configuration.frame.reach).toBe(400)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620.4)
+    expect(useFittingStore.getState().configuration.frame.htLen).toBe(150)
     expect(useFittingStore.getState().history.past).toHaveLength(0)
 
     // Re-rendering with the same cfg must not overwrite later edits.
     act(() => {
-      useFittingStore.getState().setParameterValue('frame.stack', 500)
+      useFittingStore.getState().setParameterValue('frame.downTubeLen', 560)
     })
     act(() => {
       useToastStore.getState().clearToasts()
@@ -282,7 +290,7 @@ describe('FittingPage', () => {
         <Toaster />
       </>,
     )
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(500)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(560)
 
     // Malformed share link reports an error and leaves the config untouched.
     act(() => {
@@ -295,7 +303,7 @@ describe('FittingPage', () => {
       </>,
     )
     expect(await screen.findByText('分享链接无效，已保持当前配置')).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
   })
 
   it('copies a clean share link that ignores outer query strings', async () => {
@@ -314,7 +322,7 @@ describe('FittingPage', () => {
     try {
       renderPage()
       act(() => {
-        useFittingStore.getState().setParameterValue('frame.stack', 560.7)
+        useFittingStore.getState().setParameterValue('frame.downTubeLen', 620.7)
       })
       const expectedEncoded = encodeConfigToQuery(useFittingStore.getState().configuration)
 
@@ -329,7 +337,7 @@ describe('FittingPage', () => {
       expect(shareUrl).not.toContain('campaign')
       expect(shareUrl).not.toContain('utm_source')
       const encoded = shareUrl.split('?cfg=')[1]
-      expect(decodeConfigFromQuery(encoded)?.frame.stack).toBe(560.7)
+      expect(decodeConfigFromQuery(encoded)?.frame.downTubeLen).toBe(620.7)
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard')
       window.history.replaceState({}, '', previousUrl)
@@ -337,7 +345,7 @@ describe('FittingPage', () => {
   })
 
   it('consumes a valid ?cfg= parameter with replace navigation after hydration', async () => {
-    const sharedConfig = withParameter(cloneConfiguration(), 'frame.stack', 560.7)
+    const sharedConfig = withParameter(cloneConfiguration(), 'frame.downTubeLen', 620.7)
     const encoded = encodeConfigToQuery(sharedConfig)
     const router = createRouter({
       routeTree,
@@ -346,7 +354,7 @@ describe('FittingPage', () => {
     render(<RouterProvider router={router} />)
 
     expect(await screen.findByText('已载入分享链接中的配置')).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560.7)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620.7)
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/fitting')
@@ -357,9 +365,9 @@ describe('FittingPage', () => {
 
     // With the one-shot param consumed, later edits are no longer overwritten.
     act(() => {
-      useFittingStore.getState().setParameterValue('frame.stack', 500)
+      useFittingStore.getState().setParameterValue('frame.downTubeLen', 560)
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(500)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(560)
     expect((router.state.location.search as { cfg?: string }).cfg).toBeUndefined()
   })
 
@@ -371,7 +379,7 @@ describe('FittingPage', () => {
     render(<RouterProvider router={router} />)
 
     expect(await screen.findByText('分享链接无效，已保持当前配置')).toBeInTheDocument()
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
     await waitFor(() => {
       expect((router.state.location.search as { cfg?: string }).cfg).toBeUndefined()
       expect(router.state.location.href).not.toContain('cfg=')
@@ -382,7 +390,7 @@ describe('FittingPage', () => {
   it('ignores undo/redo shortcuts while an IME composition is active', () => {
     renderPage()
     act(() => {
-      useFittingStore.getState().setParameterValue('frame.stack', 560)
+      useFittingStore.getState().setParameterValue('frame.downTubeLen', 620)
     })
 
     const composingUndo = new KeyboardEvent('keydown', {
@@ -395,7 +403,7 @@ describe('FittingPage', () => {
     act(() => {
       window.dispatchEvent(composingUndo)
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
 
     const imeKeyCodeUndo = new KeyboardEvent('keydown', {
       key: 'z',
@@ -407,12 +415,12 @@ describe('FittingPage', () => {
     act(() => {
       window.dispatchEvent(imeKeyCodeUndo)
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(560)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(620)
 
     act(() => {
       useFittingStore.getState().undo()
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
 
     const imeKeyCodeRedo = new KeyboardEvent('keydown', {
       key: 'y',
@@ -424,7 +432,7 @@ describe('FittingPage', () => {
     act(() => {
       window.dispatchEvent(imeKeyCodeRedo)
     })
-    expect(useFittingStore.getState().configuration.frame.stack).toBe(522)
+    expect(useFittingStore.getState().configuration.frame.downTubeLen).toBe(600.6)
   })
 
   it('keeps the hidden import input out of the Tab order and orders mobile DOM correctly', () => {
@@ -474,7 +482,7 @@ describe('FittingPage', () => {
 
     try {
       renderPage()
-      const impossible = withParameter(cloneConfiguration(), 'frame.htLen', 152)
+      const impossible = rearInterferenceConfig()
       act(() => {
         useFittingStore.getState().loadConfiguration(impossible, { recordHistory: false })
       })
@@ -484,7 +492,7 @@ describe('FittingPage', () => {
       expect(liveSvg.querySelector('[data-layer="handles"]')).not.toBeNull()
       const liveWarnings = liveSvg.querySelector('[data-layer="export-warnings"]')
       expect(liveWarnings?.getAttribute('display')).toBe('none')
-      expect(liveWarnings?.textContent).toContain('前胎与前叉肩部干涉')
+      expect(liveWarnings?.textContent).toContain('后胎与立管干涉')
 
       fireEvent.click(screen.getByRole('button', { name: '网格' }))
       fireEvent.click(screen.getByRole('button', { name: '骑手' }))
@@ -513,7 +521,7 @@ describe('FittingPage', () => {
       const exportedWarnings = doc.querySelector('[data-layer="export-warnings"]')
       expect(exportedWarnings).not.toBeNull()
       expect(exportedWarnings?.getAttribute('display')).toBe('inline')
-      expect(exportedWarnings?.textContent).toContain('前胎与前叉肩部干涉')
+      expect(exportedWarnings?.textContent).toContain('后胎与立管干涉')
     } finally {
       clickSpy.mockRestore()
       if (originalCreateObjectURL) {
@@ -566,7 +574,7 @@ describe('FittingPage', () => {
       screen.getByRole('heading', { level: 2, name: 'How to read this fitting view' }),
     ).toBeInTheDocument()
     expect(screen.getByText('Reachable')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Stack height' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Down tube length' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 3, name: '躯干角' })).not.toBeInTheDocument()
     expect(document.title).toBe('Cycle Kit — Fitting Studio')
   })

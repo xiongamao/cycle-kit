@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_CONFIGURATION,
   DOWN_TUBE_HEAD_OFFSET_MM,
   FRAME_PRESETS,
   HEADSET_LOWER_MM,
+  LEGACY_DEFAULT_COCKPIT,
+  LEGACY_DEFAULT_FRAME,
   TOP_TUBE_HEAD_OFFSET_MM,
   WHEEL_RADIUS_MM,
   calculateFit,
@@ -10,12 +13,15 @@ import {
   createPresetConfiguration,
   headTubeJunctionOffsets,
   legacyFrameToMechanical,
+  setParameter,
   solveMechanicalFrame,
   tryLegacyFrameToMechanical,
 } from '@/features/fitting/domain'
 import type {
   BikeConfiguration,
   FrameGeometry,
+  LegacyCockpitConfig,
+  LegacyFrameConfig,
   MechanicalFrameConfig,
   Point,
 } from '@/features/fitting/domain'
@@ -44,6 +50,44 @@ const solveFor = (
   frame: MechanicalFrameConfig,
   configuration: BikeConfiguration,
 ): FrameGeometry => solveMechanicalFrame(frame, assemblyOf(configuration))
+
+const HISTORICAL_STACK_REACH: Record<string, { stack: number; reach: number }> = {
+  default: { stack: 522, reach: 390 },
+  'madrid-470': { stack: 509.3, reach: 374.2 },
+  'madrid-490': { stack: 518.4, reach: 381.1 },
+  'madrid-510': { stack: 521.8, reach: 390.3 },
+  'madrid-530': { stack: 542.5, reach: 389.3 },
+  'rc500-m': { stack: 569, reach: 379 },
+}
+
+const HISTORICAL_LEGACY_FRAME: Record<string, Partial<LegacyFrameConfig>> = {
+  'madrid-470': { stack: 509.3, reach: 374.2, hta: 70, sta: 75.5, seatTube: 507, cs: 405, htLen: 110 },
+  'madrid-490': { stack: 518.4, reach: 381.1, hta: 71.5, sta: 75, seatTube: 516, cs: 405, htLen: 120 },
+  'madrid-510': { stack: 521.8, reach: 390.3, hta: 72.5, sta: 74.5, seatTube: 521, cs: 405, htLen: 120 },
+  'madrid-530': { stack: 542.5, reach: 389.3, hta: 73, sta: 73.5, seatTube: 542, cs: 405, htLen: 140 },
+  'rc500-m': { stack: 569, reach: 379, hta: 71.5, sta: 73.5, seatTube: 569, cs: 425, bbDrop: 70, htLen: 155 },
+}
+
+const HISTORICAL_LEGACY_COCKPIT: Record<string, Partial<LegacyCockpitConfig>> = {
+  'madrid-470': { stemLen: 75 },
+  'madrid-490': { stemLen: 90 },
+  'madrid-510': { stemLen: 105 },
+  'madrid-530': { stemLen: 120 },
+  'rc500-m': { stemLen: 90 },
+}
+
+const legacyCases = [
+  {
+    name: 'default',
+    legacyFrame: LEGACY_DEFAULT_FRAME,
+    configuration: cloneConfiguration(),
+  },
+  ...FRAME_PRESETS.map((preset) => ({
+    name: preset.id,
+    legacyFrame: { ...LEGACY_DEFAULT_FRAME, ...HISTORICAL_LEGACY_FRAME[preset.id] },
+    configuration: createPresetConfiguration(preset.id),
+  })),
+]
 
 const frameCases = [
   { name: 'default', configuration: cloneConfiguration() },
@@ -102,111 +146,175 @@ describe('mechanical frame model', () => {
   })
 
   describe('legacy v1 -> v2 inversion round-trip', () => {
-    for (const { name, configuration } of frameCases) {
+    it('default and all five presets reconstruct historical Stack and Reach within 0.1 mm', () => {
+      for (const { name, configuration } of frameCases) {
+        const fit = calculateFit(configuration)
+        const historical = HISTORICAL_STACK_REACH[name]
+        expect(
+          Math.abs(fit.frame.stack - historical.stack),
+          `${name} stack`,
+        ).toBeLessThanOrEqual(0.1)
+        expect(
+          Math.abs(fit.frame.reach - historical.reach),
+          `${name} reach`,
+        ).toBeLessThanOrEqual(0.1)
+      }
+    })
+
+    it('migrates historical legacy payloads to the exact v2 preset configurations', () => {
+      for (const { name, legacyFrame, configuration } of legacyCases) {
+        const legacyCockpit: LegacyCockpitConfig = {
+          ...LEGACY_DEFAULT_COCKPIT,
+          ...(HISTORICAL_LEGACY_COCKPIT[name] ?? {}),
+        }
+        const migrated = tryLegacyFrameToMechanical(legacyFrame)
+        expect(migrated.forkBackSolveValid, `${name} fork`).toBe(true)
+        expect(migrated.downTubeBackSolveValid, `${name} down tube`).toBe(true)
+
+        const roundedMechanical: MechanicalFrameConfig = {
+          ...migrated.config,
+          forkLen: Number(migrated.config.forkLen.toFixed(1)),
+          downTubeLen: Number(migrated.config.downTubeLen.toFixed(1)),
+        }
+        const frameFields = Object.keys(configuration.frame) as Array<keyof MechanicalFrameConfig>
+        for (const field of frameFields) {
+          expect(roundedMechanical[field], `${name} frame.${field}`).toBe(configuration.frame[field])
+        }
+        expect(configuration.cockpit.spacers).toBe(
+          legacyCockpit.steerer + legacyCockpit.spacers,
+        )
+      }
+    })
+
+    for (const { name, legacyFrame, configuration } of legacyCases) {
       it(`round-trips ${name} geometry within 1e-6 mm`, () => {
-        const legacy = configuration.frame
-        const conversion = tryLegacyFrameToMechanical(legacy)
+        const conversion = tryLegacyFrameToMechanical(legacyFrame)
         expect(conversion.forkBackSolveValid, `${name} fork`).toBe(true)
         expect(conversion.downTubeBackSolveValid, `${name} down tube`).toBe(true)
-        expect(legacyFrameToMechanical(legacy)).toEqual(conversion.config)
+        expect(legacyFrameToMechanical(legacyFrame)).toEqual(conversion.config)
 
         const mechanical = conversion.config
-        expect(mechanical.forkLen).toBeGreaterThan(Math.abs(mechanical.forkRake))
+        const fit = solveFor(mechanical, configuration)
+        const theta = (legacyFrame.hta * Math.PI) / 180
+        const alpha = (legacyFrame.sta * Math.PI) / 180
+        const u = { x: Math.cos(theta), y: -Math.sin(theta) }
+        const v = { x: Math.sin(theta), y: Math.cos(theta) }
+        const headTop = { x: legacyFrame.reach, y: legacyFrame.stack }
+        const headBottom = {
+          x: headTop.x + legacyFrame.htLen * u.x,
+          y: headTop.y + legacyFrame.htLen * u.y,
+        }
+        const headTopToAxleAxis =
+          (legacyFrame.stack -
+            legacyFrame.bbDrop +
+            legacyFrame.forkRake * Math.cos(theta)) /
+          Math.sin(theta)
+        const front = {
+          x:
+            legacyFrame.reach +
+            headTopToAxleAxis * u.x +
+            legacyFrame.forkRake * v.x,
+          y: legacyFrame.bbDrop,
+        }
+        const rear = {
+          x: -Math.sqrt(Math.max(0, legacyFrame.cs ** 2 - legacyFrame.bbDrop ** 2)),
+          y: legacyFrame.bbDrop,
+        }
 
-        const legacyFit = calculateFit(configuration)
-        const mechanicalFit = solveFor(mechanical, configuration)
-
-        closeTo(mechanicalFit.stack, legacy.stack, 1e-6, `${name} stack`)
-        closeTo(mechanicalFit.reach, legacy.reach, 1e-6, `${name} reach`)
-        closeTo(mechanicalFit.stack, legacyFit.frame.stack, 1e-6, `${name} legacy stack`)
-        closeTo(mechanicalFit.reach, legacyFit.frame.reach, 1e-6, `${name} legacy reach`)
-        expectPointClose(mechanicalFit.T, legacyFit.frame.T, 1e-6, `${name} T`)
-        expectPointClose(mechanicalFit.HB, legacyFit.frame.HB, 1e-6, `${name} HB`)
-        expectPointClose(mechanicalFit.front, legacyFit.frame.front, 1e-6, `${name} front`)
-        expectPointClose(mechanicalFit.rear, legacyFit.frame.rear, 1e-6, `${name} rear`)
-        closeTo(mechanicalFit.wheelbase, legacyFit.frame.wheelbase, 1e-6, `${name} wheelbase`)
-        closeTo(mechanicalFit.trail, legacyFit.frame.trail, 1e-6, `${name} trail`)
+        closeTo(fit.stack, legacyFrame.stack, 1e-6, `${name} stack`)
+        closeTo(fit.reach, legacyFrame.reach, 1e-6, `${name} reach`)
+        expectPointClose(fit.T, headTop, 1e-6, `${name} T`)
+        expectPointClose(fit.HB, headBottom, 1e-6, `${name} HB`)
+        expectPointClose(fit.front, front, 1e-6, `${name} front`)
+        expectPointClose(fit.rear, rear, 1e-6, `${name} rear`)
+        closeTo(fit.wheelbase, front.x - rear.x, 1e-6, `${name} wheelbase`)
         closeTo(
-          mechanicalFit.effectiveTopTube,
-          legacyFit.frame.effectiveTopTube,
+          fit.trail,
+          (WHEEL_RADIUS_MM * Math.cos(theta) - legacyFrame.forkRake) / Math.sin(theta),
+          1e-6,
+          `${name} trail`,
+        )
+        closeTo(
+          fit.effectiveTopTube,
+          legacyFrame.reach + legacyFrame.stack / Math.tan(alpha),
           1e-6,
           `${name} effectiveTopTube`,
         )
-        closeTo(mechanicalFit.impliedA2C, legacyFit.frame.impliedA2C, 1e-6, `${name} impliedA2C`)
-        closeTo(mechanicalFit.impliedA2C, mechanical.forkLen, 1e-9, `${name} impliedA2C=forkLen`)
-        closeTo(mechanicalFit.actualTopTube, legacyFit.frame.actualTopTube, 1e-6, `${name} actualTopTube`)
-        closeTo(mechanicalFit.frontCenter, legacyFit.frame.frontCenter, 1e-6, `${name} frontCenter`)
+        const axialFork = headTopToAxleAxis - legacyFrame.htLen - HEADSET_LOWER_MM
         closeTo(
-          mechanicalFit.trail,
-          legacyFit.frame.trail,
+          fit.impliedA2C,
+          Math.hypot(axialFork, legacyFrame.forkRake),
           1e-6,
-          `${name} derived trail`,
+          `${name} impliedA2C`,
         )
-
-        const junctionKeys = Object.keys(mechanicalFit.junctions) as Array<
-          keyof FrameGeometry['junctions']
-        >
-        expect(junctionKeys).toHaveLength(15)
-        for (const key of junctionKeys) {
-          expectPointClose(
-            mechanicalFit.junctions[key],
-            legacyFit.frame.junctions[key],
-            1e-6,
-            `${name} junctions.${key}`,
-          )
-        }
-
-        expect(mechanicalFit.clearance.forkValid).toBe(true)
-        expect(mechanicalFit.clearance.downTubeValid).toBe(true)
-        expect(mechanicalFit.clearance.crownOK).toBe(true)
-        expect(mechanicalFit.clearance.downTubeOK).toBe(true)
-        expect(mechanicalFit.clearance.frameOK).toBe(true)
+        closeTo(fit.impliedA2C, mechanical.forkLen, 1e-9, `${name} impliedA2C=forkLen`)
+        closeTo(
+          fit.actualTopTube,
+          Math.hypot(
+            fit.junctions.topTubeHead.x - fit.junctions.topTubeSeat.x,
+            fit.junctions.topTubeHead.y - fit.junctions.topTubeSeat.y,
+          ),
+          1e-9,
+          `${name} actualTopTube`,
+        )
+        closeTo(
+          fit.frontCenter,
+          Math.hypot(front.x, front.y),
+          1e-9,
+          `${name} frontCenter`,
+        )
+        expectPointClose(fit.junctions.forkCrown, headBottom, 1e-6, `${name} forkCrown`)
+        expect(fit.clearance.forkValid).toBe(true)
+        expect(fit.clearance.downTubeValid).toBe(true)
+        expect(fit.clearance.frameOK, `${name} frameOK`).toBe(true)
       })
 
       it(`keeps ${name} stack and reach within 0.1 mm after rounding saved lengths to 0.1 mm`, () => {
-        const legacy = configuration.frame
-        const mechanical = legacyFrameToMechanical(legacy)
+        const mechanical = legacyFrameToMechanical(legacyFrame)
         const rounded: MechanicalFrameConfig = {
           ...mechanical,
           forkLen: Number(mechanical.forkLen.toFixed(1)),
           downTubeLen: Number(mechanical.downTubeLen.toFixed(1)),
         }
         const fit = solveFor(rounded, configuration)
-        expect(Math.abs(fit.stack - legacy.stack), `${name} rounded stack`).toBeLessThanOrEqual(0.1)
-        expect(Math.abs(fit.reach - legacy.reach), `${name} rounded reach`).toBeLessThanOrEqual(0.1)
+        expect(
+          Math.abs(fit.stack - legacyFrame.stack),
+          `${name} rounded stack`,
+        ).toBeLessThanOrEqual(0.1)
+        expect(
+          Math.abs(fit.reach - legacyFrame.reach),
+          `${name} rounded reach`,
+        ).toBeLessThanOrEqual(0.1)
       })
     }
 
     it('flags impossible legacy frames while still returning finite mechanical dimensions', () => {
-      const impossibleFork = cloneConfiguration()
-      impossibleFork.frame.stack = 100
-      const forkConversion = tryLegacyFrameToMechanical(impossibleFork.frame)
+      const impossibleFork: LegacyFrameConfig = { ...LEGACY_DEFAULT_FRAME, stack: 100 }
+      const forkConversion = tryLegacyFrameToMechanical(impossibleFork)
       expect(forkConversion.forkBackSolveValid).toBe(false)
       expect(Number.isFinite(forkConversion.config.forkLen)).toBe(true)
       expect(forkConversion.config.forkLen).toBe(
-        Math.max(Math.abs(impossibleFork.frame.forkRake) + 1, 370.9),
+        Math.max(Math.abs(impossibleFork.forkRake) + 1, 370.9),
       )
       expect(forkConversion.config.forkLen).toBeGreaterThan(
         Math.abs(forkConversion.config.forkRake),
       )
       expect(forkConversion.downTubeBackSolveValid).toBe(true)
-      expect(legacyFrameToMechanical(impossibleFork.frame)).toEqual(forkConversion.config)
+      expect(legacyFrameToMechanical(impossibleFork)).toEqual(forkConversion.config)
 
-      const run = solveFor(forkConversion.config, impossibleFork)
+      const run = solveFor(forkConversion.config, cloneConfiguration())
       expect(run.clearance.forkValid).toBe(true)
       expectAllNumbersFinite(run)
 
-      const impossibleDownTube = cloneConfiguration()
-      impossibleDownTube.frame.reach = -100
-      const downTubeConversion = tryLegacyFrameToMechanical(impossibleDownTube.frame)
+      const impossibleDownTube: LegacyFrameConfig = { ...LEGACY_DEFAULT_FRAME, reach: -100 }
+      const downTubeConversion = tryLegacyFrameToMechanical(impossibleDownTube)
       expect(downTubeConversion.forkBackSolveValid).toBe(true)
       expect(downTubeConversion.downTubeBackSolveValid).toBe(false)
       expect(Number.isFinite(downTubeConversion.config.downTubeLen)).toBe(true)
-      expect(legacyFrameToMechanical(impossibleDownTube.frame)).toEqual(downTubeConversion.config)
+      expect(legacyFrameToMechanical(impossibleDownTube)).toEqual(downTubeConversion.config)
 
-      const pastAxle = cloneConfiguration()
-      pastAxle.frame.htLen = 520
-      const pastAxleConversion = tryLegacyFrameToMechanical(pastAxle.frame)
+      const pastAxle: LegacyFrameConfig = { ...LEGACY_DEFAULT_FRAME, htLen: 520 }
+      const pastAxleConversion = tryLegacyFrameToMechanical(pastAxle)
       expect(pastAxleConversion.forkBackSolveValid).toBe(false)
       expect(pastAxleConversion.config.forkLen).toBeGreaterThan(
         Math.abs(pastAxleConversion.config.forkRake),
@@ -232,7 +340,7 @@ describe('mechanical frame model', () => {
 
       for (const field of numericFields) {
         for (const badValue of malformedValues) {
-          const legacy = { ...cloneConfiguration().frame, [field]: badValue }
+          const legacy = { ...LEGACY_DEFAULT_FRAME, [field]: badValue }
           const conversion = tryLegacyFrameToMechanical(legacy)
           const entries = Object.entries(conversion.config)
           expect(entries, `${field}=${badValue} fields`).toHaveLength(9)
@@ -245,7 +353,7 @@ describe('mechanical frame model', () => {
       }
 
       for (const malformedAngle of [0, 180]) {
-        const legacy = { ...cloneConfiguration().frame, hta: malformedAngle }
+        const legacy = { ...LEGACY_DEFAULT_FRAME, hta: malformedAngle }
         const conversion = tryLegacyFrameToMechanical(legacy)
         expect(Object.keys(conversion.config)).toHaveLength(9)
         for (const value of Object.values(conversion.config)) {
@@ -255,8 +363,8 @@ describe('mechanical frame model', () => {
         expect(conversion.downTubeBackSolveValid, `hta=${malformedAngle} downTube`).toBe(false)
       }
 
-      const negativeDownTubeHead = {
-        ...cloneConfiguration().frame,
+      const negativeDownTubeHead: LegacyFrameConfig = {
+        ...LEGACY_DEFAULT_FRAME,
         reach: -100,
         stack: 100,
       }
@@ -269,7 +377,7 @@ describe('mechanical frame model', () => {
       expect(fullFailure.downTubeBackSolveValid).toBe(false)
 
       // A valid fork survives independently when only the down-tube back-solve fails.
-      const onlyDownTubeInvalid = { ...cloneConfiguration().frame, reach: -100 }
+      const onlyDownTubeInvalid: LegacyFrameConfig = { ...LEGACY_DEFAULT_FRAME, reach: -100 }
       const partialFailure = tryLegacyFrameToMechanical(onlyDownTubeInvalid)
       expect(partialFailure.forkBackSolveValid).toBe(true)
       expect(partialFailure.downTubeBackSolveValid).toBe(false)
@@ -281,7 +389,7 @@ describe('mechanical frame model', () => {
 
     it('keeps derived trail and effectiveTopTube finite at degenerate angles', () => {
       const configuration = cloneConfiguration()
-      const baseFrame = legacyFrameToMechanical(configuration.frame)
+      const baseFrame = configuration.frame
       for (const frame of [
         { ...baseFrame, hta: 0 },
         { ...baseFrame, hta: 180 },
@@ -297,7 +405,7 @@ describe('mechanical frame model', () => {
 
   describe('mechanical invariants', () => {
     const configuration = cloneConfiguration()
-    const baseFrame = legacyFrameToMechanical(configuration.frame)
+    const baseFrame = configuration.frame
     const baseFit = solveFor(baseFrame, configuration)
 
     it('keeps lower frame anchors fixed when head-tube length changes at capped offsets', () => {
@@ -336,7 +444,10 @@ describe('mechanical frame model', () => {
       })
       const baseline = invarianceFields(baseFit)
 
-      const longerSeatTube = solveFor({ ...baseFrame, seatTube: baseFrame.seatTube + 30 }, configuration)
+      const longerSeatTube = solveFor(
+        { ...baseFrame, seatTube: baseFrame.seatTube + 30 },
+        configuration,
+      )
       expect(invarianceFields(longerSeatTube)).toEqual(baseline)
 
       const slackerSeatAngle = solveFor({ ...baseFrame, sta: baseFrame.sta + 2 }, configuration)
@@ -344,7 +455,10 @@ describe('mechanical frame model', () => {
     })
 
     it('adds fork length directly to crown clearance and keeps |front - forkCrown| equal to forkLen', () => {
-      const longerFork = solveFor({ ...baseFrame, forkLen: baseFrame.forkLen + 10 }, configuration)
+      const longerFork = solveFor(
+        { ...baseFrame, forkLen: baseFrame.forkLen + 10 },
+        configuration,
+      )
       closeTo(
         longerFork.clearance.crownClearance - baseFit.clearance.crownClearance,
         10,
@@ -352,13 +466,19 @@ describe('mechanical frame model', () => {
         'crownClearance delta',
       )
       closeTo(
-        Math.hypot(longerFork.front.x - longerFork.junctions.forkCrown.x, longerFork.front.y - longerFork.junctions.forkCrown.y),
+        Math.hypot(
+          longerFork.front.x - longerFork.junctions.forkCrown.x,
+          longerFork.front.y - longerFork.junctions.forkCrown.y,
+        ),
         baseFrame.forkLen + 10,
         1e-9,
         '|front - forkCrown|',
       )
       closeTo(
-        Math.hypot(baseFit.front.x - baseFit.junctions.forkCrown.x, baseFit.front.y - baseFit.junctions.forkCrown.y),
+        Math.hypot(
+          baseFit.front.x - baseFit.junctions.forkCrown.x,
+          baseFit.front.y - baseFit.junctions.forkCrown.y,
+        ),
         baseFrame.forkLen,
         1e-9,
         'base |front - forkCrown|',
@@ -368,7 +488,7 @@ describe('mechanical frame model', () => {
     it('keeps |downTubeHead - B| equal to downTubeLen for every valid frame', () => {
       const frames = [
         baseFrame,
-        ...frameCases.map(({ configuration: item }) => legacyFrameToMechanical(item.frame)),
+        ...frameCases.map(({ configuration: item }) => item.frame),
         { ...baseFrame, downTubeLen: 450 },
         { ...baseFrame, downTubeLen: 700 },
       ]
@@ -376,7 +496,10 @@ describe('mechanical frame model', () => {
         const fit = solveFor(frame, configuration)
         expect(fit.clearance.downTubeValid).toBe(true)
         closeTo(
-          Math.hypot(fit.junctions.downTubeHead.x - fit.B.x, fit.junctions.downTubeHead.y - fit.B.y),
+          Math.hypot(
+            fit.junctions.downTubeHead.x - fit.B.x,
+            fit.junctions.downTubeHead.y - fit.B.y,
+          ),
           frame.downTubeLen,
           1e-9,
           `downTubeLen ${frame.downTubeLen}`,
@@ -400,15 +523,44 @@ describe('mechanical frame model', () => {
         expect(t, `t@${htLen}`).toBeGreaterThan(0)
         expect(t, `t@${htLen}`).toBeLessThan(1)
         closeTo(cross, 0, 1e-8, `collinearity@${htLen}`)
-        expect(topTubeHead.y - downTubeHead.y, `vertical separation@${htLen}`).toBeGreaterThan(1e-6)
+        expect(
+          topTubeHead.y - downTubeHead.y,
+          `vertical separation@${htLen}`,
+        ).toBeGreaterThan(1e-6)
         expect(Math.hypot(offsetX, offsetY), `T->topTubeHead@${htLen}`).toBeGreaterThan(0)
       }
+    })
+
+    it('changing htLen through setParameter keeps the fork crown fixed while Stack and Reach derive', () => {
+      const before = calculateFit(cloneConfiguration()).frame
+      const edited = cloneConfiguration()
+      setParameter(edited, 'frame.htLen', 160)
+      const after = calculateFit(edited).frame
+
+      expectPointClose(after.HB, before.HB, 1e-9, 'HB')
+      expectPointClose(after.junctions.forkCrown, before.junctions.forkCrown, 1e-9, 'forkCrown')
+      expectPointClose(after.front, before.front, 1e-9, 'front')
+      closeTo(after.wheelbase, before.wheelbase, 1e-9, 'wheelbase')
+      closeTo(after.trail, before.trail, 1e-9, 'trail')
+      closeTo(after.impliedA2C, before.impliedA2C, 1e-9, 'impliedA2C')
+      closeTo(
+        after.stack - before.stack,
+        40 * Math.sin((edited.frame.hta * Math.PI) / 180),
+        1e-9,
+        'stack delta',
+      )
+      closeTo(
+        after.reach - before.reach,
+        -40 * Math.cos((edited.frame.hta * Math.PI) / 180),
+        1e-9,
+        'reach delta',
+      )
     })
   })
 
   describe('invalid geometry guards', () => {
     const configuration = cloneConfiguration()
-    const baseFrame = legacyFrameToMechanical(configuration.frame)
+    const baseFrame = configuration.frame
     const validFit = solveFor(baseFrame, configuration)
 
     it('guards forkLen <= |forkRake| with finite coordinates', () => {
@@ -465,17 +617,17 @@ describe('mechanical frame model', () => {
     })
   })
 
-  describe('legacy additive fields', () => {
-    it('populates derived metrics and junctions on the current calculateFrame output', () => {
+  describe('calculateFit derived outputs', () => {
+    it('populates derived metrics, junctions and clearance flags on the solver output', () => {
       const configuration = cloneConfiguration()
       const { frame } = calculateFit(configuration)
-      const seatAngle = (configuration.frame.sta * Math.PI) / 180
+      const alpha = (configuration.frame.sta * Math.PI) / 180
 
-      expect(frame.stack).toBe(522)
-      expect(frame.reach).toBe(390)
+      closeTo(frame.stack, HISTORICAL_STACK_REACH.default.stack, 0.1, 'stack')
+      closeTo(frame.reach, HISTORICAL_STACK_REACH.default.reach, 0.1, 'reach')
       closeTo(
         frame.effectiveTopTube,
-        configuration.frame.reach + configuration.frame.stack / Math.tan(seatAngle),
+        frame.reach + frame.stack / Math.tan(alpha),
         1e-9,
       )
       closeTo(
@@ -502,21 +654,10 @@ describe('mechanical frame model', () => {
       expect(frame.junctions.saddleRailDatum).toEqual(frame.saddle)
       expect(frame.clearance.forkValid).toBe(true)
       expect(frame.clearance.downTubeValid).toBe(true)
-    })
 
-    it('flags invalid legacy fork and down-tube constraints consistently with the converter', () => {
-      const pastAxle = cloneConfiguration()
-      pastAxle.frame.htLen = 520
-      const pastAxleFit = calculateFit(pastAxle)
-      expect(tryLegacyFrameToMechanical(pastAxle.frame).forkBackSolveValid).toBe(false)
-      expect(pastAxleFit.frame.clearance.forkValid).toBe(false)
-      expect(pastAxleFit.frame.clearance.axialForkValid).toBe(false)
-
-      const behindBb = cloneConfiguration()
-      behindBb.frame.reach = -100
-      const behindBbFit = calculateFit(behindBb)
-      expect(tryLegacyFrameToMechanical(behindBb.frame).downTubeBackSolveValid).toBe(false)
-      expect(behindBbFit.frame.clearance.downTubeValid).toBe(false)
+      expect(DEFAULT_CONFIGURATION.frame.forkLen).toBe(370.9)
+      expect(DEFAULT_CONFIGURATION.frame.downTubeLen).toBe(600.6)
+      expect(DEFAULT_CONFIGURATION.cockpit.spacers).toBe(40)
     })
   })
 })

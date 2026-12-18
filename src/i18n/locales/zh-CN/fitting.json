@@ -61,7 +61,7 @@
       "pinCompare": "固定当前姿态为基准，用于幽灵对比",
       "clearCompare": "清除基准对比",
       "shareLink": "复制包含当前配置的分享链接",
-      "importJson": "导入 cycle-kit/fitting@1 JSON 配置",
+      "importJson": "导入 cycle-kit/fitting@2 JSON 配置",
       "exportJson": "导出当前配置为 JSON 文件",
       "exportPng": "导出当前舞台为 2x PNG 图像",
       "exportSvg": "导出当前舞台为 SVG 矢量图",
@@ -95,30 +95,30 @@
   },
   "controls": {
     "frame": {
-      "stack": {
-        "label": "Stack 堆高"
+      "downTubeLen": {
+        "label": "下管长度",
+        "note": "五通 → 头管接点"
       },
-      "reach": {
-        "label": "Reach 前伸"
+      "htLen": {
+        "label": "头管长度",
+        "note": "沿转向轴移动头管顶 · Stack / Reach 自动推导"
       },
       "seatTube": {
         "label": "立管长度",
         "note": "BB → 管顶"
       },
-      "htLen": {
-        "label": "头管长度",
-        "note": "固定前叉肩高 · 联动 Stack / Reach",
-        "coupling": "+10 mm → +{{stack}} mm Stack，−{{reach}} mm Reach",
-        "limit": "联动范围 {{min}}–{{max}} mm"
+      "forkLen": {
+        "label": "前叉长度（A2C）",
+        "note": "叉肩至前轴直线长度"
+      },
+      "forkRake": {
+        "label": "前叉 Offset"
       },
       "hta": {
         "label": "头管角"
       },
       "sta": {
         "label": "座管角"
-      },
-      "forkRake": {
-        "label": "前叉 Offset"
       },
       "cs": {
         "label": "后下叉"
@@ -138,11 +138,9 @@
       }
     },
     "cockpit": {
-      "steerer": {
-        "label": "舵管外露高度"
-      },
       "spacers": {
-        "label": "垫圈高度"
+        "label": "垫圈总高",
+        "note": "头管顶以上总抬高（碗盖 + 垫圈 + 把立夹持）"
       },
       "stemLen": {
         "label": "把立长度"

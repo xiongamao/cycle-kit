@@ -149,8 +149,8 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
     return {
       fit: snapshot,
       camera: computeCamera(snapshot, null, { width: 560, height: 360 }),
-      stack: formatParameter(configuration.frame.stack, 0.1),
-      reach: formatParameter(configuration.frame.reach, 0.1),
+      stack: formatParameter(snapshot.frame.stack, 0.1),
+      reach: formatParameter(snapshot.frame.reach, 0.1),
     }
   }, [])
 

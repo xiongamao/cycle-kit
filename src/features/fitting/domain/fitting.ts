@@ -8,21 +8,15 @@ import type {
   DrivetrainConfig,
   FitSnapshot,
   FrameClearance,
-  FrameConfig,
   FrameGeometry,
   FrameJunctions,
+  LegacyFrameConfig,
   MechanicalFrameConfig,
   Point,
   RiderConfig,
   RiderKinematics,
   SaddleConfig,
 } from './types'
-
-type FittingParameters = FrameConfig &
-  SaddleConfig &
-  CockpitConfig &
-  DrivetrainConfig &
-  RiderConfig
 
 const rad = (degrees: number): number => (degrees * Math.PI) / 180
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
@@ -207,7 +201,7 @@ function solveCockpitAssembly(
   hta: number,
   cockpit: CockpitConfig,
 ): CockpitAssembly {
-  const cockpitRise = cockpit.steerer + cockpit.spacers
+  const cockpitRise = cockpit.spacers
   const steerTop = {
     x: headTop.x - cockpitRise * headDirection.x,
     y: headTop.y - cockpitRise * headDirection.y,
@@ -239,145 +233,6 @@ function solveDrivetrainAssembly(drivetrain: DrivetrainConfig): DrivetrainAssemb
   return { pedal, foot }
 }
 
-function calculateFrame(p: FittingParameters): FrameGeometry {
-  const wheelRadius = WHEEL_RADIUS_MM
-  const headAngle = rad(p.hta)
-  const seatAngle = rad(p.sta)
-  const bottomBracket: Point = { x: 0, y: 0 }
-  const rear = {
-    x: -Math.sqrt(Math.max(0, p.cs ** 2 - p.bbDrop ** 2)),
-    y: p.bbDrop,
-  }
-  const headTop = { x: p.reach, y: p.stack }
-  const headDirection = { x: Math.cos(headAngle), y: -Math.sin(headAngle) }
-  const headBottom = {
-    x: headTop.x + p.htLen * headDirection.x,
-    y: headTop.y + p.htLen * headDirection.y,
-  }
-  const headTopToAxleAxis =
-    (p.stack - p.bbDrop + p.forkRake * Math.cos(headAngle)) / Math.sin(headAngle)
-  const front = {
-    x: p.reach + headTopToAxleAxis * headDirection.x + p.forkRake * Math.sin(headAngle),
-    y: p.bbDrop,
-  }
-  const groundY = p.bbDrop - wheelRadius
-  const steeringDistanceToGround = (p.stack - groundY) / Math.sin(headAngle)
-  const steeringXAtGround = p.reach + steeringDistanceToGround * headDirection.x
-  const seatDirection = { x: -Math.cos(seatAngle), y: Math.sin(seatAngle) }
-  const { seatTop, seatPostTop, saddle, hip } = solveSeatAssembly(
-    seatDirection,
-    p.seatTube,
-    p,
-  )
-  const { steerTop, stemBase, stemPitch, bar, hoods, drops } = solveCockpitAssembly(
-    headTop,
-    headDirection,
-    p.hta,
-    p,
-  )
-  const { pedal, foot } = solveDrivetrainAssembly(p)
-
-  const axialForkLength = headTopToAxleAxis - p.htLen
-  const axialForkValid = axialForkLength > 0
-  const impliedA2C = Math.hypot(axialForkLength, p.forkRake)
-  const crownBelowAxle = headBottom.y <= front.y
-  const crownClearance = impliedA2C - wheelRadius
-  const crownOK = axialForkValid && !crownBelowAxle && crownClearance >= 0
-  const downTubeClearance =
-    pointToSegmentDistance(front, bottomBracket, headBottom) - wheelRadius
-  const downTubeOK = downTubeClearance >= 0
-  const rearSeatTubeClearance =
-    pointToSegmentDistance(rear, bottomBracket, seatTop) - wheelRadius
-  const rearSeatTubeOK = rearSeatTubeClearance >= 0
-  const rearTriangleValid = p.cs > Math.abs(p.bbDrop)
-
-  const { topOffset, downOffset } = headTubeJunctionOffsets(p.htLen)
-  const topTubeHead: Point = {
-    x: headTop.x + topOffset * headDirection.x,
-    y: headTop.y + topOffset * headDirection.y,
-  }
-  const downTubeHead: Point = {
-    x: headBottom.x - downOffset * headDirection.x,
-    y: headBottom.y - downOffset * headDirection.y,
-  }
-  const junctions: FrameJunctions = {
-    T: headTop,
-    HB: headBottom,
-    forkCrown: headBottom,
-    front,
-    topTubeHead,
-    topTubeSeat: seatTop,
-    downTubeHead,
-    downTubeBB: bottomBracket,
-    seatTop,
-    seatPostClamp: seatPostTop,
-    saddleRailDatum: saddle,
-    seatStaySeat: seatTop,
-    rear,
-    chainStayBB: bottomBracket,
-    chainStayRear: rear,
-  }
-  const forkValid =
-    axialForkValid && impliedA2C > Math.abs(p.forkRake) + GEOMETRY_EPSILON
-  const impliedDownTubeLength = Math.hypot(downTubeHead.x, downTubeHead.y)
-  const downTubeValid =
-    Number.isFinite(impliedDownTubeLength) &&
-    downTubeHead.x > 0 &&
-    impliedDownTubeLength > Math.abs(downTubeHead.y) + GEOMETRY_EPSILON
-
-  const clearance: FrameClearance = {
-    axialForkValid,
-    forkValid,
-    crownBelowAxle,
-    crownClearance,
-    crownOK,
-    downTubeValid,
-    downTubeClearance,
-    downTubeOK,
-    rearSeatTubeClearance,
-    rearSeatTubeOK,
-    rearTriangleValid,
-    frameOK: crownOK && downTubeOK && rearSeatTubeOK && rearTriangleValid,
-  }
-
-  return {
-    R: wheelRadius,
-    B: bottomBracket,
-    rear,
-    front,
-    T: headTop,
-    HB: headBottom,
-    seatDir: seatDirection,
-    seatTop,
-    seatPostTop,
-    saddle,
-    hip,
-    steerTop,
-    stemBase,
-    bar,
-    hoods,
-    drops,
-    pedal,
-    foot,
-    groundY,
-    stemPitch,
-    wheelbase: front.x - rear.x,
-    trail: steeringXAtGround - front.x,
-    stack: headTop.y,
-    reach: headTop.x,
-    effectiveTopTube: headTop.x + headTop.y / Math.tan(seatAngle),
-    actualTopTube: Math.hypot(
-      topTubeHead.x - seatTop.x,
-      topTubeHead.y - seatTop.y,
-    ),
-    frontCenter: Math.hypot(front.x, front.y),
-    junctions,
-    axialForkLength,
-    impliedA2C,
-    clearance,
-  }
-}
-
 export interface LegacyFrameConversion {
   config: MechanicalFrameConfig
   /** True when the legacy stack/reach/htLen imply a positive, valid mechanical fork. */
@@ -392,7 +247,7 @@ export interface LegacyFrameConversion {
  * while the returned config always contains nine finite numbers: affected
  * fields fall back to safe defaults so downstream rendering never sees NaN.
  */
-export function tryLegacyFrameToMechanical(legacy: FrameConfig): LegacyFrameConversion {
+export function tryLegacyFrameToMechanical(legacy: LegacyFrameConfig): LegacyFrameConversion {
   const inputsFinite =
     Number.isFinite(legacy.stack) &&
     Number.isFinite(legacy.reach) &&
@@ -472,7 +327,7 @@ export function tryLegacyFrameToMechanical(legacy: FrameConfig): LegacyFrameConv
 }
 
 /** Convert a legacy Stack/Reach frame into mechanical dimensions (finite output). */
-export function legacyFrameToMechanical(legacy: FrameConfig): MechanicalFrameConfig {
+export function legacyFrameToMechanical(legacy: LegacyFrameConfig): MechanicalFrameConfig {
   return tryLegacyFrameToMechanical(legacy).config
 }
 
@@ -637,7 +492,7 @@ export function solveMechanicalFrame(
   }
 }
 
-function calculateRider(frame: FrameGeometry, p: FittingParameters): RiderKinematics {
+function calculateRider(frame: FrameGeometry, p: RiderConfig): RiderKinematics {
   const hip = frame.hip
   const handTarget = frame.hoods
   const footTarget = frame.foot
@@ -734,22 +589,20 @@ function calculateRider(frame: FrameGeometry, p: FittingParameters): RiderKinema
  * The returned points can be rendered by SVG, Canvas or another adapter.
  */
 export function calculateFit(configuration: BikeConfiguration): FitSnapshot {
-  const p: FittingParameters = {
-    ...configuration.frame,
+  const { rider: riderConfig, drivetrain } = configuration
+  const frame = solveMechanicalFrame(configuration.frame, {
     ...configuration.saddle,
     ...configuration.cockpit,
     ...configuration.drivetrain,
-    ...configuration.rider,
-  }
-  const frame = calculateFrame(p)
-  const rider = calculateRider(frame, p)
+  })
+  const rider = calculateRider(frame, riderConfig)
 
-  const armLength = p.upperArm + p.foreArm
-  const minArmReach = Math.abs(p.upperArm - p.foreArm)
+  const armLength = riderConfig.upperArm + riderConfig.foreArm
+  const minArmReach = Math.abs(riderConfig.upperArm - riderConfig.foreArm)
   const armExtensionReserve = armLength - rider.dSH
   const armReachMargin = Math.min(rider.dSH - minArmReach, armExtensionReserve)
-  const maxLegTargetDistance = Math.hypot(frame.hip.x - 18, frame.hip.y - 26) + p.crankLen
-  const fullCycleLegMargin = p.inseam - maxLegTargetDistance
+  const maxLegTargetDistance = Math.hypot(frame.hip.x - 18, frame.hip.y - 26) + drivetrain.crankLen
+  const fullCycleLegMargin = riderConfig.inseam - maxLegTargetDistance
   const fullCycleLegOK = fullCycleLegMargin >= -1e-6
 
   return {

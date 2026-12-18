@@ -1,4 +1,5 @@
 import { Info } from 'lucide-react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/Badge'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/Select'
@@ -6,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs'
 import {
   CONTROL_SECTIONS,
   FRAME_PRESETS,
+  calculateFit,
   createPresetConfiguration,
   formatParameter,
 } from '@/features/fitting/domain'
@@ -39,12 +41,13 @@ function groupControls(controls: readonly ControlDescriptor[]): ControlGroup[] {
 
 const PRESET_OPTIONS = FRAME_PRESETS.map((preset) => {
   const configuration = createPresetConfiguration(preset.id)
+  const frame = calculateFit(configuration).frame
   return {
     id: preset.id,
     modelKey: preset.modelKey,
     size: preset.size,
-    stack: formatParameter(configuration.frame.stack, 0.1),
-    reach: formatParameter(configuration.frame.reach, 0.1),
+    stack: formatParameter(frame.stack, 0.1),
+    reach: formatParameter(frame.reach, 0.1),
   }
 })
 
@@ -93,11 +96,13 @@ export interface ControlPanelProps {
 export function ControlPanel({ className }: ControlPanelProps = {}) {
   const { t } = useTranslation('fitting')
   const selectedPreset = useFittingStore((state) => state.selectedPreset)
-  const configuredStack = useFittingStore((state) => state.configuration.frame.stack)
-  const configuredReach = useFittingStore((state) => state.configuration.frame.reach)
+  const configuration = useFittingStore((state) => state.configuration)
   const activeSection = useFittingStore((state) => state.activeSection)
   const selectPreset = useFittingStore((state) => state.selectPreset)
   const setActiveSection = useFittingStore((state) => state.setActiveSection)
+  const derivedFrame = useMemo(() => calculateFit(configuration).frame, [configuration])
+  const configuredStack = derivedFrame.stack
+  const configuredReach = derivedFrame.reach
 
   const presetCount = String(FRAME_PRESETS.length).padStart(2, '0')
   const customSpec = t('panel.spec', {
