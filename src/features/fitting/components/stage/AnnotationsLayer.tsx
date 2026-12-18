@@ -17,6 +17,7 @@ interface SceneLabelProps {
   size?: number
   anchor?: 'start' | 'middle' | 'end'
   weight?: number
+  strokeWidth?: number
   children: ReactNode
 }
 
@@ -27,6 +28,7 @@ function SceneLabel({
   size = 11,
   anchor = 'start',
   weight,
+  strokeWidth = 4,
   children,
 }: SceneLabelProps) {
   return (
@@ -40,7 +42,7 @@ function SceneLabel({
       fontWeight={weight}
       paintOrder="stroke"
       stroke="#121a17"
-      strokeWidth={4}
+      strokeWidth={strokeWidth}
       strokeLinejoin="round"
       className="scene-annotation tabular-nums"
     >
@@ -72,6 +74,9 @@ export function AnnotationsLayer({
   const saddle = project(frame.saddle)
   const pedal = project(frame.pedal)
   const shoulder = project(rider.shoulder)
+  const stemBase = project(frame.stemBase)
+  const bar = project(frame.bar)
+  const stemMid = { x: (stemBase.x + bar.x) / 2, y: (stemBase.y + bar.y) / 2 }
 
   const torsoValue = formatParameter(rider.torsoAng, 1)
   const kneeValue = formatParameter(rider.kneeAng, 1)
@@ -90,12 +95,16 @@ export function AnnotationsLayer({
         {t('svg.annotations.bb')}
       </SceneLabel>
 
-      <SceneLabel x={torso.x} y={torso.y} fill={INK} size={12} anchor="middle">
-        {t('svg.annotations.torso', { value: torsoValue })}
-      </SceneLabel>
-      <SceneLabel x={knee.x} y={knee.y} fill={INK} size={12} anchor="middle">
-        {t('svg.annotations.knee', { value: kneeValue })}
-      </SceneLabel>
+      {showRider ? (
+        <>
+          <SceneLabel x={torso.x} y={torso.y} fill={INK} size={12} anchor="middle">
+            {t('svg.annotations.torso', { value: torsoValue })}
+          </SceneLabel>
+          <SceneLabel x={knee.x} y={knee.y} fill={INK} size={12} anchor="middle">
+            {t('svg.annotations.knee', { value: kneeValue })}
+          </SceneLabel>
+        </>
+      ) : null}
 
       <SceneLabel x={hoods.x} y={hoods.y - 25} fill={INK} anchor="middle">
         {t('svg.annotations.hoods')}
@@ -105,6 +114,16 @@ export function AnnotationsLayer({
       </SceneLabel>
       <SceneLabel x={pedal.x} y={pedal.y + 34} fill={ACCENT} anchor="middle" weight={700}>
         {t('svg.annotations.pedal')}
+      </SceneLabel>
+      <SceneLabel
+        x={stemMid.x}
+        y={stemMid.y}
+        fill="#91a69d"
+        size={11}
+        anchor="middle"
+        strokeWidth={3}
+      >
+        {`${formatParameter(frame.stemPitch, 0.1)}${t('stage.units.deg')}`}
       </SceneLabel>
       {showRider ? (
         <SceneLabel

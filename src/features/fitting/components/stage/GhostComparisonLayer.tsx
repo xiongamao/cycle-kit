@@ -1,5 +1,6 @@
 import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
+import { neckEndPoint } from './stageGeometry'
 
 export interface GhostComparisonLayerProps {
   ghostFit: FitSnapshot
@@ -39,10 +40,7 @@ export function GhostComparisonLayer({
   const knee = project(rider.knee)
   const foot = project(rider.foot)
   const head = project(rider.head)
-  const neck = {
-    x: shoulder.x + (head.x - shoulder.x) * 0.45,
-    y: shoulder.y + (head.y - shoulder.y) * 0.45,
-  }
+  const neck = project(neckEndPoint(rider.shoulder, rider.head))
 
   return (
     <g
@@ -58,13 +56,13 @@ export function GhostComparisonLayer({
       <circle cx={rear.x} cy={rear.y} r={wheelRadius} />
       <circle cx={front.x} cy={front.y} r={wheelRadius} />
 
-      <line x1={bb.x} y1={bb.y} x2={rear.x} y2={rear.y} />
-      <line x1={seatTop.x} y1={seatTop.y} x2={rear.x} y2={rear.y} />
-      <line x1={bb.x} y1={bb.y} x2={seatTop.x} y2={seatTop.y} />
-      <line x1={seatTop.x} y1={seatTop.y} x2={headTop.x} y2={headTop.y} />
-      <line x1={bb.x} y1={bb.y} x2={headBottom.x} y2={headBottom.y} />
-      <line x1={headTop.x} y1={headTop.y} x2={headBottom.x} y2={headBottom.y} />
-      <line x1={headBottom.x} y1={headBottom.y} x2={front.x} y2={front.y} />
+      <line data-part="ghost-chainstay" x1={bb.x} y1={bb.y} x2={rear.x} y2={rear.y} />
+      <line data-part="ghost-seatstay" x1={seatTop.x} y1={seatTop.y} x2={rear.x} y2={rear.y} />
+      <line data-part="ghost-seat-tube" x1={bb.x} y1={bb.y} x2={seatTop.x} y2={seatTop.y} />
+      <line data-part="ghost-top-tube" x1={seatTop.x} y1={seatTop.y} x2={headTop.x} y2={headTop.y} />
+      <line data-part="ghost-down-tube" x1={bb.x} y1={bb.y} x2={headBottom.x} y2={headBottom.y} />
+      <line data-part="ghost-head-tube" x1={headTop.x} y1={headTop.y} x2={headBottom.x} y2={headBottom.y} />
+      <line data-part="ghost-fork" x1={headBottom.x} y1={headBottom.y} x2={front.x} y2={front.y} />
 
       <line x1={headTop.x} y1={headTop.y} x2={steerTop.x} y2={steerTop.y} />
       <line x1={steerTop.x} y1={steerTop.y} x2={bar.x} y2={bar.y} />
@@ -99,8 +97,8 @@ export function GhostComparisonLayer({
           <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} />
           <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} />
           <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} />
-          <line x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} />
-          <circle cx={head.x} cy={head.y} r={15} strokeDasharray="5 5" />
+          <line data-part="ghost-rider-neck" x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} />
+          <circle data-part="ghost-rider-head" cx={head.x} cy={head.y} r={15} strokeDasharray="5 5" />
         </g>
       ) : null}
     </g>

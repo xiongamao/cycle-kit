@@ -4,6 +4,7 @@ import { TaperedTube } from './FrameLayer'
 import {
   handHighlightPath,
   handSilhouettePath,
+  neckEndPoint,
   shoeSilhouettePath,
   shoeSolePath,
   torsoHighlightPath,
@@ -35,10 +36,7 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
   const foot = project(rider.foot)
   const head = project(rider.head)
 
-  const neckModel: Point = {
-    x: rider.shoulder.x + (rider.head.x - rider.shoulder.x) * 0.45,
-    y: rider.shoulder.y + (rider.head.y - rider.shoulder.y) * 0.45,
-  }
+  const neckModel = neckEndPoint(rider.shoulder, rider.head)
   const neck = project(neckModel)
 
   const riderFill = `url(#${ids.riderGradient})`
@@ -130,6 +128,7 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
           camera={camera}
           fill={riderFill}
           body
+          part="rider-neck"
         />
         <TaperedTube
           a={rider.shoulder}

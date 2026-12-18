@@ -7,6 +7,7 @@ import {
   cloneConfiguration,
   computeCamera,
   createPresetConfiguration,
+  neckEndPoint,
   projectPoint,
 } from '@/features/fitting/domain'
 import type { BikeConfiguration } from '@/features/fitting/domain'
@@ -48,6 +49,51 @@ function LiveStage() {
   const configuration = useFittingStore((state) => state.configuration)
   const fit = useMemo(() => calculateFit(configuration), [configuration])
   return <FittingStage fit={fit} ghostFit={null} />
+}
+
+function tubeEndpoints(svg: Element, part: string) {
+  const group = svg.querySelector(`[data-part="${part}"]`)
+  expect(group, `missing tube ${part}`).not.toBeNull()
+  const circles = [...(group?.querySelectorAll('circle') ?? [])]
+  expect(circles).toHaveLength(2)
+  const [start, end] = circles.map((circle) => ({
+    x: Number(circle.getAttribute('cx')),
+    y: Number(circle.getAttribute('cy')),
+  }))
+  return { start, end }
+}
+
+function lineEndpoints(svg: Element, part: string) {
+  const line = svg.querySelector(`[data-part="${part}"]`)
+  expect(line, `missing line ${part}`).not.toBeNull()
+  return {
+    start: {
+      x: Number(line?.getAttribute('x1')),
+      y: Number(line?.getAttribute('y1')),
+    },
+    end: {
+      x: Number(line?.getAttribute('x2')),
+      y: Number(line?.getAttribute('y2')),
+    },
+  }
+}
+
+function circleGeometry(svg: Element, part: string) {
+  const circle = svg.querySelector(`[data-part="${part}"]`)
+  expect(circle, `missing circle ${part}`).not.toBeNull()
+  return {
+    x: Number(circle?.getAttribute('cx')),
+    y: Number(circle?.getAttribute('cy')),
+    r: Number(circle?.getAttribute('r')),
+  }
+}
+
+function expectClosePoint(
+  actual: { x: number; y: number },
+  expected: { x: number; y: number },
+) {
+  expect(actual.x).toBeCloseTo(expected.x, 6)
+  expect(actual.y).toBeCloseTo(expected.y, 6)
 }
 
 describe('FittingStage', () => {
@@ -106,6 +152,144 @@ describe('FittingStage', () => {
     expect(svg.querySelector('[data-layer="drivetrain"]')).not.toBeNull()
     expect(svg.querySelector('[data-layer="frame"]')).not.toBeNull()
     expect(svg.querySelector('[data-layer="rider"]')).not.toBeNull()
+  })
+
+  it('projects the live chainstay once from model space and matches the pinned ghost chainstay', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, fit, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={fit} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const live = tubeEndpoints(svg, 'chainstay')
+    const ghost = lineEndpoints(svg, 'ghost-chainstay')
+    const bb = projectPoint(camera, fit.frame.B)
+    const rear = projectPoint(camera, fit.frame.rear)
+
+    expectClosePoint(live.start, bb)
+    expectClosePoint(live.end, rear)
+
+    // Default-stage landmarks from the geometry audit; the old double projection
+    // moved the BB start cap to roughly (794.2, 324.4).
+    expect(live.start.x).toBeCloseTo(536.6, 0)
+    expect(live.start.y).toBeCloseTo(623.8, 0)
+    expect(live.end.x).toBeCloseTo(345.1, 0)
+    expect(live.end.y).toBeCloseTo(590.2, 0)
+
+    expectClosePoint(live.start, ghost.start)
+    expectClosePoint(live.end, ghost.end)
+  })
+
+  it('anchors the live top tube and down tube on the steering centerline like the ghost layer', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, fit, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={fit} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const topTube = tubeEndpoints(svg, 'top-tube')
+    const downTube = tubeEndpoints(svg, 'down-tube')
+    const ghostTopTube = lineEndpoints(svg, 'ghost-top-tube')
+    const ghostDownTube = lineEndpoints(svg, 'ghost-down-tube')
+
+    const seatTop = projectPoint(camera, fit.frame.seatTop)
+    const headTop = projectPoint(camera, fit.frame.T)
+    const bb = projectPoint(camera, fit.frame.B)
+    const headBottom = projectPoint(camera, fit.frame.HB)
+
+    expectClosePoint(topTube.start, seatTop)
+    expectClosePoint(topTube.end, headTop)
+    expectClosePoint(downTube.start, bb)
+    expectClosePoint(downTube.end, headBottom)
+
+    expectClosePoint(topTube.start, ghostTopTube.start)
+    expectClosePoint(topTube.end, ghostTopTube.end)
+    expectClosePoint(downTube.start, ghostDownTube.start)
+    expectClosePoint(downTube.end, ghostDownTube.end)
+  })
+
+  it('ends the rider neck inside the head perimeter in both live and ghost layers', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, fit, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={fit} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const expectedNeck = projectPoint(camera, neckEndPoint(fit.rider.shoulder, fit.rider.head))
+    const neck = tubeEndpoints(svg, 'rider-neck')
+    const head = circleGeometry(svg, 'rider-head')
+    expectClosePoint(neck.end, expectedNeck)
+    const neckToHead = Math.hypot(neck.end.x - head.x, neck.end.y - head.y)
+    expect(neckToHead).toBeLessThan(head.r)
+    expect(neckToHead).toBeCloseTo(
+      0.18 * Math.hypot(head.x - neck.start.x, head.y - neck.start.y),
+      6,
+    )
+
+    const ghostNeck = lineEndpoints(svg, 'ghost-rider-neck')
+    const ghostHead = circleGeometry(svg, 'ghost-rider-head')
+    expectClosePoint(ghostNeck.end, expectedNeck)
+    expect(Math.hypot(ghostNeck.end.x - ghostHead.x, ghostNeck.end.y - ghostHead.y)).toBeLessThan(
+      ghostHead.r,
+    )
+  })
+
+  it('gates rider angle labels with the rider layer while keeping bike labels', () => {
+    const { fit } = makeFit()
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    expect(svg.textContent).toContain('后轴')
+    expect(svg.textContent).toContain('手变 · 算定')
+    expect(svg.textContent).toContain('座垫 · 拖动')
+    expect(svg.textContent).toContain('脚踏 · 拖动')
+    expect(svg.textContent).toMatch(/躯干 \d+°/)
+    expect(svg.textContent).toMatch(/膝 \d+°/)
+    expect(svg.textContent).toContain('躯干 · 拖动')
+
+    fireEvent.click(screen.getByRole('button', { name: '骑手' }))
+    expect(useFittingStore.getState().layers.showRider).toBe(false)
+    expect(svg.querySelector('[data-handle="torso"]')).toBeNull()
+    expect(svg.querySelector('[data-part="rider-neck"]')).toBeNull()
+    expect(svg.textContent).not.toMatch(/躯干 \d+°/)
+    expect(svg.textContent).not.toMatch(/膝 \d+°/)
+    expect(svg.textContent).not.toContain('躯干 · 拖动')
+    expect(svg.textContent).toContain('后轴')
+    expect(svg.textContent).toContain('手变 · 算定')
+    expect(svg.textContent).toContain('座垫 · 拖动')
+    expect(svg.textContent).toContain('脚踏 · 拖动')
+  })
+
+  it('moves the stem pitch label into annotations so hiding annotations clears every SVG text', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const labels = [...svg.querySelectorAll('text')].map((node) => node.textContent?.trim() ?? '')
+    expect(labels).toContain('10.5°')
+    expect(labels).toContain('后轴')
+    expect(labels).toContain('躯干 · 拖动')
+
+    const stemLabel = [...svg.querySelectorAll('text')].find(
+      (node) => node.textContent?.trim() === '10.5°',
+    )
+    expect(stemLabel).toBeDefined()
+    const stemBase = projectPoint(camera, fit.frame.stemBase)
+    const bar = projectPoint(camera, fit.frame.bar)
+    expect(Number(stemLabel?.getAttribute('x'))).toBeCloseTo((stemBase.x + bar.x) / 2, 6)
+    expect(Number(stemLabel?.getAttribute('y'))).toBeCloseTo((stemBase.y + bar.y) / 2, 6)
+
+    fireEvent.click(screen.getByRole('button', { name: '标注' }))
+    expect(useFittingStore.getState().layers.showAnnotations).toBe(false)
+    expect(svg.querySelectorAll('text')).toHaveLength(0)
   })
 
   it('keeps upright and tallest allowed rider heads inside the 820px scene', () => {

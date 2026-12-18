@@ -1,17 +1,21 @@
-import { useTranslation } from 'react-i18next'
-import { formatParameter, projectPoint } from '@/features/fitting/domain'
+import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
 import { tubeGeometry } from './stageGeometry'
+import type { ModelPoint } from './stageGeometry'
 import type { StageDefsIds } from './StageDefs'
 
 export interface TaperedTubeProps {
-  a: Point
-  b: Point
+  /** Model-space start point (millimetres); projected once by `tubeGeometry`. */
+  a: ModelPoint
+  /** Model-space end point (millimetres); projected once by `tubeGeometry`. */
+  b: ModelPoint
   widthA: number
   widthB: number
   camera: Camera
   fill: string
   body?: boolean
+  /** Optional stable hook used by tests and tooling to address the tube. */
+  part?: string
 }
 
 /** Reusable tapered SVG tube with rounded caps and a thin highlight edge. */
@@ -23,11 +27,12 @@ export function TaperedTube({
   camera,
   fill,
   body = false,
+  part,
 }: TaperedTubeProps) {
   const geometry = tubeGeometry(a, b, widthA, widthB, camera)
 
   return (
-    <g>
+    <g data-part={part}>
       <polygon
         points={geometry.points}
         fill={fill}
@@ -61,11 +66,9 @@ export interface FrameLayerProps {
 const f = (value: number): string => value.toFixed(1)
 
 export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
-  const { t } = useTranslation('fitting')
   const frame = fit.frame
   const project = (point: Point) => projectPoint(camera, point)
 
-  const bb = project(frame.B)
   const seatTop = project(frame.seatTop)
   const seatPostTop = project(frame.seatPostTop)
   const saddle = project(frame.saddle)
@@ -74,10 +77,6 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
   const bar = project(frame.bar)
   const hoods = project(frame.hoods)
   const drops = project(frame.drops)
-  const stemMid = { x: (stemBase.x + bar.x) / 2, y: (stemBase.y + bar.y) / 2 }
-
-  const topEnd: Point = { x: frame.T.x - 14, y: frame.T.y - 6 }
-  const downEnd: Point = { x: frame.HB.x + 3, y: frame.HB.y + 4 }
   const frameFill = `url(#${ids.frameGradient})`
 
   const barTopPath = `M ${f(bar.x)} ${f(bar.y)} L ${f(hoods.x - 12)} ${f(bar.y)} Q ${f(hoods.x)} ${f(bar.y)} ${f(hoods.x)} ${f(hoods.y)}`
@@ -93,7 +92,15 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
   return (
     <g data-layer="frame">
       <g filter={`url(#${ids.frameShadow})`}>
-        <TaperedTube a={bb} b={frame.rear} widthA={12} widthB={9} camera={camera} fill={frameFill} />
+        <TaperedTube
+          a={frame.B}
+          b={frame.rear}
+          widthA={12}
+          widthB={9}
+          camera={camera}
+          fill={frameFill}
+          part="chainstay"
+        />
         <TaperedTube
           a={frame.seatTop}
           b={frame.rear}
@@ -101,6 +108,7 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           widthB={8}
           camera={camera}
           fill={frameFill}
+          part="seatstay"
         />
         <TaperedTube
           a={frame.B}
@@ -109,18 +117,44 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           widthB={12}
           camera={camera}
           fill={frameFill}
+          part="seat-tube"
         />
-        <TaperedTube a={frame.B} b={downEnd} widthA={15} widthB={20} camera={camera} fill={frameFill} />
+        <TaperedTube
+          a={frame.B}
+          b={frame.HB}
+          widthA={15}
+          widthB={20}
+          camera={camera}
+          fill={frameFill}
+          part="down-tube"
+        />
         <TaperedTube
           a={frame.seatTop}
-          b={topEnd}
+          b={frame.T}
           widthA={11}
           widthB={13}
           camera={camera}
           fill={frameFill}
+          part="top-tube"
         />
-        <TaperedTube a={frame.T} b={frame.HB} widthA={19} widthB={19} camera={camera} fill={frameFill} />
-        <TaperedTube a={frame.HB} b={frame.front} widthA={12} widthB={8} camera={camera} fill={frameFill} />
+        <TaperedTube
+          a={frame.T}
+          b={frame.HB}
+          widthA={19}
+          widthB={19}
+          camera={camera}
+          fill={frameFill}
+          part="head-tube"
+        />
+        <TaperedTube
+          a={frame.HB}
+          b={frame.front}
+          widthA={12}
+          widthB={8}
+          camera={camera}
+          fill={frameFill}
+          part="fork"
+        />
         <circle cx={headBottom.x} cy={headBottom.y} r={7} fill="#338ced" />
         <TaperedTube
           a={frame.T}
@@ -129,6 +163,7 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           widthB={8}
           camera={camera}
           fill={frameFill}
+          part="steerer"
         />
         <TaperedTube
           a={frame.stemBase}
@@ -137,24 +172,10 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           widthB={9}
           camera={camera}
           fill={frameFill}
+          part="stem"
         />
         <circle cx={stemBase.x} cy={stemBase.y} r={4} fill="#8ac2fc" stroke="#121a17" strokeWidth={2} />
       </g>
-
-      <text
-        x={stemMid.x}
-        y={stemMid.y}
-        fill="#91a69d"
-        fontSize={11}
-        textAnchor="middle"
-        fontFamily="inherit"
-        paintOrder="stroke"
-        stroke="#121a17"
-        strokeWidth={3}
-        className="scene-annotation tabular-nums"
-      >
-        {`${formatParameter(frame.stemPitch, 0.1)}${t('stage.units.deg')}`}
-      </text>
 
       {/* Drop bar and brake hoods */}
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">

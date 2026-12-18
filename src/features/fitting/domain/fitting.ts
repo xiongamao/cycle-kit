@@ -264,8 +264,20 @@ export function torsoAngleFromPoint(hip: Point, point: Point): number {
   return (Math.atan2(point.y - hip.y, point.x - hip.x) * 180) / Math.PI
 }
 
-/** Return a crank angle in degrees, normalised to the same five-degree steps as the UI. */
+/** Return the crank angle in degrees, normalised to the same five-degree steps as the UI. */
 export function crankAngleFromPoint(point: Point): number {
   const angle = (Math.atan2(point.y, point.x) * 180) / Math.PI
   return ((Math.round((((angle % 360) + 360) % 360) / 5) * 5) % 360)
+}
+
+/**
+ * Neck attachment point in model space, placed at 82% along shoulder → head.
+ * The remaining 18% (~27.7 mm) keeps the neck inside the head perimeter at
+ * every rendered scale without crossing past the head centre.
+ */
+export function neckEndPoint(shoulder: Point, head: Point): Point {
+  return {
+    x: shoulder.x + (head.x - shoulder.x) * 0.82,
+    y: shoulder.y + (head.y - shoulder.y) * 0.82,
+  }
 }

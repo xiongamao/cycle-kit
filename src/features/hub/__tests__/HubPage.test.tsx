@@ -1,6 +1,13 @@
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  calculateFit,
+  computeCamera,
+  createPresetConfiguration,
+  neckEndPoint,
+  projectPoint,
+} from '@/features/fitting/domain'
 import { MiniBikePreview } from '@/features/hub/components/MiniBikePreview'
 import i18n from '@/i18n'
 import { routeTree } from '@/routeTree.gen'
@@ -113,6 +120,37 @@ describe('HubPage', () => {
 
     expect(screen.getByText('LIVE MODEL')).toBeInTheDocument()
     expect(screen.getByText('STACK 521.8 · REACH 390.3')).toBeInTheDocument()
+  })
+
+  it('connects the MiniBikePreview rider neck inside the scaled head perimeter', () => {
+    const { container } = render(<MiniBikePreview />)
+    const svg = container.querySelector('svg')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const fit = calculateFit(createPresetConfiguration('madrid-510'))
+    const camera = computeCamera(fit, null, { width: 560, height: 360 })
+    const expectedNeck = projectPoint(camera, neckEndPoint(fit.rider.shoulder, fit.rider.head))
+    const headCenter = projectPoint(camera, fit.rider.head)
+    const shoulder = projectPoint(camera, fit.rider.shoulder)
+
+    const neck = svg.querySelector('[data-part="preview-rider-neck"]')
+    const head = svg.querySelector('[data-part="preview-rider-head"]')
+    expect(neck).not.toBeNull()
+    expect(head).not.toBeNull()
+    if (!neck || !head) return
+
+    expect(Number(neck.getAttribute('x1'))).toBeCloseTo(shoulder.x, 6)
+    expect(Number(neck.getAttribute('y1'))).toBeCloseTo(shoulder.y, 6)
+    expect(Number(neck.getAttribute('x2'))).toBeCloseTo(expectedNeck.x, 6)
+    expect(Number(neck.getAttribute('y2'))).toBeCloseTo(expectedNeck.y, 6)
+    expect(Number(head.getAttribute('cx'))).toBeCloseTo(headCenter.x, 6)
+    expect(Number(head.getAttribute('cy'))).toBeCloseTo(headCenter.y, 6)
+
+    const headRadius = Number(head.getAttribute('r'))
+    const neckToHead = Math.hypot(expectedNeck.x - headCenter.x, expectedNeck.y - headCenter.y)
+    expect(headRadius).toBeCloseTo(7.2, 6)
+    expect(neckToHead).toBeLessThan(headRadius)
   })
 
   it('prefixes SVG defs ids per mounted preview to avoid collisions', () => {

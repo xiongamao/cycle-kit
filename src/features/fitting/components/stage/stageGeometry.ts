@@ -4,9 +4,20 @@ import type { Camera, Point } from '@/features/fitting/domain'
 // Pure helpers that turn fitting-model coordinates (millimetres) into SVG
 // screen geometry. No mutable module state; the camera is always passed in.
 
+export { neckEndPoint } from '@/features/fitting/domain'
+
+/** Fitting-model coordinate in millimetres (BB at origin, x forward, y up). */
+export type ModelPoint = Point
+
+/** SVG viewBox coordinate in screen pixels (x right, y down). */
+export interface ScreenPoint {
+  x: number
+  y: number
+}
+
 const fixed = (value: number): string => value.toFixed(1)
 
-function screenPoint(point: Point, camera: Camera): Point {
+function screenPoint(point: ModelPoint, camera: Camera): ScreenPoint {
   return {
     x: projectX(camera, point.x),
     y: projectY(camera, point.y),
@@ -15,8 +26,8 @@ function screenPoint(point: Point, camera: Camera): Point {
 
 export interface TubeGeometry {
   points: string
-  start: Point
-  end: Point
+  start: ScreenPoint
+  end: ScreenPoint
   startRadius: number
   endRadius: number
   highlight: {
@@ -28,12 +39,14 @@ export interface TubeGeometry {
 }
 
 /**
- * Build a tapered tube outline (quad + rounded end caps + highlight line) in
- * screen space. Widths are screen pixels, matching the legacy SVG scene.
+ * Build a tapered tube outline (quad + rounded end caps + highlight line).
+ * `a` and `b` are model-space millimetre points and are projected exactly once
+ * with `camera`; the returned geometry is screen space. Widths are screen
+ * pixels, matching the legacy SVG scene.
  */
 export function tubeGeometry(
-  a: Point,
-  b: Point,
+  a: ModelPoint,
+  b: ModelPoint,
   widthA: number,
   widthB: number,
   camera: Camera,

@@ -5,6 +5,7 @@ import {
   computeCamera,
   createPresetConfiguration,
   formatParameter,
+  neckEndPoint,
   projectPoint,
   projectY,
 } from '@/features/fitting/domain'
@@ -21,11 +22,13 @@ interface StrokeProps {
   width: number
   color: string
   opacity?: number
+  part?: string
 }
 
-function Stroke({ a, b, width, color, opacity = 1 }: StrokeProps) {
+function Stroke({ a, b, width, color, opacity = 1, part }: StrokeProps) {
   return (
     <line
+      data-part={part}
       x1={a.x}
       y1={a.y}
       x2={b.x}
@@ -147,10 +150,7 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
   const knee = project(rider.knee)
   const foot = project(rider.foot)
   const head = project(rider.head)
-  const neck = {
-    x: shoulder.x + (head.x - shoulder.x) * 0.42,
-    y: shoulder.y + (head.y - shoulder.y) * 0.42,
-  }
+  const neck = project(neckEndPoint(rider.shoulder, rider.head))
 
   const groundY = projectY(camera, frame.groundY)
   const wheelRadius = frame.R * camera.scale
@@ -282,9 +282,17 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
           <Stroke a={elbow} b={hand} width={3.8} color={RIDER_TERRACOTTA} opacity={0.62} />
           <Stroke a={hip} b={knee} width={6.5} color={RIDER_TERRACOTTA} opacity={0.62} />
           <Stroke a={knee} b={foot} width={5.2} color={RIDER_TERRACOTTA} opacity={0.62} />
-          <Stroke a={shoulder} b={neck} width={4.2} color={RIDER_TERRACOTTA} opacity={0.62} />
+          <Stroke
+            a={shoulder}
+            b={neck}
+            width={4.2}
+            color={RIDER_TERRACOTTA}
+            opacity={0.62}
+            part="preview-rider-neck"
+          />
           <circle cx={head.x} cy={head.y} r={10} fill={RIDER_TERRACOTTA} opacity={0.14} />
           <circle
+            data-part="preview-rider-head"
             cx={head.x}
             cy={head.y}
             r={7.2}
