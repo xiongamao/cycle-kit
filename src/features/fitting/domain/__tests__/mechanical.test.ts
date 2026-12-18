@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CONTROL_SECTIONS,
   DEFAULT_CONFIGURATION,
+  DEFAULT_VIEWBOX,
   DOWN_TUBE_HEAD_OFFSET_MM,
   FRAME_PRESETS,
   HEADSET_LOWER_MM,
@@ -10,9 +12,12 @@ import {
   WHEEL_RADIUS_MM,
   calculateFit,
   cloneConfiguration,
+  computeCamera,
   createPresetConfiguration,
   headTubeJunctionOffsets,
   legacyFrameToMechanical,
+  projectX,
+  projectY,
   setParameter,
   solveMechanicalFrame,
   tryLegacyFrameToMechanical,
@@ -97,19 +102,19 @@ const frameCases = [
   })),
 ]
 
-function expectAllNumbersFinite(fit: FrameGeometry) {
-  const visit = (value: unknown, path: string) => {
-    if (typeof value === 'number') {
-      expect(Number.isFinite(value), path).toBe(true)
+function expectAllNumbersFinite(value: unknown, label = 'value') {
+  const visit = (nested: unknown, path: string) => {
+    if (typeof nested === 'number') {
+      expect(Number.isFinite(nested), path).toBe(true)
       return
     }
-    if (value && typeof value === 'object') {
-      for (const [key, nested] of Object.entries(value)) {
-        visit(nested, `${path}.${key}`)
+    if (nested && typeof nested === 'object') {
+      for (const [key, child] of Object.entries(nested)) {
+        visit(child, `${path}.${key}`)
       }
     }
   }
-  visit(fit, 'frame')
+  visit(value, label)
 }
 
 describe('mechanical frame model', () => {
@@ -658,6 +663,148 @@ describe('mechanical frame model', () => {
       expect(DEFAULT_CONFIGURATION.frame.forkLen).toBe(370.9)
       expect(DEFAULT_CONFIGURATION.frame.downTubeLen).toBe(600.6)
       expect(DEFAULT_CONFIGURATION.cockpit.spacers).toBe(40)
+    })
+  })
+
+  describe('parameter-envelope sweep and camera containment', () => {
+    it('sweeps all 512 corners of the nine frame control bounds with finite outputs and consistent clearances', () => {
+      const frameControls = CONTROL_SECTIONS.find((section) => section.id === 'frame')?.controls
+      expect(frameControls).toHaveLength(9)
+
+      for (let mask = 0; mask < 2 ** 9; mask += 1) {
+        const configuration = cloneConfiguration()
+        frameControls!.forEach((control, index) => {
+          setParameter(configuration, control.path, mask & (1 << index) ? control.max : control.min)
+        })
+
+        const fit = calculateFit(configuration)
+        const label = `corner ${mask}`
+        expectAllNumbersFinite(fit, label)
+        const frame = fit.frame
+        const clearance = frame.clearance
+        const config = configuration.frame
+
+        expect(clearance.forkValid, `${label} forkValid`).toBe(
+          config.forkLen > Math.abs(config.forkRake) + 1e-6,
+        )
+        expect(clearance.axialForkValid, `${label} axialForkValid`).toBe(
+          clearance.forkValid && frame.axialForkLength > 0,
+        )
+        expect(clearance.crownBelowAxle, `${label} crownBelowAxle`).toBe(
+          frame.junctions.forkCrown.y <= frame.front.y,
+        )
+        expect(clearance.crownOK, `${label} crownOK`).toBe(
+          clearance.axialForkValid && !clearance.crownBelowAxle && clearance.crownClearance >= 0,
+        )
+        expect(clearance.downTubeValid, `${label} downTubeValid`).toBe(
+          config.downTubeLen > Math.abs(frame.junctions.downTubeHead.y) + 1e-6,
+        )
+        expect(clearance.downTubeOK, `${label} downTubeOK`).toBe(
+          clearance.downTubeValid && clearance.downTubeClearance >= 0,
+        )
+        expect(clearance.rearSeatTubeOK, `${label} rearSeatTubeOK`).toBe(
+          clearance.rearSeatTubeClearance >= 0,
+        )
+        expect(clearance.rearTriangleValid, `${label} rearTriangleValid`).toBe(
+          config.cs > Math.abs(config.bbDrop),
+        )
+        expect(clearance.frameOK, `${label} frameOK`).toBe(
+          clearance.crownOK &&
+            clearance.downTubeOK &&
+            clearance.rearSeatTubeOK &&
+            clearance.rearTriangleValid,
+        )
+
+        const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+        expectAllNumbersFinite(camera, `${label} camera`)
+      }
+    })
+
+    it('keeps default and all presets valid with strictly positive clearances', () => {
+      for (const { name, configuration } of frameCases) {
+        const { clearance } = calculateFit(configuration).frame
+        expect(clearance.forkValid, `${name} forkValid`).toBe(true)
+        expect(clearance.downTubeValid, `${name} downTubeValid`).toBe(true)
+        expect(clearance.crownOK, `${name} crownOK`).toBe(true)
+        expect(clearance.downTubeOK, `${name} downTubeOK`).toBe(true)
+        expect(clearance.rearSeatTubeOK, `${name} rearSeatTubeOK`).toBe(true)
+        expect(clearance.rearTriangleValid, `${name} rearTriangleValid`).toBe(true)
+        expect(clearance.frameOK, `${name} frameOK`).toBe(true)
+        expect(clearance.crownClearance, `${name} crownClearance`).toBeGreaterThan(0)
+        expect(clearance.downTubeClearance, `${name} downTubeClearance`).toBeGreaterThan(0)
+        expect(clearance.rearSeatTubeClearance, `${name} rearSeatTubeClearance`).toBeGreaterThan(0)
+      }
+    })
+
+    it('keeps every visible extent strictly inside the viewBox for the extreme geometry envelope', () => {
+      const configuration = cloneConfiguration()
+      setParameter(configuration, 'frame.downTubeLen', 700)
+      setParameter(configuration, 'frame.forkLen', 430)
+      setParameter(configuration, 'frame.htLen', 220)
+      setParameter(configuration, 'cockpit.spacers', 80)
+      setParameter(configuration, 'frame.seatTube', 650)
+      setParameter(configuration, 'rider.torsoAng', 70)
+
+      const fit = calculateFit(configuration)
+      expectAllNumbersFinite(fit, 'extreme fit')
+      const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+      expectAllNumbersFinite(camera, 'extreme camera')
+      const g = fit.frame
+      const r = fit.rider
+      const j = g.junctions
+
+      const checkModel = (point: Point, label: string) => {
+        const x = projectX(camera, point.x)
+        const y = projectY(camera, point.y)
+        expect(x, `${label}.x`).toBeGreaterThan(0)
+        expect(x, `${label}.x`).toBeLessThan(DEFAULT_VIEWBOX.width)
+        expect(y, `${label}.y`).toBeGreaterThan(0)
+        expect(y, `${label}.y`).toBeLessThan(DEFAULT_VIEWBOX.height)
+      }
+      const model = (x: number, y: number): Point => ({ x, y })
+
+      // Wheels and ground plane.
+      checkModel(model(g.rear.x - g.R, g.rear.y), 'rear wheel left')
+      checkModel(model(g.rear.x + g.R, g.rear.y), 'rear wheel right')
+      checkModel(model(g.front.x - g.R, g.front.y), 'front wheel left')
+      checkModel(model(g.front.x + g.R, g.front.y), 'front wheel right')
+      checkModel(model(g.rear.x, g.rear.y + g.R), 'rear wheel top')
+      checkModel(model(g.front.x, g.front.y + g.R), 'front wheel top')
+      checkModel(model(g.rear.x, g.groundY), 'rear ground')
+      checkModel(model(g.front.x, g.groundY), 'front ground')
+
+      // Shared mechanical junctions and cockpit/saddle extents.
+      for (const [label, point] of Object.entries(j)) {
+        checkModel(point, `junction ${label}`)
+      }
+      for (const [label, point] of Object.entries({
+        steerTop: g.steerTop,
+        stemBase: g.stemBase,
+        bar: g.bar,
+        hoods: g.hoods,
+        drops: g.drops,
+        saddleTail: model(g.saddle.x - 95, g.saddle.y - 20),
+        saddleNose: model(g.saddle.x + 40, g.saddle.y + 20),
+        pedal: g.pedal,
+      })) {
+        checkModel(point, label)
+      }
+
+      // Rider silhouette landmarks and head perimeter.
+      for (const [label, point] of Object.entries({
+        hip: r.hip,
+        shoulder: r.shoulder,
+        elbow: r.elbow,
+        hand: r.hand,
+        knee: r.knee,
+        foot: r.foot,
+        footTarget: r.footTarget,
+        head: r.head,
+      })) {
+        checkModel(point, label)
+      }
+      checkModel(model(r.head.x, r.head.y + 35), 'head top')
+      checkModel(model(r.head.x, r.head.y - 35), 'head bottom')
     })
   })
 })

@@ -88,6 +88,43 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
     frame.steerTop.x - j.T.x,
     frame.steerTop.y - j.T.y,
   )
+  const spacerTicks: { a: Point; b: Point }[] = []
+  let stemClamp: { a: Point; b: Point } | null = null
+  if (steererLength >= 1e-6) {
+    const steerAxis = {
+      x: (frame.steerTop.x - j.T.x) / steererLength,
+      y: (frame.steerTop.y - j.T.y) / steererLength,
+    }
+    const steerNormal = { x: -steerAxis.y, y: steerAxis.x }
+    const tickHalfWidth = PHYSICAL_DIMS.steererStartMm * 0.42
+    for (let distance = 5; distance < steererLength - 1e-6; distance += 5) {
+      const center = {
+        x: j.T.x + steerAxis.x * distance,
+        y: j.T.y + steerAxis.y * distance,
+      }
+      spacerTicks.push({
+        a: project({
+          x: center.x - steerNormal.x * tickHalfWidth,
+          y: center.y - steerNormal.y * tickHalfWidth,
+        }),
+        b: project({
+          x: center.x + steerNormal.x * tickHalfWidth,
+          y: center.y + steerNormal.y * tickHalfWidth,
+        }),
+      })
+    }
+    const clampHalfWidth = PHYSICAL_DIMS.steererEndMm * 0.7
+    stemClamp = {
+      a: project({
+        x: frame.stemBase.x - steerNormal.x * clampHalfWidth,
+        y: frame.stemBase.y - steerNormal.y * clampHalfWidth,
+      }),
+      b: project({
+        x: frame.stemBase.x + steerNormal.x * clampHalfWidth,
+        y: frame.stemBase.y + steerNormal.y * clampHalfWidth,
+      }),
+    }
+  }
   const hoodScale = (value: number): number => (value * camera.scale) / 0.48
   const hx = hoods.x
   const hy = hoods.y
@@ -167,15 +204,46 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           fill="#338ced"
         />
         {steererLength >= 1e-6 ? (
-          <TaperedTube
-            a={j.T}
-            b={frame.steerTop}
-            widthA={PHYSICAL_DIMS.steererStartMm}
-            widthB={PHYSICAL_DIMS.steererEndMm}
-            camera={camera}
-            fill={frameFill}
-            part="steerer"
-          />
+          <>
+            <TaperedTube
+              a={j.T}
+              b={frame.steerTop}
+              widthA={PHYSICAL_DIMS.steererStartMm}
+              widthB={PHYSICAL_DIMS.steererEndMm}
+              camera={camera}
+              fill={frameFill}
+              part="steerer"
+            />
+            <g data-part="spacer-stack-details" pointerEvents="none">
+              {spacerTicks.map((tick, index) => (
+                <line
+                  key={index}
+                  data-part="spacer-tick"
+                  x1={tick.a.x}
+                  y1={tick.a.y}
+                  x2={tick.b.x}
+                  y2={tick.b.y}
+                  stroke="#b8d9ff"
+                  strokeOpacity={0.38}
+                  strokeWidth={Math.max(0.55, 0.85 * camera.scale)}
+                  strokeLinecap="round"
+                />
+              ))}
+              {stemClamp ? (
+                <line
+                  data-part="stem-clamp"
+                  x1={stemClamp.a.x}
+                  y1={stemClamp.a.y}
+                  x2={stemClamp.b.x}
+                  y2={stemClamp.b.y}
+                  stroke="#8ac2fc"
+                  strokeOpacity={0.88}
+                  strokeWidth={Math.max(1.2, 4.2 * camera.scale)}
+                  strokeLinecap="round"
+                />
+              ) : null}
+            </g>
+          </>
         ) : null}
         <TaperedTube
           a={frame.stemBase}

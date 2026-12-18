@@ -26,6 +26,7 @@ import {
   wheelSpec,
 } from '../stage/stageGeometry'
 import i18n from '@/i18n'
+import { exportSvgFile } from '@/lib/exportImage'
 import {
   FITTING_STORE_KEY,
   getInitialFittingState,
@@ -1478,6 +1479,182 @@ describe('FittingStage', () => {
       Number(ghostThigh.getAttribute('x2')),
       6,
     )
+  })
+
+  it('renders restrained spacer ticks and a stem clamp collar only when spacers are present', () => {
+    const { fit } = makeFit()
+    const { container, rerender } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const ticks = [...container.querySelectorAll('[data-part="spacer-tick"]')]
+    expect(ticks.length).toBeGreaterThan(0)
+    const clamp = container.querySelector('[data-part="stem-clamp"]')
+    expect(clamp).not.toBeNull()
+    expect(container.querySelector('[data-part="steerer"]')).not.toBeNull()
+    for (const mark of [...ticks, clamp]) {
+      for (const attribute of ['x1', 'y1', 'x2', 'y2']) {
+        expect(Number.isFinite(Number(mark?.getAttribute(attribute)))).toBe(true)
+      }
+    }
+
+    const shorter = makeFit((config) => {
+      config.cockpit.spacers = 20
+    })
+    rerender(<FittingStage fit={shorter.fit} ghostFit={null} />)
+    const shorterTicks = container.querySelectorAll('[data-part="spacer-tick"]')
+    expect(shorterTicks.length).toBeGreaterThan(0)
+    expect(shorterTicks.length).toBeLessThan(ticks.length)
+
+    const noSpacers = makeFit((config) => {
+      config.cockpit.spacers = 0
+    })
+    rerender(<FittingStage fit={noSpacers.fit} ghostFit={null} />)
+    expect(container.querySelectorAll('[data-part="spacer-tick"]')).toHaveLength(0)
+    expect(container.querySelector('[data-part="stem-clamp"]')).toBeNull()
+    expect(container.querySelector('[data-part="steerer"]')).toBeNull()
+    expect(container.querySelector('[data-part="spacer-stack-details"]')).toBeNull()
+  })
+
+  it('exports down-tube-invalid and tire-interference warnings cleanly without drag handles', async () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    const blobs: Blob[] = []
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((blob: Blob) => {
+        blobs.push(blob)
+        return `blob:fitting-stage-export-${blobs.length}`
+      }),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    })
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+
+    const expectWarningBoundsInsideViewBox = (layer: Element | null) => {
+      expect(layer).not.toBeNull()
+      for (const group of [...(layer?.querySelectorAll('[data-export-warning]') ?? [])]) {
+        const transform = group.getAttribute('transform') ?? ''
+        const match = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(transform)
+        expect(match).not.toBeNull()
+        if (!match) continue
+        const x = Number(match[1])
+        const y = Number(match[2])
+        const rect = group.querySelector('rect')
+        const width = Number(rect?.getAttribute('width'))
+        const height = Number(rect?.getAttribute('height'))
+        expect(x).toBeGreaterThanOrEqual(0)
+        expect(y).toBeGreaterThanOrEqual(0)
+        expect(x + width).toBeLessThanOrEqual(1160)
+        expect(y + height).toBeLessThanOrEqual(820)
+      }
+    }
+
+    try {
+      const invalidFit = makeFit((config) => {
+        config.frame.downTubeLen = 400
+      })
+      expect(invalidFit.fit.frame.clearance.downTubeValid).toBe(false)
+      const invalidView = render(<FittingStage fit={invalidFit.fit} ghostFit={null} />)
+      expect(
+        invalidView.container.querySelector('[data-warning="down-tube-invalid"]')?.textContent,
+      ).toContain('下管长度无效')
+      const invalidSvg = invalidView.container.querySelector(
+        'svg[viewBox="0 0 1160 820"]',
+      ) as SVGSVGElement | null
+      expect(invalidSvg).not.toBeNull()
+      if (!invalidSvg) return
+      expect(exportSvgFile(invalidSvg, 'invalid.svg')).toBe(true)
+      expect(blobs).toHaveLength(1)
+      const invalidDoc = new DOMParser().parseFromString(await blobs[0].text(), 'image/svg+xml')
+      expect(invalidDoc.querySelector('parsererror')).toBeNull()
+      expect(invalidDoc.querySelector('[data-export-exclude="true"]')).toBeNull()
+      expect(invalidDoc.querySelector('[data-layer="handles"]')).toBeNull()
+      const invalidWarnings = invalidDoc.querySelector('[data-layer="export-warnings"]')
+      expect(invalidWarnings?.getAttribute('data-export-only')).toBe('true')
+      expect(invalidWarnings?.getAttribute('display')).toBe('inline')
+      expect(invalidWarnings?.textContent).toContain('下管长度无效')
+      expectWarningBoundsInsideViewBox(invalidWarnings)
+      invalidView.unmount()
+
+      const tireFit = makeFit((config) => {
+        config.frame.downTubeLen = 520
+        config.frame.htLen = 90
+        config.frame.hta = 76
+        config.frame.bbDrop = 90
+        config.frame.forkLen = 430
+        config.frame.forkRake = 45
+      })
+      expect(tireFit.fit.frame.clearance.downTubeValid).toBe(true)
+      expect(tireFit.fit.frame.clearance.downTubeOK).toBe(false)
+      const tireView = render(<FittingStage fit={tireFit.fit} ghostFit={null} />)
+      expect(tireView.container.querySelector('[data-warning="down-tube"]')?.textContent).toContain(
+        '前胎与下管干涉',
+      )
+      const tireSvg = tireView.container.querySelector(
+        'svg[viewBox="0 0 1160 820"]',
+      ) as SVGSVGElement | null
+      expect(tireSvg).not.toBeNull()
+      if (!tireSvg) return
+      expect(exportSvgFile(tireSvg, 'tire.svg')).toBe(true)
+      expect(blobs).toHaveLength(2)
+      const tireDoc = new DOMParser().parseFromString(await blobs[1].text(), 'image/svg+xml')
+      expect(tireDoc.querySelector('parsererror')).toBeNull()
+      expect(tireDoc.querySelector('[data-export-exclude="true"]')).toBeNull()
+      const tireWarnings = tireDoc.querySelector('[data-layer="export-warnings"]')
+      expect(tireWarnings?.getAttribute('data-export-only')).toBe('true')
+      expect(tireWarnings?.getAttribute('display')).toBe('inline')
+      expect(tireWarnings?.textContent).toContain('前胎与下管干涉')
+      expectWarningBoundsInsideViewBox(tireWarnings)
+      tireView.unmount()
+
+      const forkInvalidFit = makeFit((config) => {
+        config.frame.forkLen = 45
+      })
+      expect(forkInvalidFit.fit.frame.clearance.forkValid).toBe(false)
+      const forkView = render(<FittingStage fit={forkInvalidFit.fit} ghostFit={null} />)
+      expect(forkView.container.querySelector('[data-warning="fork-invalid"]')?.textContent).toContain(
+        '前叉长度无效',
+      )
+      const forkSvg = forkView.container.querySelector(
+        'svg[viewBox="0 0 1160 820"]',
+      ) as SVGSVGElement | null
+      expect(forkSvg).not.toBeNull()
+      if (!forkSvg) return
+      expect(exportSvgFile(forkSvg, 'fork.svg')).toBe(true)
+      expect(blobs).toHaveLength(3)
+      const forkDoc = new DOMParser().parseFromString(await blobs[2].text(), 'image/svg+xml')
+      expect(forkDoc.querySelector('parsererror')).toBeNull()
+      expect(forkDoc.querySelector('[data-export-exclude="true"]')).toBeNull()
+      const forkWarnings = forkDoc.querySelector('[data-layer="export-warnings"]')
+      expect(forkWarnings?.getAttribute('data-export-only')).toBe('true')
+      expect(forkWarnings?.getAttribute('display')).toBe('inline')
+      expect(forkWarnings?.textContent).toContain('前叉长度无效')
+      expectWarningBoundsInsideViewBox(forkWarnings)
+    } finally {
+      clickSpy.mockRestore()
+      if (originalCreateObjectURL) {
+        Object.defineProperty(URL, 'createObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalCreateObjectURL,
+        })
+      } else {
+        Reflect.deleteProperty(URL, 'createObjectURL')
+      }
+      if (originalRevokeObjectURL) {
+        Object.defineProperty(URL, 'revokeObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalRevokeObjectURL,
+        })
+      } else {
+        Reflect.deleteProperty(URL, 'revokeObjectURL')
+      }
+    }
   })
 
   it('marks drag chrome as export-excluded and keeps export-only warnings hidden live', () => {

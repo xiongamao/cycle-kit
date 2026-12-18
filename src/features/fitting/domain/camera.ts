@@ -52,7 +52,9 @@ function fitBounds(fit: FitSnapshot, includeRider: boolean): Bounds {
   add(g.rear.x - g.R, g.groundY)
   add(g.front.x + g.R, g.groundY)
 
-  // Frame, cockpit, drop-bar curve/tail clearance, crank and pedal body.
+  // Frame, shared mechanical junctions, cockpit, drop-bar curve/tail clearance,
+  // crank and pedal body.
+  const j = g.junctions
   for (const point of [
     g.B,
     g.rear,
@@ -68,6 +70,19 @@ function fitBounds(fit: FitSnapshot, includeRider: boolean): Bounds {
     g.hoods,
     g.drops,
     g.pedal,
+    j.T,
+    j.HB,
+    j.forkCrown,
+    j.topTubeHead,
+    j.downTubeHead,
+    j.topTubeSeat,
+    j.downTubeBB,
+    j.seatTop,
+    j.seatPostClamp,
+    j.saddleRailDatum,
+    j.seatStaySeat,
+    j.chainStayBB,
+    j.chainStayRear,
   ]) {
     add(point.x, point.y)
   }
