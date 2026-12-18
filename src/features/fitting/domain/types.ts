@@ -15,6 +15,27 @@ export interface FrameConfig {
   forkRake: number
 }
 
+export interface MechanicalFrameConfig {
+  /** Axle-to-crown length (mm) along the fork blade. */
+  forkLen: number
+  /** Fork offset / rake (mm), positive forward of the steering axis. */
+  forkRake: number
+  /** Head-tube length (mm) along the steering axis. */
+  htLen: number
+  /** Head-tube angle (degrees from horizontal). */
+  hta: number
+  /** Distance (mm) from the bottom bracket to the down-tube/head-tube junction. */
+  downTubeLen: number
+  /** Seat-tube length (mm) from the bottom bracket to the top of the seat tube. */
+  seatTube: number
+  /** Seat-tube angle (degrees from horizontal). */
+  sta: number
+  /** Chainstay length (mm) from the bottom bracket to the rear axle. */
+  cs: number
+  /** Bottom-bracket drop (mm) below the wheel-axle plane. */
+  bbDrop: number
+}
+
 export interface SaddleConfig {
   saddleLen: number
   setback: number
@@ -132,17 +153,55 @@ export interface FramePreset {
 export interface FrameClearance {
   /** True when the axial fork length from HB to the axle projection is positive. */
   axialForkValid: boolean
+  /** True when the mechanical fork length can form a valid fork (forkLen > |forkRake|). */
+  forkValid: boolean
   /** True when the head-tube base sits at or below the front axle plane (HB.y <= front.y). */
   crownBelowAxle: boolean
   /** Radial crown gap: implied A2C minus wheel radius; negative when the tire reaches the crown. */
   crownClearance: number
   crownOK: boolean
+  /** True when the mechanical down-tube length can reach the head-tube junction. */
+  downTubeValid: boolean
   downTubeClearance: number
   downTubeOK: boolean
   rearSeatTubeClearance: number
   rearSeatTubeOK: boolean
   rearTriangleValid: boolean
   frameOK: boolean
+}
+
+/** Named mechanical frame junctions in model space (BB at origin, x forward, y up). */
+export interface FrameJunctions {
+  /** Head-tube top centre. */
+  T: Point
+  /** Head-tube base / lower headset plane. */
+  HB: Point
+  /** Fork crown at the base of the steering axis. */
+  forkCrown: Point
+  /** Front axle. */
+  front: Point
+  /** Top-tube junction on the head tube. */
+  topTubeHead: Point
+  /** Top-tube junction on the seat tube. */
+  topTubeSeat: Point
+  /** Down-tube junction on the head tube. */
+  downTubeHead: Point
+  /** Down-tube junction at the bottom bracket. */
+  downTubeBB: Point
+  /** Top of the frame seat tube. */
+  seatTop: Point
+  /** Saddle-rail clamp at the top of the exposed seatpost. */
+  seatPostClamp: Point
+  /** Saddle rail datum, shifted from the clamp by setback. */
+  saddleRailDatum: Point
+  /** Seat-stay junction on the seat tube. */
+  seatStaySeat: Point
+  /** Rear axle. */
+  rear: Point
+  /** Chainstay junction at the bottom bracket. */
+  chainStayBB: Point
+  /** Chainstay junction at the rear dropout. */
+  chainStayRear: Point
 }
 
 export interface FrameGeometry {
@@ -168,6 +227,17 @@ export interface FrameGeometry {
   stemPitch: number
   wheelbase: number
   trail: number
+  /** Vertical height of the head-tube top above the bottom bracket (mm). */
+  stack: number
+  /** Horizontal distance from the bottom bracket to the head-tube top (mm). */
+  reach: number
+  /** Horizontal distance from the head-tube top to the seat-tube axis at stack height (mm). */
+  effectiveTopTube: number
+  /** Straight-line centre-to-centre length of the top tube between its junctions (mm). */
+  actualTopTube: number
+  /** Direct center-to-center distance from BB to front axle (mm). */
+  frontCenter: number
+  junctions: FrameJunctions
   /** Distance along the steering axis from the head-tube base (HB) to the axle projection. */
   axialForkLength: number
   /** Implied straight-line axle-to-crown length assuming zero lower headset stack. */

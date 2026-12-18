@@ -7,8 +7,11 @@ import type {
   CockpitConfig,
   DrivetrainConfig,
   FitSnapshot,
+  FrameClearance,
   FrameConfig,
   FrameGeometry,
+  FrameJunctions,
+  MechanicalFrameConfig,
   Point,
   RiderConfig,
   RiderKinematics,
@@ -23,6 +26,45 @@ type FittingParameters = FrameConfig &
 
 const rad = (degrees: number): number => (degrees * Math.PI) / 180
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
+
+/** Nominal 700c road wheel radius (mm) used for geometry and tire clearance. */
+export const WHEEL_RADIUS_MM = 340
+/** Lower headset stack between the head-tube base and fork crown (integrated bearing). */
+export const HEADSET_LOWER_MM = 0
+/** Maximum offset from the head-tube top down to the top-tube junction. */
+export const TOP_TUBE_HEAD_OFFSET_MM = 22
+/** Maximum offset from the head-tube base up to the down-tube junction. */
+export const DOWN_TUBE_HEAD_OFFSET_MM = 24
+
+const GEOMETRY_EPSILON = 1e-6
+const SAFE_DENOMINATOR_EPSILON = 1e-6
+const FALLBACK_FORK_LEN_MM = 370.9
+const FALLBACK_MECHANICAL_FRAME: MechanicalFrameConfig = {
+  forkLen: 370.9,
+  forkRake: 45,
+  htLen: 120,
+  hta: 72.5,
+  downTubeLen: 600.6,
+  seatTube: 521,
+  sta: 74.5,
+  cs: 405,
+  bbDrop: 70,
+}
+
+const finiteOr = (value: number, fallback: number): number =>
+  Number.isFinite(value) ? value : fallback
+
+function safeDivide(numerator: number, denominator: number): number {
+  if (
+    !Number.isFinite(numerator) ||
+    !Number.isFinite(denominator) ||
+    Math.abs(denominator) <= SAFE_DENOMINATOR_EPSILON
+  ) {
+    return 0
+  }
+  const quotient = numerator / denominator
+  return Number.isFinite(quotient) ? quotient : 0
+}
 
 function intersect(
   A: Point,
@@ -107,10 +149,101 @@ export function pointToSegmentDistance(point: Point, a: Point, b: Point): number
   return Math.hypot(point.x - projected.x, point.y - projected.y)
 }
 
+/**
+ * Offsets of the top-tube and down-tube junction centres along the head tube.
+ * Both offsets are capped at the physical junction values and shrink
+ * proportionally on very short head tubes, always summing to less than `htLen`
+ * for any positive length so the top-tube junction stays above the down-tube
+ * junction.
+ */
+export function headTubeJunctionOffsets(htLen: number): {
+  topOffset: number
+  downOffset: number
+} {
+  const safeLength = Number.isFinite(htLen) ? Math.max(0, htLen) : 0
+  return {
+    topOffset: Math.min(TOP_TUBE_HEAD_OFFSET_MM, safeLength * 0.25),
+    downOffset: Math.min(DOWN_TUBE_HEAD_OFFSET_MM, safeLength * 0.28),
+  }
+}
+
+interface SeatAssembly {
+  seatTop: Point
+  seatPostTop: Point
+  saddle: Point
+  hip: Point
+}
+
+function solveSeatAssembly(
+  seatDir: Point,
+  seatTube: number,
+  saddleConfig: SaddleConfig,
+): SeatAssembly {
+  const seatTop = {
+    x: seatDir.x * seatTube,
+    y: seatDir.y * seatTube,
+  }
+  const seatPostTop = {
+    x: seatDir.x * (seatTube + saddleConfig.saddleLen),
+    y: seatDir.y * (seatTube + saddleConfig.saddleLen),
+  }
+  const saddle = { x: seatPostTop.x - saddleConfig.setback, y: seatPostTop.y }
+  const hip = { x: saddle.x - 6, y: saddle.y - 6 }
+  return { seatTop, seatPostTop, saddle, hip }
+}
+
+interface CockpitAssembly {
+  steerTop: Point
+  stemBase: Point
+  stemPitch: number
+  bar: Point
+  hoods: Point
+  drops: Point
+}
+
+function solveCockpitAssembly(
+  headTop: Point,
+  headDirection: Point,
+  hta: number,
+  cockpit: CockpitConfig,
+): CockpitAssembly {
+  const cockpitRise = cockpit.steerer + cockpit.spacers
+  const steerTop = {
+    x: headTop.x - cockpitRise * headDirection.x,
+    y: headTop.y - cockpitRise * headDirection.y,
+  }
+  const stemBase = { ...steerTop }
+  const stemPitch = 90 - hta + cockpit.stemAng
+  const stemAngle = rad(stemPitch)
+  const bar = {
+    x: stemBase.x + cockpit.stemLen * Math.cos(stemAngle),
+    y: stemBase.y + cockpit.stemLen * Math.sin(stemAngle),
+  }
+  const hoods = { x: bar.x + cockpit.barReach, y: bar.y + 8 }
+  const drops = { x: bar.x + cockpit.barReach * 0.92, y: bar.y - cockpit.barDrop }
+  return { steerTop, stemBase, stemPitch, bar, hoods, drops }
+}
+
+interface DrivetrainAssembly {
+  pedal: Point
+  foot: Point
+}
+
+function solveDrivetrainAssembly(drivetrain: DrivetrainConfig): DrivetrainAssembly {
+  const crankAngle = rad(drivetrain.crankAngle)
+  const pedal = {
+    x: drivetrain.crankLen * Math.cos(crankAngle),
+    y: drivetrain.crankLen * Math.sin(crankAngle),
+  }
+  const foot = { x: pedal.x + 18, y: pedal.y + 26 }
+  return { pedal, foot }
+}
+
 function calculateFrame(p: FittingParameters): FrameGeometry {
-  const wheelRadius = 340
+  const wheelRadius = WHEEL_RADIUS_MM
   const headAngle = rad(p.hta)
   const seatAngle = rad(p.sta)
+  const bottomBracket: Point = { x: 0, y: 0 }
   const rear = {
     x: -Math.sqrt(Math.max(0, p.cs ** 2 - p.bbDrop ** 2)),
     y: p.bbDrop,
@@ -131,35 +264,18 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
   const steeringDistanceToGround = (p.stack - groundY) / Math.sin(headAngle)
   const steeringXAtGround = p.reach + steeringDistanceToGround * headDirection.x
   const seatDirection = { x: -Math.cos(seatAngle), y: Math.sin(seatAngle) }
-  const seatTop = {
-    x: seatDirection.x * p.seatTube,
-    y: seatDirection.y * p.seatTube,
-  }
-  const seatPostTop = {
-    x: seatDirection.x * (p.seatTube + p.saddleLen),
-    y: seatDirection.y * (p.seatTube + p.saddleLen),
-  }
-  const saddle = { x: seatPostTop.x - p.setback, y: seatPostTop.y }
-  const hip = { x: saddle.x - 6, y: saddle.y - 6 }
-
-  const cockpitRise = p.steerer + p.spacers
-  const steerTop = {
-    x: headTop.x - cockpitRise * headDirection.x,
-    y: headTop.y - cockpitRise * headDirection.y,
-  }
-  const stemBase = { ...steerTop }
-  const stemPitch = 90 - p.hta + p.stemAng
-  const stemAngle = rad(stemPitch)
-  const bar = {
-    x: stemBase.x + p.stemLen * Math.cos(stemAngle),
-    y: stemBase.y + p.stemLen * Math.sin(stemAngle),
-  }
-  const hoods = { x: bar.x + p.barReach, y: bar.y + 8 }
-  const drops = { x: bar.x + p.barReach * 0.92, y: bar.y - p.barDrop }
-
-  const crankAngle = rad(p.crankAngle)
-  const pedal = { x: p.crankLen * Math.cos(crankAngle), y: p.crankLen * Math.sin(crankAngle) }
-  const foot = { x: pedal.x + 18, y: pedal.y + 26 }
+  const { seatTop, seatPostTop, saddle, hip } = solveSeatAssembly(
+    seatDirection,
+    p.seatTube,
+    p,
+  )
+  const { steerTop, stemBase, stemPitch, bar, hoods, drops } = solveCockpitAssembly(
+    headTop,
+    headDirection,
+    p.hta,
+    p,
+  )
+  const { pedal, foot } = solveDrivetrainAssembly(p)
 
   const axialForkLength = headTopToAxleAxis - p.htLen
   const axialForkValid = axialForkLength > 0
@@ -168,16 +284,54 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
   const crownClearance = impliedA2C - wheelRadius
   const crownOK = axialForkValid && !crownBelowAxle && crownClearance >= 0
   const downTubeClearance =
-    pointToSegmentDistance(front, { x: 0, y: 0 }, headBottom) - wheelRadius
+    pointToSegmentDistance(front, bottomBracket, headBottom) - wheelRadius
   const downTubeOK = downTubeClearance >= 0
-  const rearSeatTubeClearance = pointToSegmentDistance(rear, { x: 0, y: 0 }, seatTop) - wheelRadius
+  const rearSeatTubeClearance =
+    pointToSegmentDistance(rear, bottomBracket, seatTop) - wheelRadius
   const rearSeatTubeOK = rearSeatTubeClearance >= 0
   const rearTriangleValid = p.cs > Math.abs(p.bbDrop)
-  const clearance = {
+
+  const { topOffset, downOffset } = headTubeJunctionOffsets(p.htLen)
+  const topTubeHead: Point = {
+    x: headTop.x + topOffset * headDirection.x,
+    y: headTop.y + topOffset * headDirection.y,
+  }
+  const downTubeHead: Point = {
+    x: headBottom.x - downOffset * headDirection.x,
+    y: headBottom.y - downOffset * headDirection.y,
+  }
+  const junctions: FrameJunctions = {
+    T: headTop,
+    HB: headBottom,
+    forkCrown: headBottom,
+    front,
+    topTubeHead,
+    topTubeSeat: seatTop,
+    downTubeHead,
+    downTubeBB: bottomBracket,
+    seatTop,
+    seatPostClamp: seatPostTop,
+    saddleRailDatum: saddle,
+    seatStaySeat: seatTop,
+    rear,
+    chainStayBB: bottomBracket,
+    chainStayRear: rear,
+  }
+  const forkValid =
+    axialForkValid && impliedA2C > Math.abs(p.forkRake) + GEOMETRY_EPSILON
+  const impliedDownTubeLength = Math.hypot(downTubeHead.x, downTubeHead.y)
+  const downTubeValid =
+    Number.isFinite(impliedDownTubeLength) &&
+    downTubeHead.x > 0 &&
+    impliedDownTubeLength > Math.abs(downTubeHead.y) + GEOMETRY_EPSILON
+
+  const clearance: FrameClearance = {
     axialForkValid,
+    forkValid,
     crownBelowAxle,
     crownClearance,
     crownOK,
+    downTubeValid,
     downTubeClearance,
     downTubeOK,
     rearSeatTubeClearance,
@@ -188,7 +342,7 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
 
   return {
     R: wheelRadius,
-    B: { x: 0, y: 0 },
+    B: bottomBracket,
     rear,
     front,
     T: headTop,
@@ -209,6 +363,274 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
     stemPitch,
     wheelbase: front.x - rear.x,
     trail: steeringXAtGround - front.x,
+    stack: headTop.y,
+    reach: headTop.x,
+    effectiveTopTube: headTop.x + headTop.y / Math.tan(seatAngle),
+    actualTopTube: Math.hypot(
+      topTubeHead.x - seatTop.x,
+      topTubeHead.y - seatTop.y,
+    ),
+    frontCenter: Math.hypot(front.x, front.y),
+    junctions,
+    axialForkLength,
+    impliedA2C,
+    clearance,
+  }
+}
+
+export interface LegacyFrameConversion {
+  config: MechanicalFrameConfig
+  /** True when the legacy stack/reach/htLen imply a positive, valid mechanical fork. */
+  forkBackSolveValid: boolean
+  /** True when the legacy down-tube head junction back-solves to a valid down tube. */
+  downTubeBackSolveValid: boolean
+}
+
+/**
+ * Back-solve the mechanical frame dimensions from legacy Stack/Reach inputs.
+ * Invalid or non-finite legacy inputs are flagged through the boolean results
+ * while the returned config always contains nine finite numbers: affected
+ * fields fall back to safe defaults so downstream rendering never sees NaN.
+ */
+export function tryLegacyFrameToMechanical(legacy: FrameConfig): LegacyFrameConversion {
+  const inputsFinite =
+    Number.isFinite(legacy.stack) &&
+    Number.isFinite(legacy.reach) &&
+    Number.isFinite(legacy.hta) &&
+    Number.isFinite(legacy.htLen) &&
+    Number.isFinite(legacy.forkRake) &&
+    Number.isFinite(legacy.bbDrop) &&
+    Number.isFinite(legacy.seatTube) &&
+    Number.isFinite(legacy.sta) &&
+    Number.isFinite(legacy.cs)
+  const finiteHta = finiteOr(legacy.hta, FALLBACK_MECHANICAL_FRAME.hta)
+  const theta = rad(finiteHta)
+  const sinTheta = Math.sin(theta)
+  const cosTheta = Math.cos(theta)
+  const angleValid = Number.isFinite(sinTheta) && Math.abs(sinTheta) > GEOMETRY_EPSILON
+  const canBackSolve = inputsFinite && angleValid
+  const safeForkRake = finiteOr(legacy.forkRake, FALLBACK_MECHANICAL_FRAME.forkRake)
+
+  let forkBackSolveValid = false
+  let forkLen = Math.max(Math.abs(safeForkRake) + 1, FALLBACK_FORK_LEN_MM)
+  let downTubeBackSolveValid = false
+  let downTubeLen = FALLBACK_MECHANICAL_FRAME.downTubeLen
+
+  if (canBackSolve) {
+    const u: Point = { x: cosTheta, y: -sinTheta }
+    const headTopToAxleAxis =
+      (legacy.stack - legacy.bbDrop + legacy.forkRake * cosTheta) / sinTheta
+    const axialFork = headTopToAxleAxis - legacy.htLen - HEADSET_LOWER_MM
+    const backSolvedForkLength = Math.hypot(axialFork, legacy.forkRake)
+    if (
+      Number.isFinite(axialFork) &&
+      axialFork > 0 &&
+      Number.isFinite(backSolvedForkLength) &&
+      backSolvedForkLength > Math.abs(legacy.forkRake) + GEOMETRY_EPSILON
+    ) {
+      forkBackSolveValid = true
+      forkLen = backSolvedForkLength
+    }
+
+    const headBottom: Point = {
+      x: legacy.reach + legacy.htLen * u.x,
+      y: legacy.stack + legacy.htLen * u.y,
+    }
+    const { downOffset } = headTubeJunctionOffsets(legacy.htLen)
+    const downTubeHead: Point = {
+      x: headBottom.x - downOffset * u.x,
+      y: headBottom.y - downOffset * u.y,
+    }
+    const candidateDownTubeLen = Math.hypot(downTubeHead.x, downTubeHead.y)
+    if (
+      Number.isFinite(candidateDownTubeLen) &&
+      Number.isFinite(downTubeHead.x) &&
+      Number.isFinite(downTubeHead.y) &&
+      downTubeHead.x > 0 &&
+      candidateDownTubeLen > Math.abs(downTubeHead.y) + GEOMETRY_EPSILON
+    ) {
+      downTubeBackSolveValid = true
+      downTubeLen = candidateDownTubeLen
+    }
+  }
+
+  return {
+    config: {
+      forkLen: finiteOr(forkLen, FALLBACK_MECHANICAL_FRAME.forkLen),
+      forkRake: safeForkRake,
+      htLen: finiteOr(legacy.htLen, FALLBACK_MECHANICAL_FRAME.htLen),
+      hta: angleValid ? finiteHta : FALLBACK_MECHANICAL_FRAME.hta,
+      downTubeLen: finiteOr(downTubeLen, FALLBACK_MECHANICAL_FRAME.downTubeLen),
+      seatTube: finiteOr(legacy.seatTube, FALLBACK_MECHANICAL_FRAME.seatTube),
+      sta: finiteOr(legacy.sta, FALLBACK_MECHANICAL_FRAME.sta),
+      cs: finiteOr(legacy.cs, FALLBACK_MECHANICAL_FRAME.cs),
+      bbDrop: finiteOr(legacy.bbDrop, FALLBACK_MECHANICAL_FRAME.bbDrop),
+    },
+    forkBackSolveValid,
+    downTubeBackSolveValid,
+  }
+}
+
+/** Convert a legacy Stack/Reach frame into mechanical dimensions (finite output). */
+export function legacyFrameToMechanical(legacy: FrameConfig): MechanicalFrameConfig {
+  return tryLegacyFrameToMechanical(legacy).config
+}
+
+/**
+ * Solve the full frame geometry from the nine physical mechanical dimensions.
+ * Everything is built bottom-up from the bottom bracket, fork and head tube, so
+ * Stack, Reach, effective/actual top tube, front centre, wheelbase and trail are
+ * pure derived outputs rather than editable inputs.
+ */
+export function solveMechanicalFrame(
+  frame: MechanicalFrameConfig,
+  assembly: SaddleConfig & CockpitConfig & DrivetrainConfig,
+): FrameGeometry {
+  const theta = rad(frame.hta)
+  const alpha = rad(frame.sta)
+  const sinTheta = Math.sin(theta)
+  const cosTheta = Math.cos(theta)
+  const u: Point = { x: cosTheta, y: -sinTheta }
+  const v: Point = { x: sinTheta, y: cosTheta }
+  const bottomBracket: Point = { x: 0, y: 0 }
+
+  const forkValid =
+    Number.isFinite(frame.forkLen) &&
+    frame.forkLen > Math.abs(frame.forkRake) + GEOMETRY_EPSILON
+  const axialForkLength = forkValid
+    ? Math.sqrt(frame.forkLen ** 2 - frame.forkRake ** 2)
+    : 0
+  const forkCrownY = frame.bbDrop + axialForkLength * sinTheta - frame.forkRake * cosTheta
+  const hbY = forkCrownY + HEADSET_LOWER_MM * sinTheta
+  const headTopY = hbY + frame.htLen * sinTheta
+  const { topOffset, downOffset } = headTubeJunctionOffsets(frame.htLen)
+  const downTubeHeadY = hbY + downOffset * sinTheta
+  const downTubeValid =
+    Number.isFinite(frame.downTubeLen) &&
+    frame.downTubeLen > Math.abs(downTubeHeadY) + GEOMETRY_EPSILON
+  const downTubeHeadX = downTubeValid
+    ? Math.sqrt(frame.downTubeLen ** 2 - downTubeHeadY ** 2)
+    : 0
+  const downTubeHead: Point = { x: downTubeHeadX, y: downTubeHeadY }
+  const HB: Point = { x: downTubeHead.x + downOffset * u.x, y: hbY }
+  const forkCrown: Point = { x: HB.x + HEADSET_LOWER_MM * u.x, y: forkCrownY }
+  const T: Point = { x: HB.x - frame.htLen * u.x, y: headTopY }
+  const topTubeHead: Point = {
+    x: T.x + topOffset * u.x,
+    y: T.y + topOffset * u.y,
+  }
+  const front: Point = {
+    x: forkCrown.x + axialForkLength * u.x + frame.forkRake * v.x,
+    y: frame.bbDrop,
+  }
+  const rearTriangleValid = frame.cs > Math.abs(frame.bbDrop)
+  const rear: Point = {
+    x: -Math.sqrt(Math.max(0, frame.cs ** 2 - frame.bbDrop ** 2)),
+    y: frame.bbDrop,
+  }
+  const seatDir: Point = { x: -Math.cos(alpha), y: Math.sin(alpha) }
+  const { seatTop, seatPostTop, saddle, hip } = solveSeatAssembly(
+    seatDir,
+    frame.seatTube,
+    assembly,
+  )
+  const { steerTop, stemBase, stemPitch, bar, hoods, drops } = solveCockpitAssembly(
+    T,
+    u,
+    frame.hta,
+    assembly,
+  )
+  const { pedal, foot } = solveDrivetrainAssembly(assembly)
+
+  const stack = T.y
+  const reach = T.x
+  const effectiveTopTube = reach + safeDivide(stack, Math.tan(alpha))
+  const topTubeSeat = seatTop
+  const seatStaySeat = seatTop
+  const seatPostClamp = seatPostTop
+  const saddleRailDatum = saddle
+  const actualTopTube = Math.hypot(
+    topTubeHead.x - topTubeSeat.x,
+    topTubeHead.y - topTubeSeat.y,
+  )
+  /** Direct center-to-center distance from BB to front axle (mm). */
+  const frontCenter = Math.hypot(front.x, front.y)
+  const wheelbase = front.x - rear.x
+  const trail = safeDivide(WHEEL_RADIUS_MM * cosTheta - frame.forkRake, sinTheta)
+
+  const junctions: FrameJunctions = {
+    T,
+    HB,
+    forkCrown,
+    front,
+    topTubeHead,
+    topTubeSeat,
+    downTubeHead,
+    downTubeBB: bottomBracket,
+    seatTop,
+    seatPostClamp,
+    saddleRailDatum,
+    seatStaySeat,
+    rear,
+    chainStayBB: bottomBracket,
+    chainStayRear: rear,
+  }
+
+  const impliedA2C = Math.hypot(front.x - forkCrown.x, front.y - forkCrown.y)
+  const crownBelowAxle = forkCrown.y <= front.y
+  const crownClearance = impliedA2C - WHEEL_RADIUS_MM
+  const axialForkValid = forkValid && axialForkLength > 0
+  const crownOK = axialForkValid && !crownBelowAxle && crownClearance >= 0
+  const downTubeClearance =
+    pointToSegmentDistance(front, bottomBracket, downTubeHead) - WHEEL_RADIUS_MM
+  const downTubeOK = downTubeValid && downTubeClearance >= 0
+  const rearSeatTubeClearance =
+    pointToSegmentDistance(rear, bottomBracket, seatTop) - WHEEL_RADIUS_MM
+  const rearSeatTubeOK = rearSeatTubeClearance >= 0
+  const clearance: FrameClearance = {
+    axialForkValid,
+    forkValid,
+    crownBelowAxle,
+    crownClearance,
+    crownOK,
+    downTubeValid,
+    downTubeClearance,
+    downTubeOK,
+    rearSeatTubeClearance,
+    rearSeatTubeOK,
+    rearTriangleValid,
+    frameOK: crownOK && downTubeOK && rearSeatTubeOK && rearTriangleValid,
+  }
+
+  return {
+    R: WHEEL_RADIUS_MM,
+    B: bottomBracket,
+    rear,
+    front,
+    T,
+    HB,
+    seatDir,
+    seatTop,
+    seatPostTop,
+    saddle,
+    hip,
+    steerTop,
+    stemBase,
+    bar,
+    hoods,
+    drops,
+    pedal,
+    foot,
+    groundY: frame.bbDrop - WHEEL_RADIUS_MM,
+    stemPitch,
+    wheelbase,
+    trail,
+    stack,
+    reach,
+    effectiveTopTube,
+    actualTopTube,
+    frontCenter,
+    junctions,
     axialForkLength,
     impliedA2C,
     clearance,
