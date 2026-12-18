@@ -4,7 +4,9 @@
 
 **Precision Cycling Geometry & Bike Fitting Toolbox**
 
-一套本地优先、纯前端运行的自行车几何与骑行姿态工具箱 —— 连接真实车架机械几何、人体运动学与实时视觉反馈。
+A local-first, zero-backend cycling workbench connecting mechanical frame geometry, 2D rider kinematics, and real-time engineering visuals.
+
+**English** · [简体中文](./README.zh-CN.md)
 
 [![Deploy to GitHub Pages](https://github.com/xiongamao/cycle-kit/actions/workflows/deploy.yml/badge.svg)](https://github.com/xiongamao/cycle-kit/actions/workflows/deploy.yml)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
@@ -12,127 +14,127 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6?logo=typescript&logoColor=white)
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
 
-**[在线体验 Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)**
+**[Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[Open Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)**
 
 </div>
 
 ---
 
-## 为什么做 Cycle Kit？
+## Why Cycle Kit?
 
-市面上的几何计算器往往把 `Stack` 和 `Reach` 当成独立滑块，结果调整头管长度时会把前叉压缩穿进前轮；或者缺少人体关节运动学联动，很难直观判断一台车架换尺码、换把立、加减垫圈后真实姿态会如何变化。
+Many bike geometry tools treat `Stack` and `Reach` as independent sliders, which silently compresses the fork into the front wheel when you lengthen the head tube—or lack a kinematic rider model to show how frame sizing, stem length, or spacer changes actually affect your riding posture.
 
-**Cycle Kit** 从机械几何第一性原理出发，在浏览器内提供零后端、毫秒级响应的交互式工程视图，帮助车友和组装玩家在买车、换配件或微调姿态前把几何变化“看清楚”。
+**Cycle Kit** solves the frame bottom-up from real mechanical dimensions and angles in your browser with instant visual feedback, helping riders and home mechanics reason clearly about frame sizes, cockpit changes, and fit trade-offs before buying parts.
 
 ---
 
-## 工具矩阵
+## Tool Suite
 
-| 编号 | 工具 | 状态 | 说明 |
+| # | Tool | Status | Description |
 | :---: | --- | :---: | --- |
-| `01` | **Fitting Studio** | 已上线 | 纯物理车架几何建模、2D 骑手逆运动学（IK）姿态模拟、幽灵基准对比与工程图导出 |
-| `02` | **Frame Compare** | 规划中 | 多车架几何叠图与核心尺寸差异对照 |
-| `03` | **Gearing & Speed** | 规划中 | 齿比、踏频与巡航速度换算 |
-| `04` | **Tire Pressure** | 规划中 | 基于体重、胎宽与路况的胎压建议 |
+| `01` | **Fitting Studio** | Live | Mechanical frame geometry builder, 2D inverse-kinematics (IK) rider fit simulator, ghost comparison, and engineering exports |
+| `02` | **Frame Compare** | Planned | Multi-frame geometry overlay and key dimension diffing |
+| `03` | **Gearing & Speed** | Planned | Drivetrain gear ratios, cadence, and cruising speed calculator |
+| `04` | **Tire Pressure** | Planned | Rider weight, tire width, and surface-tuned pressure calculator |
 
 ---
 
-## 核心特性（Fitting Studio）
+## Highlights (Fitting Studio)
 
-- **纯物理机械车架建模**
-  以 9 项实体管材与角度参数（下管长、前叉肩高 A2C、头管长、立管长、头管角、座管角、前叉 Offset、后下叉、BB 下沉）自底向上求解整车几何；`Stack`、`Reach`、`ETT`（水平等效上管）、`Actual Top Tube`、`Front Center`、`Wheelbase` 与 `Trail` 全部实时只读推导，修改头管长度时叉冠与前轮稳固不动。
-- **共享物理节点与干涉告警**
-  全场景统一按物理毫米比例渲染轮胎外径、辐条、链条外公切线、前景牙盘曲柄与上/下管真实焊接接点；自动检测叉冠、下管与立管穿胎以及不可闭合几何，并即时提示。
-- **人体 2D 逆运动学（IK）与直接拖拽**
-  实时计算躯干角、膝角、手变落差、双边界手臂余量与整周踩踏可达性；支持在画布上直接拖动**座垫、肩部与脚踏**，拖拽期间自动锁定相机不跳动，并支持完整的撤销 / 重做（`Ctrl/Cmd + Z`）。
-- **幽灵对比（Ghost Compare）**
-  一键固定当前车架与姿态为基准，在画布叠加虚线轮廓，并在顶部遥测与 KPI 卡片同步显示 `Δ` 差异，方便直观对比不同尺码或配件方案。
-- **内置车型预设与零后端分享**
-  内置 5 组公路车预设（Madrid 470 / 490 / 510 / 530、RC500 M）；支持压缩 URL 链接分享（`?cfg=`）、JSON 配置文件导入/导出（`cycle-kit/fitting@2`，自动无损迁移旧版 `@1` 数据），以及高清 **SVG / 2× PNG** 工程图导出。
-- **双语与本地持久化**
-  完整支持 **简体中文 / English** 一键切换，所有配置与视图偏好自动保存在浏览器本地，无需账号或服务端。
+- **Mechanical Bottom-Up Frame Model**
+  Built from 9 physical frame tube lengths and angles (down-tube length, fork Axle-to-Crown, head-tube length, seat-tube length, head/seat tube angles, fork offset, chainstay, and BB drop). `Stack`, `Reach`, `ETT` (effective top tube), `Actual Top Tube`, `Front Center`, `Wheelbase`, and `Trail` are derived read-only outputs—so lengthening the head tube never collapses the fork.
+- **Shared Physical Junctions & Interference Diagnostics**
+  Live stage, Ghost overlay, and Hub preview all render from one shared set of physical `FrameJunctions` scaled in true millimetres (inward-stroked tires touching the ground line, rim-terminating spokes, tangent chain spans, and foreground crankset). Automatically detects crown, down-tube, and seat-tube tire interference as well as non-closing frame geometry.
+- **2D Rider IK & Direct Canvas Manipulation**
+  Computes torso angle, internal knee angle, saddle-to-hood drop, signed two-sided arm reach margin, and full-revolution pedaling reachability. Drag the **saddle, shoulder, or pedal** directly on the SVG canvas with a frozen gesture camera and full undo/redo (`Ctrl/Cmd + Z`).
+- **Ghost Compare**
+  Pin any setup as a baseline to overlay a dashed comparison silhouette of the frame, crank, and rider with live `Δ` readouts across topbar telemetry and KPI cards.
+- **Presets, URL Sharing & Static Exports**
+  Includes 5 road bike presets (Madrid 470 / 490 / 510 / 530, RC500 M), compact URL sharing (`?cfg=`), JSON import/export (`cycle-kit/fitting@2` with lossless automatic migration from legacy `@1` configs), and crisp **SVG / 2× PNG** exports.
+- **Bilingual & Local-First**
+  Complete **English / 简体中文** interface with automatic persistence in `localStorage`—no login or server required.
 
 ---
 
-## 快速开始
+## Quick Start
 
-环境要求：**Node.js `>= 22.12.0`**（推荐 Node 24）与 **pnpm**。
+Requires **Node.js `>= 22.12.0`** (Node 24 recommended) and **pnpm**.
 
 ```bash
-# 安装依赖
+# Install dependencies
 pnpm install
 
-# 启动本地开发服务器 → http://localhost:5173/cycle-kit/
+# Start local dev server → http://localhost:5173/cycle-kit/
 pnpm dev
 ```
 
-常用命令：
+Common scripts:
 
 ```bash
-pnpm typecheck   # TypeScript 严格类型检查（应用 + 构建配置）
-pnpm test        # 运行 Vitest 单元与集成测试（16 个测试文件 / 233 项用例）
-pnpm build       # 构建生产静态产物至 dist/
-pnpm preview     # 预览生产构建 → http://localhost:4173/cycle-kit/
+pnpm typecheck   # Strict TypeScript checks (app + build config)
+pnpm test        # Run Vitest unit & integration suites (16 files / 233 tests)
+pnpm build       # Build static production bundle into dist/
+pnpm preview     # Preview production build → http://localhost:4173/cycle-kit/
 ```
 
 ---
 
-## 技术栈
+## Tech Stack
 
-| 领域 | 选型 |
+| Layer | Technology |
 | --- | --- |
-| 框架与构建 | Vite 8 · React 19 · TypeScript (Strict) |
-| 路由 | TanStack Router（文件路由 · `HashRouter` · 自动代码分割） |
-| 样式与组件 | Tailwind CSS v4 · Radix UI Primitives · Lucide Icons |
-| 状态管理 | Zustand（历史栈 · 手势批处理 · 本地持久化与版本迁移） |
-| 国际化 | i18next · react-i18next（`zh-CN` / `en` 全量键对齐校验） |
-| 测试 | Vitest · React Testing Library · jsdom |
+| Build & UI | Vite 8 · React 19 · TypeScript (Strict) |
+| Routing | TanStack Router (file-based · `HashRouter` · auto code splitting) |
+| Styling & Primitives | Tailwind CSS v4 · Radix UI Primitives · Lucide Icons |
+| State Management | Zustand (undo/redo history · gesture batching · versioned persistence) |
+| Internationalization | i18next · react-i18next (`en` / `zh-CN` strict key parity) |
+| Testing | Vitest · React Testing Library · jsdom |
 
 ---
 
-## 项目结构
+## Project Structure
 
 ```text
 src/
-├── routes/                  # TanStack Router 文件路由（Hub 首页 / Fitting Studio）
-├── tools/registry.ts        # 多工具注册表，便于持续扩展新工具
+├── routes/                  # TanStack Router file routes (Hub / Fitting Studio)
+├── tools/registry.ts        # Extensible multi-tool registry
 ├── features/
-│   ├── hub/                 # 工具箱首页与实时矢量缩略图预览
+│   ├── hub/                 # Hub homepage and live SVG preview
 │   └── fitting/
-│       ├── domain/          # 纯数学计算引擎（零 React / DOM 依赖，支持独立复用）
-│       ├── store/           # Zustand 状态管理、撤销重做、基准对比与 v1→v2 迁移
-│       └── components/      # 控制面板、分层 SVG 舞台、KPI 读数与工具栏
-├── components/              # 通用布局（AppShell）与 Radix 无障碍基础组件
-├── i18n/                    # 双语初始化、类型增强与 zh-CN / en 词典
-└── lib/                     # 通用工具与 SVG / 2x PNG 离线导出
+│       ├── domain/          # Pure math engine (zero React / DOM dependencies)
+│       ├── store/           # Zustand store, undo/redo, ghost baseline & v1→v2 migration
+│       └── components/      # Control panel, layered SVG stage, KPI strip & toolbar
+├── components/              # AppShell layout & accessible Radix UI primitives
+├── i18n/                    # Language detection, TypeScript types & en / zh-CN locales
+└── lib/                     # Utilities & offline SVG / 2x PNG export
 ```
 
-核心数学层 `src/features/fitting/domain/` 完全独立于 UI（坐标系以五通 BB 为原点 `(0, 0)`，单位毫米，x 向前、y 向上），可直接复用于测试或其他渲染端：
+The pure domain engine under `src/features/fitting/domain/` has zero React or DOM dependencies (BB origin at `(0, 0)`, millimetres, +x forward, +y up) and can be reused directly in tests or alternate renderers:
 
 ```ts
 import { calculateFit, createPresetConfiguration } from '@/features/fitting/domain'
 
 const config = createPresetConfiguration('madrid-510')
 const fit = calculateFit(config)
-// fit.frame   → 派生 Stack / Reach / ETT / Front Center / Wheelbase / Trail、FrameJunctions 与穿胎校验
-// fit.rider   → 骑手关节坐标、膝角/肘角与手臂/腿部可及状态
-// fit.metrics → 面板 KPI 与整周踩踏余量
+// fit.frame   → derived Stack / Reach / ETT / Front Center / Wheelbase / Trail, FrameJunctions & clearance checks
+// fit.rider   → joint coordinates, knee/elbow angles & arm/leg reachability
+// fit.metrics → KPI metrics & full-cycle pedaling margin
 ```
 
 ---
 
-## 部署（GitHub Pages）
+## Deployment (GitHub Pages)
 
-项目已内置 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)，采用 GitHub Actions 自动构建并部署纯静态产物（无需手动维护 `gh-pages` 分支）：
+This repository ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml) using GitHub Actions to build and publish static artifacts directly (no separate `gh-pages` branch needed):
 
-1. 在 GitHub 仓库打开 **Settings → Pages**；
-2. 将 **Build and deployment → Source** 设为 **GitHub Actions**；
-3. 推送到 `main` 分支（或在 Actions 页面手动触发），流水线会自动执行类型检查、测试、构建并上线至 `https://<username>.github.io/cycle-kit/`。
+1. Open **Settings → Pages** in your GitHub repository.
+2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+3. Push to `main` (or run the workflow manually) to run typecheck, tests, build, and publish to `https://<username>.github.io/cycle-kit/`.
 
-> 如需部署到其他子路径或自定义域名，构建时通过环境变量覆盖基础路径即可：`VITE_BASE_PATH=/ pnpm build`。
+> To host at a custom domain or root path, override the base path at build time: `VITE_BASE_PATH=/ pnpm build`.
 
 ---
 
-## 免责声明
+## Disclaimer
 
-Fitting Studio 采用二维简化机械与人体运动学模型，适用于车架几何对比、配件变更预演和相对姿态参考，不能替代线下专业 Bike Fit 评估。
+Fitting Studio uses a simplified 2D mechanical and kinematic model designed for relative geometry comparison and fit exploration. It is not a substitute for an in-person professional bike fit.
