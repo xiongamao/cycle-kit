@@ -10,6 +10,13 @@ import {
   projectY,
 } from '@/features/fitting/domain'
 import type { Point } from '@/features/fitting/domain'
+import {
+  PHYSICAL_DIMS,
+  dropBarPaths,
+  saddlePaths,
+  wheelSpec,
+} from '@/features/fitting/components/stage/stageGeometry'
+import type { WheelSpec } from '@/features/fitting/components/stage/stageGeometry'
 import { cn } from '@/lib/cn'
 
 const FRAME_BLUE = '#338ced'
@@ -41,31 +48,39 @@ function Stroke({ a, b, width, color, opacity = 1, part }: StrokeProps) {
   )
 }
 
-function PreviewWheel({ center, radius }: { center: Point; radius: number }) {
+function PreviewWheel({ center, spec }: { center: Point; spec: WheelSpec }) {
   const spokes = Array.from({ length: 12 }, (_, index) => {
     const angle = (index * Math.PI * 2) / 12
     return {
-      x: center.x + Math.cos(angle) * radius * 0.84,
-      y: center.y + Math.sin(angle) * radius * 0.84,
+      x: center.x + Math.cos(angle) * spec.rimInnerR,
+      y: center.y + Math.sin(angle) * spec.rimInnerR,
     }
   })
 
   return (
-    <g>
-      <circle cx={center.x} cy={center.y} r={radius} fill="none" stroke="#050b09" strokeWidth={5} />
+    <g data-part="preview-wheel">
+      <circle
+        data-part="preview-tire"
+        cx={center.x}
+        cy={center.y}
+        r={spec.tireCenterR}
+        fill="none"
+        stroke="#050b09"
+        strokeWidth={Math.max(1, spec.tireStroke)}
+      />
       <circle
         cx={center.x}
         cy={center.y}
-        r={radius}
+        r={spec.rimCenterR}
         fill="none"
         stroke="#93a89f"
-        strokeWidth={1.1}
+        strokeWidth={Math.max(0.8, spec.rimStroke)}
         opacity={0.72}
       />
       <circle
         cx={center.x}
         cy={center.y}
-        r={Math.max(1, radius - 4.5)}
+        r={spec.rimInnerR}
         fill="none"
         stroke="#2f423a"
         strokeWidth={1.6}
@@ -73,6 +88,7 @@ function PreviewWheel({ center, radius }: { center: Point; radius: number }) {
       {spokes.map((end, index) => (
         <line
           key={index}
+          data-part="preview-spoke"
           x1={center.x}
           y1={center.y}
           x2={end.x}
@@ -82,7 +98,21 @@ function PreviewWheel({ center, radius }: { center: Point; radius: number }) {
           opacity={0.55}
         />
       ))}
-      <circle cx={center.x} cy={center.y} r={2.8} fill="#c8d6cf" opacity={0.85} />
+      <circle
+        cx={center.x}
+        cy={center.y}
+        r={Math.max(1, spec.hubR)}
+        fill="#18241f"
+        stroke="#8ba198"
+        strokeWidth={0.8}
+      />
+      <circle
+        cx={center.x}
+        cy={center.y}
+        r={Math.max(0.5, spec.axleR)}
+        fill="#c8d6cf"
+        opacity={0.85}
+      />
     </g>
   )
 }
@@ -140,7 +170,6 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
   const steerTop = project(frame.steerTop)
   const bar = project(frame.bar)
   const hoods = project(frame.hoods)
-  const drops = project(frame.drops)
   const pedal = project(frame.pedal)
 
   const hip = project(rider.hip)
@@ -153,12 +182,13 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
   const neck = project(neckEndPoint(rider.shoulder, rider.head))
 
   const groundY = projectY(camera, frame.groundY)
-  const wheelRadius = frame.R * camera.scale
-  const chainringRadius = 47 * camera.scale
-  const dropCurve = {
-    x: hoods.x + 12,
-    y: (hoods.y + drops.y) / 2,
-  }
+  const spec = wheelSpec(frame.R, camera)
+  const wheelRadius = spec.outerR
+  const chainringRadius = PHYSICAL_DIMS.chainringRadiusMm * camera.scale
+  const innerChainringRadius = PHYSICAL_DIMS.innerChainringRadiusMm * camera.scale
+  const dropBar = dropBarPaths(frame.bar, frame.hoods, frame.drops, camera)
+  const saddleProfile = saddlePaths(frame.saddle, camera)
+  const headRadius = PHYSICAL_DIMS.headRadiusMm * camera.scale
 
   return (
     <div
@@ -202,8 +232,8 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
           opacity={0.55}
         />
 
-        <PreviewWheel center={rear} radius={wheelRadius} />
-        <PreviewWheel center={front} radius={wheelRadius} />
+        <PreviewWheel center={rear} spec={spec} />
+        <PreviewWheel center={front} spec={spec} />
 
         {/* Chainring */}
         <circle
@@ -218,7 +248,7 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
         <circle
           cx={bb.x}
           cy={bb.y}
-          r={29 * camera.scale}
+          r={innerChainringRadius}
           fill="none"
           stroke={FRAME_BLUE}
           strokeWidth={1.2}
@@ -244,12 +274,9 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
         {/* Drop bar and hoods */}
         <g fill="none" stroke={FRAME_BLUE} strokeLinecap="round" strokeLinejoin="round">
           <path
-            d={`M ${bar.x} ${bar.y} L ${hoods.x} ${hoods.y} Q ${dropCurve.x} ${dropCurve.y} ${drops.x} ${drops.y}`}
+            data-part="preview-drop-bar"
+            d={dropBar.combinedPath}
             strokeWidth={2.8}
-          />
-          <path
-            d={`M ${drops.x} ${drops.y} L ${drops.x - 6} ${drops.y + 1.5}`}
-            strokeWidth={2.2}
           />
         </g>
 
@@ -258,13 +285,20 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
           <Stroke a={seatTop} b={seatPostTop} width={2} color="#93a89f" opacity={0.85} />
           <Stroke a={seatPostTop} b={saddle} width={2} color="#93a89f" opacity={0.85} />
           <line
-            x1={saddle.x - 9}
-            y1={saddle.y}
-            x2={saddle.x + 4}
-            y2={saddle.y}
+            x1={saddleProfile.railStart.x}
+            y1={saddleProfile.railStart.y}
+            x2={saddleProfile.railEnd.x}
+            y2={saddleProfile.railEnd.y}
             stroke="#cbd3cc"
-            strokeWidth={3.5}
+            strokeWidth={3}
             strokeLinecap="round"
+          />
+          <path
+            data-part="preview-saddle"
+            d={saddleProfile.outlinePath}
+            fill="none"
+            stroke="#cbd3cc"
+            strokeWidth={1.6}
           />
         </g>
 
@@ -290,12 +324,18 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
             opacity={0.62}
             part="preview-rider-neck"
           />
-          <circle cx={head.x} cy={head.y} r={10} fill={RIDER_TERRACOTTA} opacity={0.14} />
+          <circle
+            cx={head.x}
+            cy={head.y}
+            r={headRadius * 1.4}
+            fill={RIDER_TERRACOTTA}
+            opacity={0.14}
+          />
           <circle
             data-part="preview-rider-head"
             cx={head.x}
             cy={head.y}
-            r={7.2}
+            r={headRadius}
             fill={RIDER_TERRACOTTA}
             fillOpacity={0.4}
             stroke={RIDER_TERRACOTTA}

@@ -1,6 +1,6 @@
 import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
-import { tubeGeometry } from './stageGeometry'
+import { PHYSICAL_DIMS, dropBarPaths, saddlePaths, tubeGeometry } from './stageGeometry'
 import type { ModelPoint } from './stageGeometry'
 import type { StageDefsIds } from './StageDefs'
 
@@ -74,20 +74,23 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
   const saddle = project(frame.saddle)
   const headBottom = project(frame.HB)
   const stemBase = project(frame.stemBase)
-  const bar = project(frame.bar)
   const hoods = project(frame.hoods)
-  const drops = project(frame.drops)
   const frameFill = `url(#${ids.frameGradient})`
-
-  const barTopPath = `M ${f(bar.x)} ${f(bar.y)} L ${f(hoods.x - 12)} ${f(bar.y)} Q ${f(hoods.x)} ${f(bar.y)} ${f(hoods.x)} ${f(hoods.y)}`
-  const barDropPath = `M ${f(hoods.x)} ${f(hoods.y)} C ${f(hoods.x + 26)} ${f(hoods.y + 22)} ${f(drops.x + 30)} ${f(drops.y - 24)} ${f(drops.x)} ${f(drops.y)}`
-  const barTailPath = `M ${f(drops.x)} ${f(drops.y)} L ${f(drops.x - 26)} ${f(drops.y + 6)}`
-  const hoodPath = `M ${f(hoods.x - 3)} ${f(hoods.y - 4)} Q ${f(hoods.x + 5)} ${f(hoods.y - 8)} ${f(hoods.x + 11)} ${f(hoods.y - 1)} L ${f(hoods.x + 17)} ${f(hoods.y + 17)} Q ${f(hoods.x + 17)} ${f(hoods.y + 23)} ${f(hoods.x + 12)} ${f(hoods.y + 24)} L ${f(hoods.x + 7)} ${f(hoods.y + 22)} Q ${f(hoods.x + 10)} ${f(hoods.y + 12)} ${f(hoods.x + 3)} ${f(hoods.y + 6)} Q ${f(hoods.x - 4)} ${f(hoods.y + 3)} ${f(hoods.x - 3)} ${f(hoods.y - 4)} Z`
-
-  const sx = saddle.x
-  const sy = saddle.y
-  const saddlePath = `M ${f(sx - 44)} ${f(sy - 2)} Q ${f(sx - 46)} ${f(sy + 4)} ${f(sx - 33)} ${f(sy + 5)} L ${f(sx + 7)} ${f(sy + 2)} Q ${f(sx + 17)} ${f(sy + 1)} ${f(sx + 16)} ${f(sy - 2)} Q ${f(sx)} ${f(sy - 7)} ${f(sx - 44)} ${f(sy - 2)} Z`
-  const saddleHighlightPath = `M ${f(sx - 39)} ${f(sy - 1)} Q ${f(sx - 9)} ${f(sy - 5)} ${f(sx + 11)} ${f(sy - 2)}`
+  const dropBar = dropBarPaths(frame.bar, frame.hoods, frame.drops, camera)
+  const saddleProfile = saddlePaths(frame.saddle, camera)
+  const barStroke = PHYSICAL_DIMS.dropBarWidth * camera.scale
+  const roadBarHighlight = barStroke * 0.58
+  const barTailStroke = barStroke * 0.55
+  const seatpostStroke = PHYSICAL_DIMS.seatpostWidth * camera.scale
+  const saddleRailStroke = Math.max(0.5, 3 * camera.scale)
+  const steererLength = Math.hypot(
+    frame.T.x - frame.steerTop.x,
+    frame.T.y - frame.steerTop.y,
+  )
+  const hoodScale = (value: number): number => (value * camera.scale) / 0.48
+  const hx = hoods.x
+  const hy = hoods.y
+  const hoodPath = `M ${f(hx - hoodScale(3))} ${f(hy - hoodScale(4))} Q ${f(hx + hoodScale(5))} ${f(hy - hoodScale(8))} ${f(hx + hoodScale(11))} ${f(hy - hoodScale(1))} L ${f(hx + hoodScale(17))} ${f(hy + hoodScale(17))} Q ${f(hx + hoodScale(17))} ${f(hy + hoodScale(23))} ${f(hx + hoodScale(12))} ${f(hy + hoodScale(24))} L ${f(hx + hoodScale(7))} ${f(hy + hoodScale(22))} Q ${f(hx + hoodScale(10))} ${f(hy + hoodScale(12))} ${f(hx + hoodScale(3))} ${f(hy + hoodScale(6))} Q ${f(hx - hoodScale(4))} ${f(hy + hoodScale(3))} ${f(hx - hoodScale(3))} ${f(hy - hoodScale(4))} Z`
 
   return (
     <g data-layer="frame">
@@ -95,8 +98,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.B}
           b={frame.rear}
-          widthA={12}
-          widthB={9}
+          widthA={PHYSICAL_DIMS.chainstayStartMm}
+          widthB={PHYSICAL_DIMS.chainstayEndMm}
           camera={camera}
           fill={frameFill}
           part="chainstay"
@@ -104,8 +107,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.seatTop}
           b={frame.rear}
-          widthA={10}
-          widthB={8}
+          widthA={PHYSICAL_DIMS.seatstayStartMm}
+          widthB={PHYSICAL_DIMS.seatstayEndMm}
           camera={camera}
           fill={frameFill}
           part="seatstay"
@@ -113,8 +116,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.B}
           b={frame.seatTop}
-          widthA={16}
-          widthB={12}
+          widthA={PHYSICAL_DIMS.seatTubeStartMm}
+          widthB={PHYSICAL_DIMS.seatTubeEndMm}
           camera={camera}
           fill={frameFill}
           part="seat-tube"
@@ -122,8 +125,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.B}
           b={frame.HB}
-          widthA={15}
-          widthB={20}
+          widthA={PHYSICAL_DIMS.downTubeStartMm}
+          widthB={PHYSICAL_DIMS.downTubeEndMm}
           camera={camera}
           fill={frameFill}
           part="down-tube"
@@ -131,8 +134,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.seatTop}
           b={frame.T}
-          widthA={11}
-          widthB={13}
+          widthA={PHYSICAL_DIMS.topTubeStartMm}
+          widthB={PHYSICAL_DIMS.topTubeEndMm}
           camera={camera}
           fill={frameFill}
           part="top-tube"
@@ -140,8 +143,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.T}
           b={frame.HB}
-          widthA={19}
-          widthB={19}
+          widthA={PHYSICAL_DIMS.headTubeStartMm}
+          widthB={PHYSICAL_DIMS.headTubeEndMm}
           camera={camera}
           fill={frameFill}
           part="head-tube"
@@ -149,41 +152,56 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         <TaperedTube
           a={frame.HB}
           b={frame.front}
-          widthA={12}
-          widthB={8}
+          widthA={PHYSICAL_DIMS.forkBladeStartMm}
+          widthB={PHYSICAL_DIMS.forkBladeEndMm}
           camera={camera}
           fill={frameFill}
           part="fork"
         />
-        <circle cx={headBottom.x} cy={headBottom.y} r={7} fill="#338ced" />
-        <TaperedTube
-          a={frame.T}
-          b={frame.steerTop}
-          widthA={8}
-          widthB={8}
-          camera={camera}
-          fill={frameFill}
-          part="steerer"
+        <circle
+          data-part="crown"
+          cx={headBottom.x}
+          cy={headBottom.y}
+          r={PHYSICAL_DIMS.crownRadius * camera.scale}
+          fill="#338ced"
         />
+        {steererLength >= 1e-6 ? (
+          <TaperedTube
+            a={frame.T}
+            b={frame.steerTop}
+            widthA={PHYSICAL_DIMS.steererStartMm}
+            widthB={PHYSICAL_DIMS.steererEndMm}
+            camera={camera}
+            fill={frameFill}
+            part="steerer"
+          />
+        ) : null}
         <TaperedTube
           a={frame.stemBase}
           b={frame.bar}
-          widthA={10}
-          widthB={9}
+          widthA={PHYSICAL_DIMS.stemStartMm}
+          widthB={PHYSICAL_DIMS.stemEndMm}
           camera={camera}
           fill={frameFill}
           part="stem"
         />
-        <circle cx={stemBase.x} cy={stemBase.y} r={4} fill="#8ac2fc" stroke="#121a17" strokeWidth={2} />
+        <circle
+          cx={stemBase.x}
+          cy={stemBase.y}
+          r={8 * camera.scale}
+          fill="#8ac2fc"
+          stroke="#121a17"
+          strokeWidth={2}
+        />
       </g>
 
       {/* Drop bar and brake hoods */}
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d={barTopPath} stroke="#153d64" strokeWidth={7} />
-        <path d={barTopPath} stroke="#78baff" strokeWidth={4} />
-        <path d={barDropPath} stroke="#153d64" strokeWidth={7} />
-        <path d={barDropPath} stroke="#68aef6" strokeWidth={4.2} />
-        <path d={barTailPath} stroke="#68aef6" strokeWidth={4} />
+        <path data-part="drop-bar-top" d={dropBar.topPath} stroke="#153d64" strokeWidth={barStroke} />
+        <path d={dropBar.topPath} stroke="#78baff" strokeWidth={roadBarHighlight} />
+        <path data-part="drop-bar-drop" d={dropBar.dropPath} stroke="#153d64" strokeWidth={barStroke} />
+        <path d={dropBar.dropPath} stroke="#68aef6" strokeWidth={roadBarHighlight} />
+        <path data-part="drop-bar-tail" d={dropBar.tailPath} stroke="#68aef6" strokeWidth={barTailStroke} />
       </g>
       <path d={hoodPath} fill={frameFill} stroke="#c7e3fc" strokeWidth={0.7} />
 
@@ -194,7 +212,7 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         x2={seatPostTop.x}
         y2={seatPostTop.y}
         stroke="#9ab0a7"
-        strokeWidth={3}
+        strokeWidth={seatpostStroke}
         strokeLinecap="round"
       />
       <line
@@ -203,12 +221,30 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         x2={saddle.x}
         y2={saddle.y}
         stroke="#9ab0a7"
-        strokeWidth={2.5}
+        strokeWidth={seatpostStroke}
         strokeLinecap="round"
       />
-      <path d={saddlePath} fill={`url(#${ids.saddleGradient})`} stroke="#8ba2ab" strokeWidth={0.8} />
+      <line
+        data-part="saddle-rail"
+        x1={saddleProfile.railStart.x}
+        y1={saddleProfile.railStart.y}
+        x2={saddleProfile.railEnd.x}
+        y2={saddleProfile.railEnd.y}
+        stroke="#8ba2ab"
+        strokeWidth={saddleRailStroke}
+        strokeLinecap="round"
+        opacity={0.8}
+      />
       <path
-        d={saddleHighlightPath}
+        data-part="saddle"
+        d={saddleProfile.outlinePath}
+        fill={`url(#${ids.saddleGradient})`}
+        stroke="#8ba2ab"
+        strokeWidth={0.8}
+      />
+      <path
+        data-part="saddle-highlight"
+        d={saddleProfile.highlightPath}
         fill="none"
         stroke="#d5e2e7"
         strokeWidth={0.9}

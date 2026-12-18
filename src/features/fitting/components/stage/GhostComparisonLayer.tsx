@@ -1,6 +1,13 @@
 import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
-import { neckEndPoint, shoeSilhouettePath } from './stageGeometry'
+import {
+  PHYSICAL_DIMS,
+  dropBarPaths,
+  neckEndPoint,
+  saddlePaths,
+  shoeSilhouettePath,
+  wheelSpec,
+} from './stageGeometry'
 
 export interface GhostComparisonLayerProps {
   ghostFit: FitSnapshot
@@ -29,9 +36,11 @@ export function GhostComparisonLayer({
   const steerTop = project(frame.steerTop)
   const bar = project(frame.bar)
   const hoods = project(frame.hoods)
-  const drops = project(frame.drops)
   const pedal = project(frame.pedal)
-  const wheelRadius = frame.R * camera.scale
+  const wheelRadius = wheelSpec(frame.R, camera).outerR
+  const dropBar = dropBarPaths(frame.bar, frame.hoods, frame.drops, camera)
+  const saddleProfile = saddlePaths(frame.saddle, camera)
+  const headRadius = PHYSICAL_DIMS.headRadiusMm * camera.scale
 
   const hip = project(rider.hip)
   const shoulder = project(rider.shoulder)
@@ -59,8 +68,8 @@ export function GhostComparisonLayer({
       strokeDasharray="8 7"
       pointerEvents="none"
     >
-      <circle cx={rear.x} cy={rear.y} r={wheelRadius} />
-      <circle cx={front.x} cy={front.y} r={wheelRadius} />
+      <circle data-part="ghost-wheel" cx={rear.x} cy={rear.y} r={wheelRadius} />
+      <circle data-part="ghost-wheel" cx={front.x} cy={front.y} r={wheelRadius} />
 
       <line data-part="ghost-chainstay" x1={bb.x} y1={bb.y} x2={rear.x} y2={rear.y} />
       <line data-part="ghost-seatstay" x1={seatTop.x} y1={seatTop.y} x2={rear.x} y2={rear.y} />
@@ -72,16 +81,22 @@ export function GhostComparisonLayer({
 
       <line x1={headTop.x} y1={headTop.y} x2={steerTop.x} y2={steerTop.y} />
       <line x1={steerTop.x} y1={steerTop.y} x2={bar.x} y2={bar.y} />
-      <line x1={bar.x} y1={bar.y} x2={hoods.x} y2={hoods.y} />
-      <line x1={hoods.x} y1={hoods.y} x2={drops.x} y2={drops.y} />
+      <path data-part="ghost-drop-bar" d={dropBar.combinedPath} />
 
       <line x1={seatTop.x} y1={seatTop.y} x2={seatPostTop.x} y2={seatPostTop.y} />
       <line x1={seatPostTop.x} y1={seatPostTop.y} x2={saddle.x} y2={saddle.y} />
       <line
-        x1={saddle.x - 10}
-        y1={saddle.y}
-        x2={saddle.x + 8}
-        y2={saddle.y}
+        data-part="ghost-saddle-rail"
+        x1={saddleProfile.railStart.x}
+        y1={saddleProfile.railStart.y}
+        x2={saddleProfile.railEnd.x}
+        y2={saddleProfile.railEnd.y}
+        strokeDasharray="none"
+        strokeWidth={2.2}
+      />
+      <path
+        data-part="ghost-saddle"
+        d={saddleProfile.outlinePath}
         strokeDasharray="none"
         strokeWidth={2.2}
       />
@@ -91,21 +106,21 @@ export function GhostComparisonLayer({
 
       {/* Baseline crank and pedal */}
       <g data-part="ghost-crank">
-        <line x1={bb.x} y1={bb.y} x2={pedal.x} y2={pedal.y} />
-        <circle cx={pedal.x} cy={pedal.y} r={5} strokeDasharray="3 3" />
+        <line data-part="ghost-crank-arm" x1={bb.x} y1={bb.y} x2={pedal.x} y2={pedal.y} />
+        <circle data-part="ghost-pedal" cx={pedal.x} cy={pedal.y} r={PHYSICAL_DIMS.pedalHalfHeightMm * camera.scale} strokeDasharray="3 3" />
       </g>
 
       {/* Baseline rider posture */}
       {showRider ? (
         <g data-part="ghost-rider">
-          <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} strokeWidth={2.6} />
-          <line x1={shoulder.x} y1={shoulder.y} x2={elbow.x} y2={elbow.y} />
-          <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} />
-          <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} />
-          <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} />
+          <line data-part="ghost-rider-torso" x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} strokeWidth={2.6} />
+          <line data-part="ghost-rider-upper-arm" x1={shoulder.x} y1={shoulder.y} x2={elbow.x} y2={elbow.y} />
+          <line data-part="ghost-rider-forearm" x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} />
+          <line data-part="ghost-rider-thigh" x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} />
+          <line data-part="ghost-rider-shin" x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} />
           <path data-part="ghost-shoe" d={ghostShoePath} strokeDasharray="4 4" />
           <line data-part="ghost-rider-neck" x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} />
-          <circle data-part="ghost-rider-head" cx={head.x} cy={head.y} r={15} strokeDasharray="5 5" />
+          <circle data-part="ghost-rider-head" cx={head.x} cy={head.y} r={headRadius} strokeDasharray="5 5" />
           {!rider.legOK ? (
             <line
               data-part="ghost-leg-gap"

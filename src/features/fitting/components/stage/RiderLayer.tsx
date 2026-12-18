@@ -2,6 +2,7 @@ import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
 import { TaperedTube } from './FrameLayer'
 import {
+  PHYSICAL_DIMS,
   handHighlightPath,
   handSilhouettePath,
   neckEndPoint,
@@ -27,6 +28,7 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
   const frame = fit.frame
   const rider = fit.rider
   const project = (point: Point) => projectPoint(camera, point)
+  const ref = (value: number): number => (value * camera.scale) / 0.48
 
   const hip = project(rider.hip)
   const shoulder = project(rider.shoulder)
@@ -43,6 +45,8 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
     : { x: rider.foot.x - 18, y: rider.foot.y - 26 }
   const neckModel = neckEndPoint(rider.shoulder, rider.head)
   const neck = project(neckModel)
+  const headRadius = PHYSICAL_DIMS.headRadiusMm * camera.scale
+  const headScale = headRadius / 17
 
   const riderFill = `url(#${ids.riderGradient})`
   const torsoPath = torsoSilhouettePath(rider.hip, rider.shoulder, camera)
@@ -53,22 +57,22 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
   const shoeSole = shoeSolePath(attainablePedal, camera)
 
   const helmetPath = [
-    `M ${f(head.x - 18)} ${f(head.y - 2)}`,
-    `Q ${f(head.x - 15)} ${f(head.y - 21)} ${f(head.x + 2)} ${f(head.y - 23)}`,
-    `Q ${f(head.x + 17)} ${f(head.y - 22)} ${f(head.x + 21)} ${f(head.y - 8)}`,
+    `M ${f(head.x - 18 * headScale)} ${f(head.y - 2 * headScale)}`,
+    `Q ${f(head.x - 15 * headScale)} ${f(head.y - 21 * headScale)} ${f(head.x + 2 * headScale)} ${f(head.y - 23 * headScale)}`,
+    `Q ${f(head.x + 17 * headScale)} ${f(head.y - 22 * headScale)} ${f(head.x + 21 * headScale)} ${f(head.y - 8 * headScale)}`,
   ].join(' ')
 
   return (
     <g data-layer="rider">
       {/* Soft body glow */}
       <g filter={`url(#${ids.softGlow})`} opacity={0.2}>
-        <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} stroke="#ff8b52" strokeWidth={23} strokeLinecap="round" />
-        <line x1={shoulder.x} y1={shoulder.y} x2={elbow.x} y2={elbow.y} stroke="#ff8b52" strokeWidth={17} strokeLinecap="round" />
-        <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} stroke="#ff8b52" strokeWidth={15} strokeLinecap="round" />
-        <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} stroke="#ff8b52" strokeWidth={26} strokeLinecap="round" />
-        <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} stroke="#ff8b52" strokeWidth={21} strokeLinecap="round" />
-        <line x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} stroke="#ff8b52" strokeWidth={12} strokeLinecap="round" />
-        <circle cx={head.x} cy={head.y} r={23} fill="#ff8b52" />
+        <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} stroke="#ff8b52" strokeWidth={ref(23)} strokeLinecap="round" />
+        <line x1={shoulder.x} y1={shoulder.y} x2={elbow.x} y2={elbow.y} stroke="#ff8b52" strokeWidth={ref(17)} strokeLinecap="round" />
+        <line x1={elbow.x} y1={elbow.y} x2={hand.x} y2={hand.y} stroke="#ff8b52" strokeWidth={ref(15)} strokeLinecap="round" />
+        <line x1={hip.x} y1={hip.y} x2={knee.x} y2={knee.y} stroke="#ff8b52" strokeWidth={ref(26)} strokeLinecap="round" />
+        <line x1={knee.x} y1={knee.y} x2={foot.x} y2={foot.y} stroke="#ff8b52" strokeWidth={ref(21)} strokeLinecap="round" />
+        <line x1={shoulder.x} y1={shoulder.y} x2={neck.x} y2={neck.y} stroke="#ff8b52" strokeWidth={ref(12)} strokeLinecap="round" />
+        <circle cx={head.x} cy={head.y} r={headRadius * 1.35} fill="#ff8b52" />
       </g>
 
       {/* Restrained translucent cyclist silhouette */}
@@ -76,20 +80,22 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
         <TaperedTube
           a={rider.hip}
           b={rider.knee}
-          widthA={15}
-          widthB={10.5}
+          widthA={PHYSICAL_DIMS.thighStartMm}
+          widthB={PHYSICAL_DIMS.thighEndMm}
           camera={camera}
           fill={riderFill}
           body
+          part="rider-thigh"
         />
         <TaperedTube
           a={rider.knee}
           b={rider.foot}
-          widthA={10.5}
-          widthB={7}
+          widthA={PHYSICAL_DIMS.shinStartMm}
+          widthB={PHYSICAL_DIMS.shinEndMm}
           camera={camera}
           fill={riderFill}
           body
+          part="rider-shin"
         />
 
         <path
@@ -128,8 +134,8 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
         <TaperedTube
           a={rider.shoulder}
           b={neckModel}
-          widthA={7}
-          widthB={8}
+          widthA={PHYSICAL_DIMS.neckStartMm}
+          widthB={PHYSICAL_DIMS.neckEndMm}
           camera={camera}
           fill={riderFill}
           body
@@ -138,20 +144,22 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
         <TaperedTube
           a={rider.shoulder}
           b={rider.elbow}
-          widthA={9}
-          widthB={7}
+          widthA={PHYSICAL_DIMS.upperArmStartMm}
+          widthB={PHYSICAL_DIMS.upperArmEndMm}
           camera={camera}
           fill={riderFill}
           body
+          part="rider-upper-arm"
         />
         <TaperedTube
           a={rider.elbow}
           b={rider.hand}
-          widthA={7}
-          widthB={5.5}
+          widthA={PHYSICAL_DIMS.foreArmStartMm}
+          widthB={PHYSICAL_DIMS.foreArmEndMm}
           camera={camera}
           fill={riderFill}
           body
+          part="rider-forearm"
         />
 
         <path
@@ -174,7 +182,7 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
           data-part="rider-head"
           cx={head.x}
           cy={head.y}
-          r={17}
+          r={headRadius}
           fill={riderFill}
           fillOpacity={0.55}
           stroke="#ffc4a5"
@@ -196,7 +204,7 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
         data-layer="rider-gaps"
         fill="none"
         stroke="#ffd0b7"
-        strokeWidth={1.4}
+        strokeWidth={ref(1.4)}
         strokeLinecap="round"
         strokeDasharray="4 4"
         opacity={0.85}
@@ -224,9 +232,9 @@ export function RiderLayer({ fit, camera, ids, showRider }: RiderLayerProps) {
 
       {/* Joint markers */}
       <g opacity={0.85}>
-        <circle cx={hip.x} cy={hip.y} r={4} fill="#ffd0b7" stroke="#121a17" strokeWidth={1.5} />
-        <circle cx={elbow.x} cy={elbow.y} r={3.5} fill="#ffd0b7" stroke="#121a17" strokeWidth={1.5} />
-        <circle cx={knee.x} cy={knee.y} r={4} fill="#ffd0b7" stroke="#121a17" strokeWidth={1.5} />
+        <circle cx={hip.x} cy={hip.y} r={ref(4)} fill="#ffd0b7" stroke="#121a17" strokeWidth={ref(1.5)} />
+        <circle cx={elbow.x} cy={elbow.y} r={ref(3.5)} fill="#ffd0b7" stroke="#121a17" strokeWidth={ref(1.5)} />
+        <circle cx={knee.x} cy={knee.y} r={ref(4)} fill="#ffd0b7" stroke="#121a17" strokeWidth={ref(1.5)} />
       </g>
     </g>
   )

@@ -71,8 +71,134 @@ describe('fitting camera', () => {
     closeTo(point.y, fit.rider.shoulder.y)
   })
 
-  it('computeCamera expands bounds to include a ghost fit', () => {
-    const tallConfiguration = cloneConfiguration()
+  it('keeps every visible bike and rider extent inside the viewBox for extreme configurations', () => {
+    const cases: { name: string; mutate: (configuration: ReturnType<typeof cloneConfiguration>) => void }[] = [
+      {
+        name: 'upright rider',
+        mutate: (configuration) => {
+          configuration.rider.torsoAng = 70
+        },
+      },
+      {
+        name: 'tall baseline',
+        mutate: (configuration) => {
+          configuration.frame.seatTube = 650
+          configuration.frame.sta = 78
+          configuration.saddle.saddleLen = 320
+          configuration.rider.torso = 640
+          configuration.rider.torsoAng = 70
+        },
+      },
+      {
+        name: 'extreme cockpit',
+        mutate: (configuration) => {
+          configuration.frame.reach = 430
+          configuration.frame.stack = 620
+          configuration.frame.hta = 76
+          configuration.cockpit.steerer = 60
+          configuration.cockpit.spacers = 40
+          configuration.cockpit.stemLen = 150
+          configuration.cockpit.stemAng = 25
+          configuration.cockpit.barReach = 100
+          configuration.cockpit.barDrop = 150
+          configuration.rider.torsoAng = 70
+        },
+      },
+      {
+        name: 'long saddle',
+        mutate: (configuration) => {
+          configuration.frame.sta = 78
+          configuration.saddle.saddleLen = 320
+          configuration.saddle.setback = -40
+        },
+      },
+    ]
+
+    for (const { name, mutate } of cases) {
+      const configuration = cloneConfiguration()
+      mutate(configuration)
+      const fit = calculateFit(configuration)
+      const camera = computeCamera(fit)
+      const g = fit.frame
+      const r = fit.rider
+      const viewBox = DEFAULT_VIEWBOX
+      const check = (x: number, y: number, label: string) => {
+        expect(x, `${name} ${label}.x`).toBeGreaterThanOrEqual(0)
+        expect(x, `${name} ${label}.x`).toBeLessThanOrEqual(viewBox.width)
+        expect(y, `${name} ${label}.y`).toBeGreaterThanOrEqual(0)
+        expect(y, `${name} ${label}.y`).toBeLessThanOrEqual(viewBox.height)
+      }
+      const checkModel = (x: number, y: number, label: string) =>
+        check(projectX(camera, x), projectY(camera, y), label)
+
+      // Wheels and ground.
+      checkModel(g.rear.x - g.R, g.rear.y, `${name} rear-left`)
+      checkModel(g.rear.x + g.R, g.rear.y, `${name} rear-right`)
+      checkModel(g.front.x - g.R, g.front.y, `${name} front-left`)
+      checkModel(g.front.x + g.R, g.front.y, `${name} front-right`)
+      checkModel(g.rear.x, g.rear.y + g.R, `${name} rear-top`)
+      checkModel(g.front.x, g.front.y + g.R, `${name} front-top`)
+      checkModel(g.rear.x, g.groundY, `${name} ground-rear`)
+      checkModel(g.front.x, g.groundY, `${name} ground-front`)
+
+      for (const [label, point] of Object.entries({
+        B: g.B,
+        T: g.T,
+        HB: g.HB,
+        steerTop: g.steerTop,
+        bar: g.bar,
+        hoods: g.hoods,
+        drops: g.drops,
+        saddleTail: { x: g.saddle.x - 92, y: g.saddle.y },
+        saddleNose: { x: g.saddle.x + 34, y: g.saddle.y },
+        pedal: g.pedal,
+        head: r.head,
+        hip: r.hip,
+        shoulder: r.shoulder,
+        elbow: r.elbow,
+        hand: r.hand,
+        knee: r.knee,
+        foot: r.foot,
+        footTarget: r.footTarget,
+      })) {
+        checkModel(point.x, point.y, label)
+      }
+      checkModel(r.head.x, r.head.y + 35, `${name} head-top`)
+      checkModel(r.head.x, r.head.y - 35, `${name} head-bottom`)
+    }
+  })
+
+  it('includeRider false excludes rider extents while includeRider true expands for them', () => {
+    const baseFit = calculateFit(cloneConfiguration())
+    const uprightConfiguration = cloneConfiguration()
+    uprightConfiguration.rider.torso = 640
+    uprightConfiguration.rider.torsoAng = 70
+    const uprightFit = calculateFit(uprightConfiguration)
+
+    const bikeOnlyCamera = computeCamera(baseFit, null, DEFAULT_VIEWBOX, {
+      includeRider: false,
+    })
+    const uprightBikeOnlyCamera = computeCamera(uprightFit, null, DEFAULT_VIEWBOX, {
+      includeRider: false,
+    })
+    expect(uprightBikeOnlyCamera).toEqual(bikeOnlyCamera)
+
+    const withRiderCamera = computeCamera(uprightFit, null, DEFAULT_VIEWBOX, {
+      includeRider: true,
+    })
+    expect(withRiderCamera).not.toEqual(bikeOnlyCamera)
+    const head = projectPoint(bikeOnlyCamera, uprightFit.rider.head)
+    expect(head.y < 0 || head.y > DEFAULT_VIEWBOX.height || head.x < 0 || head.x > DEFAULT_VIEWBOX.width).toBe(
+      true,
+    )
+
+    const ghostBikeOnly = computeCamera(baseFit, uprightFit, DEFAULT_VIEWBOX, {
+      includeRider: false,
+    })
+    expect(ghostBikeOnly).toEqual(bikeOnlyCamera)
+  })
+
+  it('computeCamera expands bounds to include a ghost fit', () => {    const tallConfiguration = cloneConfiguration()
     tallConfiguration.frame.seatTube = 650
     tallConfiguration.frame.sta = 78
     tallConfiguration.saddle.saddleLen = 320

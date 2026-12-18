@@ -21,34 +21,109 @@ interface ClientPoint {
   clientY: number
 }
 
-function fitBounds(fit: FitSnapshot): Bounds {
+export interface CameraOptions {
+  /** Include the rider's body/head extents in the camera bounds (default true). */
+  includeRider?: boolean
+}
+
+const HEAD_RADIUS_MM = 35
+const HEAD_ANNOTATION_HEADROOM_MM = 40
+
+function fitBounds(fit: FitSnapshot, includeRider: boolean): Bounds {
   const g = fit.frame
   const r = fit.rider
-  // Include annotation room as well as the physical geometry. The outer viewBox
-  // stays fixed, so upright riders change zoom—not the page layout.
-  return {
-    minX: Math.min(g.rear.x - g.R, g.front.x - g.R, g.saddle.x - 70, r.hip.x),
-    maxX: Math.max(g.rear.x + g.R, g.front.x + g.R, g.hoods.x + 90, r.head.x + 60),
-    minY: Math.min(g.groundY - 50, g.pedal.y - 60),
-    maxY: Math.max(r.head.y + 70, g.T.y + 70, g.saddle.y + 70),
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+
+  const add = (x: number, y: number): void => {
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
   }
+
+  // Wheels (outer tire radius) and ground plane.
+  add(g.rear.x - g.R, g.rear.y - g.R)
+  add(g.rear.x + g.R, g.rear.y + g.R)
+  add(g.front.x - g.R, g.front.y - g.R)
+  add(g.front.x + g.R, g.front.y + g.R)
+  add(g.rear.x - g.R, g.groundY)
+  add(g.front.x + g.R, g.groundY)
+
+  // Frame, cockpit, drop-bar curve/tail clearance, crank and pedal body.
+  for (const point of [
+    g.B,
+    g.rear,
+    g.front,
+    g.T,
+    g.HB,
+    g.seatTop,
+    g.seatPostTop,
+    g.saddle,
+    g.steerTop,
+    g.stemBase,
+    g.bar,
+    g.hoods,
+    g.drops,
+    g.pedal,
+  ]) {
+    add(point.x, point.y)
+  }
+  add(g.saddle.x - 95, g.saddle.y - 20)
+  add(g.saddle.x + 40, g.saddle.y + 20)
+  add(g.saddle.x, g.saddle.y + 20)
+  add(g.saddle.x, g.saddle.y - 20)
+  add(g.hoods.x + 80, g.hoods.y + 30)
+  add(g.drops.x - 75, g.drops.y - 45)
+  add(g.drops.x + 80, g.drops.y + 35)
+  add(g.pedal.x - 40, g.pedal.y - 40)
+  add(g.pedal.x + 40, g.pedal.y + 40)
+  add(g.pedal.x, g.pedal.y - 40)
+  add(g.pedal.x, g.pedal.y + 40)
+
+  if (includeRider) {
+    const headPad = HEAD_RADIUS_MM + HEAD_ANNOTATION_HEADROOM_MM
+    for (const point of [
+      r.hip,
+      r.shoulder,
+      r.elbow,
+      r.hand,
+      r.handTarget,
+      r.knee,
+      r.foot,
+      r.footTarget,
+      r.head,
+    ]) {
+      add(point.x, point.y)
+    }
+    add(r.head.x - headPad, r.head.y + headPad)
+    add(r.head.x + headPad, r.head.y - headPad)
+    add(r.head.x, r.head.y + headPad)
+    add(r.head.x, r.head.y - headPad)
+  }
+
+  return { minX, maxX, minY, maxY }
 }
 
 /**
  * Compute the scene camera for a fit. When a ghost snapshot is supplied (for
  * overlays such as a preset comparison), the bounds expand to include both
- * riders so neither leaves the viewBox.
+ * fits using the same rider inclusion mode.
  */
 export function computeCamera(
   fit: FitSnapshot,
   ghostFit?: FitSnapshot | null,
   viewBox: ViewBox = DEFAULT_VIEWBOX,
+  options?: CameraOptions,
 ): Camera {
-  const base = fitBounds(fit)
+  const includeRider = options?.includeRider ?? true
+  const base = fitBounds(fit, includeRider)
   let { minX, maxX, minY, maxY } = base
 
   if (ghostFit) {
-    const ghost = fitBounds(ghostFit)
+    const ghost = fitBounds(ghostFit, includeRider)
     minX = Math.min(minX, ghost.minX)
     maxX = Math.max(maxX, ghost.maxX)
     minY = Math.min(minY, ghost.minY)

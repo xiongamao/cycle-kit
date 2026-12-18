@@ -57,7 +57,7 @@ export function DragHandlesLayer({
   })()
 
   return (
-    <g data-layer="handles">
+    <g data-layer="handles" data-export-exclude="true">
       {/* Active drag guides (live numeric readout is an HTML overlay) */}
       {activeHandle === 'saddle' ? (
         <g

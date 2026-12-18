@@ -451,6 +451,92 @@ describe('FittingPage', () => {
     expect(heading.compareDocumentPosition(aside) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('exports SVG without interactive chrome while revealing warnings and respecting layer toggles', async () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    let capturedBlob: Blob | null = null
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((blob: Blob) => {
+        capturedBlob = blob
+        return 'blob:fitting-export'
+      }),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    })
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+
+    try {
+      renderPage()
+      const impossible = withParameter(cloneConfiguration(), 'frame.htLen', 152)
+      act(() => {
+        useFittingStore.getState().loadConfiguration(impossible, { recordHistory: false })
+      })
+      const liveSvg = document.querySelector('svg[viewBox="0 0 1160 820"]')
+      expect(liveSvg).not.toBeNull()
+      if (!liveSvg) return
+      expect(liveSvg.querySelector('[data-layer="handles"]')).not.toBeNull()
+      const liveWarnings = liveSvg.querySelector('[data-layer="export-warnings"]')
+      expect(liveWarnings?.getAttribute('display')).toBe('none')
+      expect(liveWarnings?.textContent).toContain('前胎与前叉肩部干涉')
+
+      fireEvent.click(screen.getByRole('button', { name: '网格' }))
+      fireEvent.click(screen.getByRole('button', { name: '骑手' }))
+      fireEvent.click(screen.getByRole('button', { name: '标注' }))
+      expect(useFittingStore.getState().layers).toEqual({
+        showGrid: false,
+        showRider: false,
+        showAnnotations: false,
+      })
+      expect(liveSvg.querySelector('[data-layer="grid"]')).toBeNull()
+      expect(liveSvg.querySelector('[data-layer="rider"]')).toBeNull()
+      expect(liveSvg.querySelector('[data-layer="annotations"]')).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: '导出 SVG' }))
+      expect(capturedBlob).not.toBeNull()
+      const markup = await capturedBlob!.text()
+      const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+      expect(doc.querySelector('parsererror')).toBeNull()
+      expect(markup).toContain('xmlns="http://www.w3.org/2000/svg"')
+      expect(doc.querySelector('[data-export-exclude="true"]')).toBeNull()
+      expect(doc.querySelector('[data-layer="handles"]')).toBeNull()
+      expect(doc.querySelector('[data-layer="grid"]')).toBeNull()
+      expect(doc.querySelector('[data-layer="rider"]')).toBeNull()
+      expect(doc.querySelector('[data-layer="annotations"]')).toBeNull()
+
+      const exportedWarnings = doc.querySelector('[data-layer="export-warnings"]')
+      expect(exportedWarnings).not.toBeNull()
+      expect(exportedWarnings?.getAttribute('display')).toBe('inline')
+      expect(exportedWarnings?.textContent).toContain('前胎与前叉肩部干涉')
+    } finally {
+      clickSpy.mockRestore()
+      if (originalCreateObjectURL) {
+        Object.defineProperty(URL, 'createObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalCreateObjectURL,
+        })
+      } else {
+        Reflect.deleteProperty(URL, 'createObjectURL')
+      }
+      if (originalRevokeObjectURL) {
+        Object.defineProperty(URL, 'revokeObjectURL', {
+          configurable: true,
+          writable: true,
+          value: originalRevokeObjectURL,
+        })
+      } else {
+        Reflect.deleteProperty(URL, 'revokeObjectURL')
+      }
+    }
+  })
+
   it('updates FittingPage copy cleanly when switching between zh-CN and en', async () => {
     renderPage()
 

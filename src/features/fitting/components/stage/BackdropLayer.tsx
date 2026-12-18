@@ -28,9 +28,10 @@ export function BackdropLayer({ fit, camera, ids, showGrid }: BackdropLayerProps
 
       {/* Ground line and dashed BB reference axes */}
       <line
-        x1={projectX(camera, -570)}
+        data-part="ground-line"
+        x1={0}
         y1={groundY}
-        x2={projectX(camera, 820)}
+        x2={1160}
         y2={groundY}
         stroke="#50675e"
         strokeWidth={1.2}
@@ -39,16 +40,16 @@ export function BackdropLayer({ fit, camera, ids, showGrid }: BackdropLayerProps
         x1={bbX}
         y1={groundY}
         x2={bbX}
-        y2={projectY(camera, 760)}
+        y2={0}
         stroke="#3a4c45"
         strokeWidth={1}
         strokeDasharray="3 6"
         opacity={0.65}
       />
       <line
-        x1={projectX(camera, -520)}
+        x1={0}
         y1={bbY}
-        x2={projectX(camera, 820)}
+        x2={1160}
         y2={bbY}
         stroke="#3a4c45"
         strokeWidth={1}

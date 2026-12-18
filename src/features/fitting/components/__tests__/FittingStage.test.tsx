@@ -9,10 +9,19 @@ import {
   createPresetConfiguration,
   neckEndPoint,
   projectPoint,
+  projectY,
   saddlePlacementFromPoint,
   withParameter,
 } from '@/features/fitting/domain'
-import type { BikeConfiguration } from '@/features/fitting/domain'
+import type { BikeConfiguration, Camera } from '@/features/fitting/domain'
+import { TaperedTube } from '../stage/FrameLayer'
+import {
+  PHYSICAL_DIMS,
+  dropBarPaths,
+  externalChainTangents,
+  saddlePaths,
+  wheelSpec,
+} from '../stage/stageGeometry'
 import i18n from '@/i18n'
 import {
   FITTING_STORE_KEY,
@@ -175,9 +184,9 @@ describe('FittingStage', () => {
     // Default-stage landmarks from the geometry audit; the old double projection
     // moved the BB start cap to roughly (794.2, 324.4).
     expect(live.start.x).toBeCloseTo(536.6, 0)
-    expect(live.start.y).toBeCloseTo(623.8, 0)
+    expect(live.start.y).toBeCloseTo(637.0, 0)
     expect(live.end.x).toBeCloseTo(345.1, 0)
-    expect(live.end.y).toBeCloseTo(590.2, 0)
+    expect(live.end.y).toBeCloseTo(603.4, 0)
 
     expectClosePoint(live.start, ghost.start)
     expectClosePoint(live.end, ghost.end)
@@ -426,8 +435,10 @@ describe('FittingStage', () => {
     expect(svg()?.querySelector('[data-layer="grid"]')).not.toBeNull()
     expect(svg()?.querySelector('[data-layer="rider"]')).not.toBeNull()
     expect(svg()?.querySelector('[data-layer="annotations"]')).not.toBeNull()
-    expect(screen.getByText('手臂够不到车把')).toBeInTheDocument()
-    expect(screen.getByText('腿够不到踏板')).toBeInTheDocument()
+    expect(container.querySelector('[data-warning="arm-too-far"]')?.textContent).toContain(
+      '手臂够不到车把',
+    )
+    expect(container.querySelector('[data-warning="leg"]')?.textContent).toContain('腿够不到踏板')
     expect(container.querySelector('[data-warning="arm-too-far"]')).not.toBeNull()
     expect(container.querySelector('[data-warning="leg"]')).not.toBeNull()
 
@@ -443,8 +454,10 @@ describe('FittingStage', () => {
     fireEvent.click(screen.getByRole('button', { name: '标注' }))
     expect(useFittingStore.getState().layers.showAnnotations).toBe(false)
     expect(svg()?.querySelector('[data-layer="annotations"]')).toBeNull()
-    expect(screen.getByText('手臂够不到车把')).toBeInTheDocument()
-    expect(screen.getByText('腿够不到踏板')).toBeInTheDocument()
+    expect(container.querySelector('[data-warning="arm-too-far"]')?.textContent).toContain(
+      '手臂够不到车把',
+    )
+    expect(container.querySelector('[data-warning="leg"]')?.textContent).toContain('腿够不到踏板')
   })
 
   it('renders warnings and the live drag readout as responsive HTML overlays outside the SVG', () => {
@@ -1129,6 +1142,276 @@ describe('FittingStage', () => {
     )
     expect(container.querySelector('[data-warning="arm-too-close"]')).toBeNull()
     expect(container.querySelector('[data-part="rider-arm-gap"]')).not.toBeNull()
+  })
+
+  it('renders physically scaled wheels with tire outer edge at groundY and spokes meeting rimInnerR', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+    const spec = wheelSpec(fit.frame.R, camera)
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+    const wheels = [...svg.querySelectorAll('[data-layer="wheels"] [data-part="wheel"]')]
+    expect(wheels).toHaveLength(2)
+    const groundY = projectY(camera, fit.frame.groundY)
+    for (const wheel of wheels) {
+      const tire = wheel.querySelector('[data-part="wheel-tire"]')
+      expect(tire).not.toBeNull()
+      if (!tire) continue
+      const cx = Number(tire.getAttribute('cx'))
+      const cy = Number(tire.getAttribute('cy'))
+      const r = Number(tire.getAttribute('r'))
+      const strokeWidth = Number(tire.getAttribute('stroke-width'))
+      expect(r + strokeWidth / 2).toBeCloseTo(spec.outerR, 6)
+      expect(cy + spec.outerR).toBeCloseTo(groundY, 6)
+      const spokes = [...wheel.querySelectorAll('[data-part="wheel-spoke"]')]
+      expect(spokes).toHaveLength(20)
+      for (const spoke of spokes) {
+        const x1 = Number(spoke.getAttribute('x1'))
+        const y1 = Number(spoke.getAttribute('y1'))
+        const x2 = Number(spoke.getAttribute('x2'))
+        const y2 = Number(spoke.getAttribute('y2'))
+        expect(x1).toBeCloseTo(cx, 6)
+        expect(y1).toBeCloseTo(cy, 6)
+        expect(Math.hypot(x2 - cx, y2 - cy)).toBeCloseTo(spec.rimInnerR, 6)
+      }
+    }
+    const zoomedSpec = wheelSpec(fit.frame.R, { ...camera, scale: 0.2 })
+    expect(zoomedSpec.tireCenterR + zoomedSpec.tireStroke / 2).toBeCloseTo(
+      fit.frame.R * 0.2,
+      10,
+    )
+  })
+
+  it('scales rendered tube widths in physical millimetres across camera zooms', () => {
+    const cameras: Camera[] = [
+      { scale: 0.48, originX: 100, originY: 500 },
+      { scale: 0.24, originX: 100, originY: 500 },
+      { scale: 0.12, originX: 100, originY: 500 },
+    ]
+    const { container } = render(
+      <svg>
+        {cameras.map((camera, index) => (
+          <TaperedTube
+            key={index}
+            a={{ x: 0, y: 0 }}
+            b={{ x: 300, y: 100 }}
+            widthA={PHYSICAL_DIMS.downTubeStartMm}
+            widthB={PHYSICAL_DIMS.downTubeEndMm}
+            camera={camera}
+            fill="#338ced"
+            part={`test-tube-${index}`}
+          />
+        ))}
+      </svg>,
+    )
+    cameras.forEach((camera, index) => {
+      const group = container.querySelector(`[data-part="test-tube-${index}"]`)
+      expect(group).not.toBeNull()
+      const circles = [...(group?.querySelectorAll('circle') ?? [])]
+      expect(circles).toHaveLength(2)
+      expect(
+        (Number(circles[0].getAttribute('r')) * 2) / camera.scale,
+      ).toBeCloseTo(PHYSICAL_DIMS.downTubeStartMm, 10)
+      expect(
+        (Number(circles[1].getAttribute('r')) * 2) / camera.scale,
+      ).toBeCloseTo(PHYSICAL_DIMS.downTubeEndMm, 10)
+    })
+  })
+
+  it('paints the front drivetrain over the frame and rotates the chainring spider with crankAngle', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, null, DEFAULT_VIEWBOX)
+    const { container, rerender } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+    const rear = svg.querySelector('[data-layer="drivetrain"]')
+    const frame = svg.querySelector('[data-layer="frame"]')
+    const front = svg.querySelector('[data-layer="drivetrain-front"]')
+    expect(rear).not.toBeNull()
+    expect(frame).not.toBeNull()
+    expect(front).not.toBeNull()
+    if (!rear || !frame || !front) return
+    expect(rear.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(frame.compareDocumentPosition(front) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const tangents = externalChainTangents(
+      fit.frame.rear,
+      PHYSICAL_DIMS.cassetteRadiusMm,
+      fit.frame.B,
+      PHYSICAL_DIMS.chainringRadiusMm,
+    )
+    const upper = svg.querySelector('[data-part="chain-upper"]')
+    const lower = svg.querySelector('[data-part="chain-lower"]')
+    if (!upper || !lower) return
+    const upperA = projectPoint(camera, tangents.upper.a)
+    const upperB = projectPoint(camera, tangents.upper.b)
+    const lowerA = projectPoint(camera, tangents.lower.a)
+    const lowerB = projectPoint(camera, tangents.lower.b)
+    expect(Number(upper.getAttribute('x1'))).toBeCloseTo(upperA.x, 6)
+    expect(Number(upper.getAttribute('y1'))).toBeCloseTo(upperA.y, 6)
+    expect(Number(upper.getAttribute('x2'))).toBeCloseTo(upperB.x, 6)
+    expect(Number(upper.getAttribute('y2'))).toBeCloseTo(upperB.y, 6)
+    expect(Number(lower.getAttribute('x1'))).toBeCloseTo(lowerA.x, 6)
+    expect(Number(lower.getAttribute('y1'))).toBeCloseTo(lowerA.y, 6)
+    expect(Number(lower.getAttribute('x2'))).toBeCloseTo(lowerB.x, 6)
+    expect(Number(lower.getAttribute('y2'))).toBeCloseTo(lowerB.y, 6)
+
+    const boltAngles = (root: Element, cam: Camera): number[] => {
+      const bb = projectPoint(cam, fit.frame.B)
+      return [...root.querySelectorAll('[data-part="chainring-bolt"]')].map((bolt) => {
+        const dx = Number(bolt.getAttribute('cx')) - bb.x
+        const dy = Number(bolt.getAttribute('cy')) - bb.y
+        return Math.atan2(-dy, dx)
+      })
+    }
+    const baseAngles = boltAngles(svg, camera)
+    expect(baseAngles).toHaveLength(5)
+
+    const rotatedConfig = cloneConfiguration()
+    rotatedConfig.drivetrain.crankAngle = 90
+    const rotatedFit = calculateFit(rotatedConfig)
+    const rotatedCamera = computeCamera(rotatedFit, null, DEFAULT_VIEWBOX)
+    rerender(<FittingStage fit={rotatedFit} ghostFit={null} />)
+    const rotatedSvg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(rotatedSvg).not.toBeNull()
+    if (!rotatedSvg) return
+    const rotatedAngles = boltAngles(rotatedSvg, rotatedCamera)
+    expect(rotatedAngles).toHaveLength(5)
+    for (let index = 0; index < 5; index += 1) {
+      const delta = rotatedAngles[index] - baseAngles[index]
+      const wrapped = Math.atan2(Math.sin(delta), Math.cos(delta))
+      expect(wrapped).toBeCloseTo(Math.PI / 2, 6)
+    }
+  })
+
+  it('aligns identical live and ghost geometry across crown, frame, drop bar, saddle, wheels, crank and rider', () => {
+    const { fit } = makeFit()
+    const camera = computeCamera(fit, fit, DEFAULT_VIEWBOX)
+    const { container } = render(<FittingStage fit={fit} ghostFit={fit} />)
+    const svg = container.querySelector('svg[viewBox="0 0 1160 820"]')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const crown = svg.querySelector('[data-part="crown"]')
+    const ghostHead = svg.querySelector('[data-part="ghost-head-tube"]')
+    const ghostFork = svg.querySelector('[data-part="ghost-fork"]')
+    if (!crown || !ghostHead || !ghostFork) return
+    expect(Number(crown.getAttribute('cx'))).toBeCloseTo(Number(ghostHead.getAttribute('x2')), 6)
+    expect(Number(crown.getAttribute('cy'))).toBeCloseTo(Number(ghostHead.getAttribute('y2')), 6)
+    expect(Number(crown.getAttribute('cx'))).toBeCloseTo(Number(ghostFork.getAttribute('x1')), 6)
+    expect(Number(crown.getAttribute('cy'))).toBeCloseTo(Number(ghostFork.getAttribute('y1')), 6)
+
+    for (const [livePart, ghostPart] of [
+      ['top-tube', 'ghost-top-tube'],
+      ['down-tube', 'ghost-down-tube'],
+    ]) {
+      const liveGroup = svg.querySelector(`[data-part="${livePart}"]`)
+      const liveCircles = [...(liveGroup?.querySelectorAll('circle') ?? [])]
+      const ghostLine = svg.querySelector(`[data-part="${ghostPart}"]`)
+      expect(liveCircles).toHaveLength(2)
+      if (!ghostLine) return
+      expect(Number(liveCircles[0].getAttribute('cx'))).toBeCloseTo(
+        Number(ghostLine.getAttribute('x1')),
+        6,
+      )
+      expect(Number(liveCircles[0].getAttribute('cy'))).toBeCloseTo(
+        Number(ghostLine.getAttribute('y1')),
+        6,
+      )
+      expect(Number(liveCircles[1].getAttribute('cx'))).toBeCloseTo(
+        Number(ghostLine.getAttribute('x2')),
+        6,
+      )
+      expect(Number(liveCircles[1].getAttribute('cy'))).toBeCloseTo(
+        Number(ghostLine.getAttribute('y2')),
+        6,
+      )
+    }
+
+    const dropBar = dropBarPaths(fit.frame.bar, fit.frame.hoods, fit.frame.drops, camera)
+    expect(svg.querySelector('[data-part="ghost-drop-bar"]')?.getAttribute('d')).toBe(
+      dropBar.combinedPath,
+    )
+    expect(svg.querySelector('[data-part="drop-bar-top"]')?.getAttribute('d')).toBe(dropBar.topPath)
+    expect(svg.querySelector('[data-part="drop-bar-drop"]')?.getAttribute('d')).toBe(
+      dropBar.dropPath,
+    )
+    expect(svg.querySelector('[data-part="drop-bar-tail"]')?.getAttribute('d')).toBe(
+      dropBar.tailPath,
+    )
+
+    const saddle = saddlePaths(fit.frame.saddle, camera)
+    expect(svg.querySelector('[data-part="saddle"]')?.getAttribute('d')).toBe(saddle.outlinePath)
+    expect(svg.querySelector('[data-part="ghost-saddle"]')?.getAttribute('d')).toBe(
+      saddle.outlinePath,
+    )
+
+    const spec = wheelSpec(fit.frame.R, camera)
+    const ghostWheels = [...svg.querySelectorAll('[data-part="ghost-wheel"]')]
+    expect(ghostWheels).toHaveLength(2)
+    for (const ghostWheel of ghostWheels) {
+      expect(Number(ghostWheel.getAttribute('r'))).toBeCloseTo(spec.outerR, 6)
+    }
+    const tire = svg.querySelector('[data-part="wheel-tire"]')
+    expect(Number(tire?.getAttribute('r')) + Number(tire?.getAttribute('stroke-width')) / 2).toBeCloseTo(
+      spec.outerR,
+      6,
+    )
+
+    const pedalScreen = projectPoint(camera, fit.frame.pedal)
+    const ghostCrank = svg.querySelector('[data-part="ghost-crank-arm"]')
+    expect(Number(ghostCrank?.getAttribute('x2'))).toBeCloseTo(pedalScreen.x, 6)
+    expect(Number(ghostCrank?.getAttribute('y2'))).toBeCloseTo(pedalScreen.y, 6)
+    const pedalBody = svg.querySelector('[data-part="pedal-body"]')
+    expect(
+      Number(pedalBody?.getAttribute('x')) + Number(pedalBody?.getAttribute('width')) / 2,
+    ).toBeCloseTo(pedalScreen.x, 6)
+    expect(
+      Number(pedalBody?.getAttribute('y')) + Number(pedalBody?.getAttribute('height')) / 2,
+    ).toBeCloseTo(pedalScreen.y, 6)
+
+    const expectedHeadRadius = PHYSICAL_DIMS.headRadiusMm * camera.scale
+    expect(Number(svg.querySelector('[data-part="rider-head"]')?.getAttribute('r'))).toBeCloseTo(
+      expectedHeadRadius,
+      6,
+    )
+    expect(
+      Number(svg.querySelector('[data-part="ghost-rider-head"]')?.getAttribute('r')),
+    ).toBeCloseTo(expectedHeadRadius, 6)
+    expect(svg.querySelector('.rider-shoe')?.getAttribute('d')).toBe(
+      svg.querySelector('[data-part="ghost-shoe"]')?.getAttribute('d'),
+    )
+
+    const liveThigh = svg.querySelector('[data-part="rider-thigh"]')
+    const liveThighCircles = [...(liveThigh?.querySelectorAll('circle') ?? [])]
+    const ghostThigh = svg.querySelector('[data-part="ghost-rider-thigh"]')
+    expect(liveThighCircles).toHaveLength(2)
+    if (!ghostThigh) return
+    expect(Number(liveThighCircles[0].getAttribute('cx'))).toBeCloseTo(
+      Number(ghostThigh.getAttribute('x1')),
+      6,
+    )
+    expect(Number(liveThighCircles[1].getAttribute('cx'))).toBeCloseTo(
+      Number(ghostThigh.getAttribute('x2')),
+      6,
+    )
+  })
+
+  it('marks drag chrome as export-excluded and keeps export-only warnings hidden live', () => {
+    const { fit } = makeFit((config) => {
+      config.frame.htLen = 152
+    })
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const handles = container.querySelector('[data-layer="handles"]')
+    expect(handles).toHaveAttribute('data-export-exclude', 'true')
+    const exportWarnings = container.querySelector('svg [data-layer="export-warnings"]')
+    expect(exportWarnings).not.toBeNull()
+    expect(exportWarnings).toHaveAttribute('data-export-only', 'true')
+    expect(exportWarnings).toHaveAttribute('display', 'none')
+    expect(exportWarnings?.textContent).toContain('前胎与前叉肩部干涉')
   })
 
   it('commits an active drag batch if the stage unmounts mid-gesture', () => {

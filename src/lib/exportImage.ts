@@ -31,6 +31,18 @@ function serializeStageSvg(svg: SVGSVGElement): SerializedStageSvg {
     clone.setAttribute('viewBox', `0 0 ${EXPORT_WIDTH} ${EXPORT_HEIGHT}`)
   }
 
+  // Interactive-only chrome (drag handles and transient guides) never belongs
+  // in a static export.
+  clone.querySelectorAll('[data-export-exclude="true"]').forEach((element) => {
+    element.remove()
+  })
+
+  // Export-only contextual overlays (feasibility warnings) are hidden in the
+  // live DOM but must be visible in exported SVG and PNG assets.
+  clone.querySelectorAll('[data-export-only="true"]').forEach((element) => {
+    element.setAttribute('display', 'inline')
+  })
+
   // Responsive helpers such as `hidden sm:block` must not hide annotations in
   // a standalone export (especially when exporting from a mobile viewport).
   clone.querySelectorAll('[class]').forEach((element) => {

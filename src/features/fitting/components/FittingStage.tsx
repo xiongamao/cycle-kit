@@ -20,7 +20,7 @@ import { cn } from '@/lib/cn'
 import { AnnotationsLayer } from './stage/AnnotationsLayer'
 import { BackdropLayer } from './stage/BackdropLayer'
 import { DragHandlesLayer, type DragHandleId } from './stage/DragHandlesLayer'
-import { DrivetrainLayer } from './stage/DrivetrainLayer'
+import { DrivetrainFrontLayer, DrivetrainRearLayer } from './stage/DrivetrainLayer'
 import { FrameLayer } from './stage/FrameLayer'
 import { GhostComparisonLayer } from './stage/GhostComparisonLayer'
 import { RiderLayer } from './stage/RiderLayer'
@@ -73,8 +73,9 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
   const batchOwner = useFittingStore((state) => state.batchOwner)
 
   const computedCamera = useMemo(
-    () => computeCamera(fit, ghostFit, DEFAULT_VIEWBOX),
-    [fit, ghostFit],
+    () =>
+      computeCamera(fit, ghostFit, DEFAULT_VIEWBOX, { includeRider: layers.showRider }),
+    [fit, ghostFit, layers.showRider],
   )
   const computedCameraRef = useRef(computedCamera)
   computedCameraRef.current = computedCamera
@@ -505,8 +506,9 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
           <StageDefs idPrefix={idPrefix} />
           <BackdropLayer fit={fit} camera={activeCamera} ids={ids} showGrid={layers.showGrid} />
           <WheelsLayer fit={fit} camera={activeCamera} />
-          <DrivetrainLayer fit={fit} camera={activeCamera} ids={ids} />
+          <DrivetrainRearLayer fit={fit} camera={activeCamera} ids={ids} />
           <FrameLayer fit={fit} camera={activeCamera} ids={ids} />
+          <DrivetrainFrontLayer fit={fit} camera={activeCamera} ids={ids} />
           <RiderLayer
             fit={fit}
             camera={activeCamera}
@@ -526,6 +528,44 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
             showAnnotations={layers.showAnnotations}
             showRider={layers.showRider}
           />
+          <g data-layer="export-warnings" data-export-only="true" display="none">
+            {warningItems.map((warning, index) => {
+              const width = Math.max(190, warning.text.length * 14 + 58)
+              const x = 1140 - width
+              const y = 28 + index * 38
+              return (
+                <g
+                  key={warning.key}
+                  data-export-warning={warning.key}
+                  transform={`translate(${x} ${y})`}
+                >
+                  <rect
+                    width={width}
+                    height={30}
+                    rx={15}
+                    fill="#2a1416"
+                    fillOpacity={0.94}
+                    stroke="#ff8d8d"
+                    strokeOpacity={0.45}
+                    strokeWidth={1}
+                  />
+                  <circle cx={17} cy={15} r={5} fill="#ff8d8d" />
+                  <text
+                    x={width - 16}
+                    y={19}
+                    textAnchor="end"
+                    fill="#ffc2c2"
+                    fontSize={12}
+                    fontWeight={600}
+                    fontFamily="inherit"
+                    className="scene-annotation tabular-nums"
+                  >
+                    {warning.text}
+                  </text>
+                </g>
+              )
+            })}
+          </g>
           <DragHandlesLayer
             fit={fit}
             configuration={configuration}

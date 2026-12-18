@@ -26,7 +26,25 @@ function createStageLikeSvg(): SVGSVGElement {
   grid.setAttribute('data-layer', 'grid')
   grid.setAttribute('class', 'hidden')
 
-  svg.append(annotations, grid)
+  const handles = document.createElementNS(SVG_NAMESPACE, 'g')
+  handles.setAttribute('data-layer', 'handles')
+  handles.setAttribute('data-export-exclude', 'true')
+  const handle = document.createElementNS(SVG_NAMESPACE, 'circle')
+  handle.setAttribute('data-handle', 'saddle')
+  handle.setAttribute('cx', '100')
+  handle.setAttribute('cy', '100')
+  handle.setAttribute('r', '11')
+  handles.appendChild(handle)
+
+  const exportWarnings = document.createElementNS(SVG_NAMESPACE, 'g')
+  exportWarnings.setAttribute('data-layer', 'export-warnings')
+  exportWarnings.setAttribute('data-export-only', 'true')
+  exportWarnings.setAttribute('display', 'none')
+  const warningText = document.createElementNS(SVG_NAMESPACE, 'text')
+  warningText.textContent = '前胎与前叉肩部干涉'
+  exportWarnings.appendChild(warningText)
+
+  svg.append(annotations, grid, handles, exportWarnings)
   document.body.appendChild(svg)
   return svg
 }
@@ -118,6 +136,30 @@ describe('exportImage', () => {
     expect(sourceAnnotations?.getAttribute('class')).toBe('hidden sm:block')
     expect(sourceAnnotations?.getAttribute('display')).toBeNull()
     expect(svg.querySelector('style')).toBeNull()
+  })
+
+  it('removes export-excluded chrome and reveals export-only warnings without mutating the live SVG', async () => {
+    const svg = createStageLikeSvg()
+    expect(exportSvgFile(svg, 'cycle-kit-custom.svg')).toBe(true)
+    expect(capturedBlob).not.toBeNull()
+    const markup = await capturedBlob!.text()
+    const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+    expect(doc.querySelector('parsererror')).toBeNull()
+
+    expect(doc.querySelector('[data-export-exclude="true"]')).toBeNull()
+    expect(doc.querySelector('[data-layer="handles"]')).toBeNull()
+    expect(doc.querySelector('[data-handle="saddle"]')).toBeNull()
+
+    const warnings = doc.querySelector('[data-layer="export-warnings"]')
+    expect(warnings).not.toBeNull()
+    expect(warnings?.getAttribute('display')).toBe('inline')
+    expect(warnings?.getAttribute('data-export-only')).toBe('true')
+    expect(warnings?.textContent).toContain('前胎与前叉肩部干涉')
+
+    // Live SVG keeps its chrome and hidden export-only overlay untouched.
+    expect(svg.querySelector('[data-layer="handles"]')).not.toBeNull()
+    expect(svg.querySelector('[data-export-exclude="true"]')).not.toBeNull()
+    expect(svg.querySelector('[data-layer="export-warnings"]')?.getAttribute('display')).toBe('none')
   })
 
   it('returns false without throwing when downloads are unavailable', async () => {

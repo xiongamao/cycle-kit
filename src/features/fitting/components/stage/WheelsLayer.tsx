@@ -1,30 +1,40 @@
 import { projectPoint } from '@/features/fitting/domain'
 import type { Camera, FitSnapshot, Point } from '@/features/fitting/domain'
+import { wheelSpec } from './stageGeometry'
+import type { WheelSpec } from './stageGeometry'
 
-function Wheel({ center, radius }: { center: Point; radius: number }) {
+function Wheel({ center, spec }: { center: Point; spec: WheelSpec }) {
   const spokes = Array.from({ length: 20 }, (_, index) => {
     const angle = (index * Math.PI) / 10
     return {
-      x: center.x + radius * 0.9 * Math.cos(angle),
-      y: center.y + radius * 0.9 * Math.sin(angle),
+      x: center.x + spec.rimInnerR * Math.cos(angle),
+      y: center.y + spec.rimInnerR * Math.sin(angle),
       even: index % 2 === 0,
     }
   })
+  const rimHighlightR = Math.max(
+    0.5,
+    spec.rimInnerR + spec.rimStroke * 0.28,
+  )
+  const rimHighlightWidth = Math.max(0.4, spec.rimStroke * 0.18)
 
   return (
-    <g>
+    <g data-part="wheel">
+      {/* Tire outer painted edge is exactly tireCenterR + tireStroke / 2 = outerR. */}
       <circle
+        data-part="wheel-tire"
         cx={center.x}
         cy={center.y}
-        r={radius}
+        r={spec.tireCenterR}
         fill="#121a17"
         fillOpacity={0.16}
         stroke="#080d0b"
-        strokeWidth={8}
+        strokeWidth={spec.tireStroke}
       />
       {spokes.map((end, index) => (
         <line
           key={index}
+          data-part="wheel-spoke"
           x1={center.x}
           y1={center.y}
           x2={end.x}
@@ -35,9 +45,18 @@ function Wheel({ center, radius }: { center: Point; radius: number }) {
         />
       ))}
       <circle
+        data-part="wheel-rim"
         cx={center.x}
         cy={center.y}
-        r={Math.max(1, radius - 9)}
+        r={spec.rimCenterR}
+        fill="none"
+        stroke="#34483f"
+        strokeWidth={spec.rimStroke}
+      />
+      <circle
+        cx={center.x}
+        cy={center.y}
+        r={spec.rimInnerR}
         fill="none"
         stroke="#9aaea5"
         strokeWidth={1.2}
@@ -46,30 +65,28 @@ function Wheel({ center, radius }: { center: Point; radius: number }) {
       <circle
         cx={center.x}
         cy={center.y}
-        r={Math.max(1, radius - 5)}
-        fill="none"
-        stroke="#34483f"
-        strokeWidth={4}
-      />
-      <circle cx={center.x} cy={center.y} r={radius} fill="none" stroke="#647a70" strokeWidth={3.5} />
-      <circle
-        cx={center.x}
-        cy={center.y}
-        r={radius + 0.8}
+        r={rimHighlightR}
         fill="none"
         stroke="#b1c0b9"
-        strokeWidth={0.65}
-        opacity={0.55}
+        strokeWidth={rimHighlightWidth}
+        opacity={0.5}
       />
       <circle
+        data-part="wheel-hub"
         cx={center.x}
         cy={center.y}
-        r={7.5}
+        r={Math.max(0.5, spec.hubR)}
         fill="#1a2923"
         stroke="#8ba198"
         strokeWidth={1.2}
       />
-      <circle cx={center.x} cy={center.y} r={3} fill="#d4e0da" />
+      <circle
+        data-part="wheel-axle"
+        cx={center.x}
+        cy={center.y}
+        r={Math.max(0.5, spec.axleR)}
+        fill="#d4e0da"
+      />
     </g>
   )
 }
@@ -81,12 +98,12 @@ export interface WheelsLayerProps {
 
 export function WheelsLayer({ fit, camera }: WheelsLayerProps) {
   const frame = fit.frame
-  const wheelRadius = frame.R * camera.scale
+  const spec = wheelSpec(frame.R, camera)
 
   return (
     <g data-layer="wheels">
-      <Wheel center={projectPoint(camera, frame.rear)} radius={wheelRadius} />
-      <Wheel center={projectPoint(camera, frame.front)} radius={wheelRadius} />
+      <Wheel center={projectPoint(camera, frame.rear)} spec={spec} />
+      <Wheel center={projectPoint(camera, frame.front)} spec={spec} />
     </g>
   )
 }

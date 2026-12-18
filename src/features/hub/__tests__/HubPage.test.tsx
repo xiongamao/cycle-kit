@@ -8,6 +8,12 @@ import {
   neckEndPoint,
   projectPoint,
 } from '@/features/fitting/domain'
+import {
+  PHYSICAL_DIMS,
+  dropBarPaths,
+  saddlePaths,
+  wheelSpec,
+} from '@/features/fitting/components/stage/stageGeometry'
 import { MiniBikePreview } from '@/features/hub/components/MiniBikePreview'
 import i18n from '@/i18n'
 import { routeTree } from '@/routeTree.gen'
@@ -149,8 +155,50 @@ describe('HubPage', () => {
 
     const headRadius = Number(head.getAttribute('r'))
     const neckToHead = Math.hypot(expectedNeck.x - headCenter.x, expectedNeck.y - headCenter.y)
-    expect(headRadius).toBeCloseTo(7.2, 6)
+    expect(headRadius).toBeCloseTo(PHYSICAL_DIMS.headRadiusMm * camera.scale, 6)
     expect(neckToHead).toBeLessThan(headRadius)
+  })
+
+  it('reuses shared wheel, drop-bar and saddle geometry in MiniBikePreview', () => {
+    const { container } = render(<MiniBikePreview />)
+    const svg = container.querySelector('svg')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const fit = calculateFit(createPresetConfiguration('madrid-510'))
+    const camera = computeCamera(fit, null, { width: 560, height: 360 })
+    const expectedSpec = wheelSpec(fit.frame.R, camera)
+    const tires = [...svg.querySelectorAll('[data-part="preview-tire"]')]
+    expect(tires).toHaveLength(2)
+    for (const tire of tires) {
+      expect(Number(tire.getAttribute('r'))).toBeCloseTo(expectedSpec.tireCenterR, 6)
+      expect(Number(tire.getAttribute('stroke-width'))).toBeCloseTo(expectedSpec.tireStroke, 6)
+      expect(
+        Number(tire.getAttribute('r')) + Number(tire.getAttribute('stroke-width')) / 2,
+      ).toBeCloseTo(expectedSpec.outerR, 6)
+    }
+    const spokes = [...svg.querySelectorAll('[data-part="preview-spoke"]')]
+    expect(spokes).toHaveLength(24)
+    for (const spoke of spokes) {
+      const x1 = Number(spoke.getAttribute('x1'))
+      const y1 = Number(spoke.getAttribute('y1'))
+      const x2 = Number(spoke.getAttribute('x2'))
+      const y2 = Number(spoke.getAttribute('y2'))
+      expect(Math.hypot(x2 - x1, y2 - y1)).toBeCloseTo(expectedSpec.rimInnerR, 6)
+    }
+
+    const dropBar = svg.querySelector('[data-part="preview-drop-bar"]')
+    const expectedDropBar = dropBarPaths(
+      fit.frame.bar,
+      fit.frame.hoods,
+      fit.frame.drops,
+      camera,
+    )
+    expect(dropBar?.getAttribute('d')).toBe(expectedDropBar.combinedPath)
+
+    const saddle = svg.querySelector('[data-part="preview-saddle"]')
+    const expectedSaddle = saddlePaths(fit.frame.saddle, camera)
+    expect(saddle?.getAttribute('d')).toBe(expectedSaddle.outlinePath)
   })
 
   it('prefixes SVG defs ids per mounted preview to avoid collisions', () => {
