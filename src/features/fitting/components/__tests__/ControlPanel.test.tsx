@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { calculateFit, cloneConfiguration, withParameter } from '@/features/fitting/domain'
+import { calculateFit, cloneConfiguration, formatParameter, withParameter } from '@/features/fitting/domain'
 import i18n from '@/i18n'
 import {
   FITTING_STORE_KEY,
@@ -454,6 +454,49 @@ describe('ControlPanel', () => {
     expect(state.batchStart).not.toBeNull()
     expect(state.batchOwner).toBe('default')
     expect(state.configuration.frame.htLen).toBe(160)
+  })
+
+  it('renders and live-updates the derived frame geometry summary', () => {
+    const { container } = render(<ControlPanel />)
+    const summary = container.querySelector('[data-part="derived-frame-summary"]')
+    expect(summary).not.toBeNull()
+    expect(summary?.textContent).toContain('推导车架几何')
+
+    const expectSummaryMatches = (frame: ReturnType<typeof calculateFit>['frame']) => {
+      const currentSummary = container.querySelector('[data-part="derived-frame-summary"]')
+      expect(currentSummary).not.toBeNull()
+      const metric = (key: string) =>
+        currentSummary?.querySelector(`[data-derived="${key}"]`)?.textContent ?? ''
+      expect(metric('stack')).toContain(formatParameter(frame.stack, 0.1))
+      expect(metric('reach')).toContain(formatParameter(frame.reach, 0.1))
+      expect(metric('ett')).toContain(formatParameter(frame.effectiveTopTube, 0.1))
+      expect(metric('actualTopTube')).toContain(formatParameter(frame.actualTopTube, 0.1))
+      expect(metric('frontCenter')).toContain(formatParameter(frame.frontCenter, 0.1))
+    }
+
+    let expected = cloneConfiguration()
+    expectSummaryMatches(calculateFit(expected).frame)
+
+    const htInput = screen.getByRole('textbox', { name: '头管长度' })
+    fireEvent.focus(htInput)
+    fireEvent.change(htInput, { target: { value: '160' } })
+    expected = withParameter(expected, 'frame.htLen', 160)
+    expectSummaryMatches(calculateFit(expected).frame)
+    fireEvent.blur(htInput)
+
+    const forkInput = screen.getByRole('textbox', { name: '前叉长度（A2C）' })
+    fireEvent.focus(forkInput)
+    fireEvent.change(forkInput, { target: { value: '380' } })
+    expected = withParameter(expected, 'frame.forkLen', 380)
+    expectSummaryMatches(calculateFit(expected).frame)
+    fireEvent.blur(forkInput)
+
+    const downInput = screen.getByRole('textbox', { name: '下管长度' })
+    fireEvent.focus(downInput)
+    fireEvent.change(downInput, { target: { value: '620' } })
+    expected = withParameter(expected, 'frame.downTubeLen', 620)
+    expectSummaryMatches(calculateFit(expected).frame)
+    fireEvent.blur(downInput)
   })
 
   it('updates panel copy cleanly when switching between zh-CN and en', async () => {

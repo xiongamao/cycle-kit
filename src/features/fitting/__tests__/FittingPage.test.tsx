@@ -97,7 +97,7 @@ describe('FittingPage', () => {
     expect(status).toHaveTextContent('车架几何干涉')
     expect(status).not.toHaveTextContent('接触点可及')
     expect(container.querySelector('[data-warning="rear-seat-tube"]')).not.toBeNull()
-    expect(screen.getByText('固定前叉肩高编辑头管')).toBeInTheDocument()
+    expect(screen.getByText('纯机械车架模型')).toBeInTheDocument()
   })
 
   it('shows — for an unreachable knee angle and surfaces the full-cycle hint', () => {

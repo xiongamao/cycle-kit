@@ -22,17 +22,27 @@ export function GhostComparisonLayer({
   showRider,
 }: GhostComparisonLayerProps) {
   const frame = ghostFit.frame
+  const j = frame.junctions
   const rider = ghostFit.rider
   const project = (point: Point) => projectPoint(camera, point)
 
-  const rear = project(frame.rear)
-  const front = project(frame.front)
+  const rear = project(j.rear)
+  const front = project(j.front)
   const bb = project(frame.B)
-  const seatTop = project(frame.seatTop)
-  const seatPostTop = project(frame.seatPostTop)
+  const chainStayBB = project(j.chainStayBB)
+  const chainStayRear = project(j.chainStayRear)
+  const seatStaySeat = project(j.seatStaySeat)
+  const seatTop = project(j.seatTop)
+  const seatPostClamp = project(j.seatPostClamp)
+  const saddleRailDatum = project(j.saddleRailDatum)
   const saddle = project(frame.saddle)
-  const headTop = project(frame.T)
-  const headBottom = project(frame.HB)
+  const headTop = project(j.T)
+  const headBottom = project(j.HB)
+  const topTubeSeat = project(j.topTubeSeat)
+  const topTubeHead = project(j.topTubeHead)
+  const downTubeBB = project(j.downTubeBB)
+  const downTubeHead = project(j.downTubeHead)
+  const forkCrown = project(j.forkCrown)
   const steerTop = project(frame.steerTop)
   const bar = project(frame.bar)
   const hoods = project(frame.hoods)
@@ -71,20 +81,20 @@ export function GhostComparisonLayer({
       <circle data-part="ghost-wheel" cx={rear.x} cy={rear.y} r={wheelRadius} />
       <circle data-part="ghost-wheel" cx={front.x} cy={front.y} r={wheelRadius} />
 
-      <line data-part="ghost-chainstay" x1={bb.x} y1={bb.y} x2={rear.x} y2={rear.y} />
-      <line data-part="ghost-seatstay" x1={seatTop.x} y1={seatTop.y} x2={rear.x} y2={rear.y} />
-      <line data-part="ghost-seat-tube" x1={bb.x} y1={bb.y} x2={seatTop.x} y2={seatTop.y} />
-      <line data-part="ghost-top-tube" x1={seatTop.x} y1={seatTop.y} x2={headTop.x} y2={headTop.y} />
-      <line data-part="ghost-down-tube" x1={bb.x} y1={bb.y} x2={headBottom.x} y2={headBottom.y} />
+      <line data-part="ghost-chainstay" x1={chainStayBB.x} y1={chainStayBB.y} x2={chainStayRear.x} y2={chainStayRear.y} />
+      <line data-part="ghost-seatstay" x1={seatStaySeat.x} y1={seatStaySeat.y} x2={rear.x} y2={rear.y} />
+      <line data-part="ghost-seat-tube" x1={chainStayBB.x} y1={chainStayBB.y} x2={seatTop.x} y2={seatTop.y} />
+      <line data-part="ghost-top-tube" x1={topTubeSeat.x} y1={topTubeSeat.y} x2={topTubeHead.x} y2={topTubeHead.y} />
+      <line data-part="ghost-down-tube" x1={downTubeBB.x} y1={downTubeBB.y} x2={downTubeHead.x} y2={downTubeHead.y} />
       <line data-part="ghost-head-tube" x1={headTop.x} y1={headTop.y} x2={headBottom.x} y2={headBottom.y} />
-      <line data-part="ghost-fork" x1={headBottom.x} y1={headBottom.y} x2={front.x} y2={front.y} />
+      <line data-part="ghost-fork" x1={forkCrown.x} y1={forkCrown.y} x2={front.x} y2={front.y} />
 
       <line x1={headTop.x} y1={headTop.y} x2={steerTop.x} y2={steerTop.y} />
       <line x1={steerTop.x} y1={steerTop.y} x2={bar.x} y2={bar.y} />
       <path data-part="ghost-drop-bar" d={dropBar.combinedPath} />
 
-      <line x1={seatTop.x} y1={seatTop.y} x2={seatPostTop.x} y2={seatPostTop.y} />
-      <line x1={seatPostTop.x} y1={seatPostTop.y} x2={saddle.x} y2={saddle.y} />
+      <line x1={seatTop.x} y1={seatTop.y} x2={seatPostClamp.x} y2={seatPostClamp.y} />
+      <line x1={seatPostClamp.x} y1={seatPostClamp.y} x2={saddleRailDatum.x} y2={saddleRailDatum.y} />
       <line
         data-part="ghost-saddle-rail"
         x1={saddleProfile.railStart.x}

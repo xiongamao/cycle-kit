@@ -37,6 +37,15 @@
     "tabsAriaLabel": "参数分类",
     "spec": "{{stack}} / {{reach}}",
     "footnote": "二维简化模型用于相对比较，不替代专业 Bike Fit。",
+    "derived": {
+      "title": "推导车架几何",
+      "stack": "Stack",
+      "reach": "Reach",
+      "ett": "ETT",
+      "actualTopTube": "Actual TT",
+      "frontCenter": "Front Center",
+      "caption": "由实体管长与角度推导的只读结果。"
+    },
     "tabs": {
       "frame": "车架",
       "setup": "装配",
@@ -246,7 +255,17 @@
     "customTitle": "自定义设定",
     "vsBaseline": "对比 {{name}}",
     "liveBadge": "LIVE",
-    "hudAriaLabel": "派生几何读数",
+    "hud": {
+      "ariaLabel": "派生几何读数",
+      "stack": "STACK",
+      "reach": "REACH",
+      "wheelbase": "WHEELBASE",
+      "frontCenter": "FRONT CENTER",
+      "ett": "ETT",
+      "trail": "TRAIL",
+      "a2c": "前叉肩高",
+      "stemAngle": "STEM ANGLE"
+    },
     "units": {
       "mm": "mm",
       "deg": "°"
@@ -263,18 +282,12 @@
       "armTooClose": "手臂过近：手变位于最小可及半径内",
       "armTooFar": "手臂够不到车把",
       "leg": "腿够不到踏板",
+      "forkInvalid": "前叉长度无效：必须大于前叉 Offset",
+      "downTubeInvalid": "下管长度无效：过短无法闭合前三角",
       "crown": "前胎与前叉肩部干涉",
       "downTube": "前胎与下管干涉",
       "rearSeatTube": "后胎与立管干涉",
       "rearTriangle": "后三角无效：后下叉需大于 BB 下沉"
-    },
-    "chips": {
-      "stack": "STACK",
-      "reach": "REACH",
-      "wheelbase": "WHEELBASE",
-      "trail": "TRAIL",
-      "a2c": "推算前叉肩高",
-      "stemAngle": "STEM ANGLE"
     },
     "toolbar": {
       "ariaLabel": "舞台显示与导出",
@@ -329,8 +342,8 @@
       "body": "实际仰角 =（90° − 头管角）+ 标称角。手变位置由把立与弯把共同算定。"
     },
     "headTube": {
-      "title": "固定前叉肩高编辑头管",
-      "body": "调整头管长度时，模型保持推算前叉肩高（A2C）不变：Stack 与 Reach 沿头管轴线联动，头管底部位置固定。推算 A2C = √(轴向叉长² + Offset²)；当前叉肩低于轮胎或轮胎侵入车架时，会显示几何干涉警告。"
+      "title": "纯机械车架模型",
+      "body": "下管、头管、前叉、立管、后下叉等实体管长与头管角、座管角，再加上统一垫圈总高，共同推导 Stack、Reach、ETT、Front Center 与 Wheelbase。实时视图、对比幽灵、预览与间隙检查共用同一套车架接点，相同配置完全对齐。"
     },
     "angles": {
       "title": "角度与可及性",

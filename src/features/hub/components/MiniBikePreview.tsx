@@ -155,18 +155,28 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
   }, [])
 
   const frame = fit.frame
+  const j = frame.junctions
   const rider = fit.rider
 
   const project = (point: Point) => projectPoint(camera, point)
 
-  const rear = project(frame.rear)
-  const front = project(frame.front)
+  const rear = project(j.rear)
+  const front = project(j.front)
   const bb = project(frame.B)
-  const seatTop = project(frame.seatTop)
-  const seatPostTop = project(frame.seatPostTop)
+  const chainStayBB = project(j.chainStayBB)
+  const chainStayRear = project(j.chainStayRear)
+  const seatStaySeat = project(j.seatStaySeat)
+  const seatTop = project(j.seatTop)
+  const seatPostClamp = project(j.seatPostClamp)
+  const saddleRailDatum = project(j.saddleRailDatum)
   const saddle = project(frame.saddle)
-  const headTop = project(frame.T)
-  const headBottom = project(frame.HB)
+  const headTop = project(j.T)
+  const headBottom = project(j.HB)
+  const topTubeSeat = project(j.topTubeSeat)
+  const topTubeHead = project(j.topTubeHead)
+  const downTubeBB = project(j.downTubeBB)
+  const downTubeHead = project(j.downTubeHead)
+  const forkCrown = project(j.forkCrown)
   const steerTop = project(frame.steerTop)
   const bar = project(frame.bar)
   const hoods = project(frame.hoods)
@@ -258,17 +268,17 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
 
         {/* Frame, fork, cockpit and crank in cobalt blue */}
         <g>
-          <Stroke a={bb} b={rear} width={3} color={FRAME_BLUE} />
-          <Stroke a={seatTop} b={rear} width={2.6} color={FRAME_BLUE} />
-          <Stroke a={bb} b={seatTop} width={3.4} color={FRAME_BLUE} />
-          <Stroke a={bb} b={headBottom} width={3.6} color={FRAME_BLUE} />
-          <Stroke a={seatTop} b={headTop} width={3.2} color={FRAME_BLUE} />
-          <Stroke a={headTop} b={headBottom} width={3.8} color={FRAME_BLUE} />
-          <Stroke a={headBottom} b={front} width={3} color={FRAME_BLUE} />
-          <Stroke a={headTop} b={steerTop} width={2.4} color={FRAME_BLUE} />
-          <Stroke a={steerTop} b={bar} width={3} color={FRAME_BLUE} />
-          <Stroke a={bb} b={pedal} width={3} color={FRAME_BLUE} />
-          <circle cx={headBottom.x} cy={headBottom.y} r={3.6} fill={FRAME_BLUE} />
+          <Stroke a={chainStayBB} b={chainStayRear} width={3} color={FRAME_BLUE} part="preview-chainstay" />
+          <Stroke a={seatStaySeat} b={rear} width={2.6} color={FRAME_BLUE} part="preview-seatstay" />
+          <Stroke a={chainStayBB} b={seatTop} width={3.4} color={FRAME_BLUE} part="preview-seat-tube" />
+          <Stroke a={downTubeBB} b={downTubeHead} width={3.6} color={FRAME_BLUE} part="preview-down-tube" />
+          <Stroke a={topTubeSeat} b={topTubeHead} width={3.2} color={FRAME_BLUE} part="preview-top-tube" />
+          <Stroke a={headTop} b={headBottom} width={3.8} color={FRAME_BLUE} part="preview-head-tube" />
+          <Stroke a={forkCrown} b={front} width={3} color={FRAME_BLUE} part="preview-fork" />
+          <Stroke a={headTop} b={steerTop} width={2.4} color={FRAME_BLUE} part="preview-steerer" />
+          <Stroke a={steerTop} b={bar} width={3} color={FRAME_BLUE} part="preview-stem" />
+          <Stroke a={bb} b={pedal} width={3} color={FRAME_BLUE} part="preview-crank" />
+          <circle data-part="preview-crown" cx={forkCrown.x} cy={forkCrown.y} r={3.6} fill={FRAME_BLUE} />
         </g>
 
         {/* Drop bar and hoods */}
@@ -282,8 +292,8 @@ export function MiniBikePreview({ className }: MiniBikePreviewProps) {
 
         {/* Seatpost and saddle */}
         <g>
-          <Stroke a={seatTop} b={seatPostTop} width={2} color="#93a89f" opacity={0.85} />
-          <Stroke a={seatPostTop} b={saddle} width={2} color="#93a89f" opacity={0.85} />
+          <Stroke a={seatTop} b={seatPostClamp} width={2} color="#93a89f" opacity={0.85} />
+          <Stroke a={seatPostClamp} b={saddleRailDatum} width={2} color="#93a89f" opacity={0.85} />
           <line
             x1={saddleProfile.railStart.x}
             y1={saddleProfile.railStart.y}

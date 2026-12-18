@@ -8,6 +8,7 @@ import {
   cloneConfiguration,
   computeCamera,
   createPresetConfiguration,
+  formatParameter,
   legacyFrameToMechanical,
   neckEndPoint,
   projectPoint,
@@ -197,7 +198,7 @@ describe('FittingStage', () => {
     expectClosePoint(live.end, ghost.end)
   })
 
-  it('anchors the live top tube and down tube on the steering centerline like the ghost layer', () => {
+  it('renders live and ghost top, down, head tubes and fork at exact projected mechanical junctions', () => {
     const { fit } = makeFit()
     const camera = computeCamera(fit, fit, DEFAULT_VIEWBOX)
     const { container } = render(<FittingStage fit={fit} ghostFit={fit} />)
@@ -205,25 +206,43 @@ describe('FittingStage', () => {
     expect(svg).not.toBeNull()
     if (!svg) return
 
+    const j = fit.frame.junctions
     const topTube = tubeEndpoints(svg, 'top-tube')
     const downTube = tubeEndpoints(svg, 'down-tube')
+    const headTube = tubeEndpoints(svg, 'head-tube')
+    const fork = tubeEndpoints(svg, 'fork')
     const ghostTopTube = lineEndpoints(svg, 'ghost-top-tube')
     const ghostDownTube = lineEndpoints(svg, 'ghost-down-tube')
+    const ghostHeadTube = lineEndpoints(svg, 'ghost-head-tube')
+    const ghostFork = lineEndpoints(svg, 'ghost-fork')
 
-    const seatTop = projectPoint(camera, fit.frame.seatTop)
-    const headTop = projectPoint(camera, fit.frame.T)
-    const bb = projectPoint(camera, fit.frame.B)
-    const headBottom = projectPoint(camera, fit.frame.HB)
+    expectClosePoint(topTube.start, projectPoint(camera, j.topTubeSeat))
+    expectClosePoint(topTube.end, projectPoint(camera, j.topTubeHead))
+    expectClosePoint(downTube.start, projectPoint(camera, j.downTubeBB))
+    expectClosePoint(downTube.end, projectPoint(camera, j.downTubeHead))
+    expectClosePoint(headTube.start, projectPoint(camera, j.T))
+    expectClosePoint(headTube.end, projectPoint(camera, j.HB))
+    expectClosePoint(fork.start, projectPoint(camera, j.forkCrown))
+    expectClosePoint(fork.end, projectPoint(camera, j.front))
 
-    expectClosePoint(topTube.start, seatTop)
-    expectClosePoint(topTube.end, headTop)
-    expectClosePoint(downTube.start, bb)
-    expectClosePoint(downTube.end, headBottom)
+    expectClosePoint(ghostTopTube.start, projectPoint(camera, j.topTubeSeat))
+    expectClosePoint(ghostTopTube.end, projectPoint(camera, j.topTubeHead))
+    expectClosePoint(ghostDownTube.start, projectPoint(camera, j.downTubeBB))
+    expectClosePoint(ghostDownTube.end, projectPoint(camera, j.downTubeHead))
+    expectClosePoint(ghostHeadTube.start, projectPoint(camera, j.T))
+    expectClosePoint(ghostHeadTube.end, projectPoint(camera, j.HB))
+    expectClosePoint(ghostFork.start, projectPoint(camera, j.forkCrown))
+    expectClosePoint(ghostFork.end, projectPoint(camera, j.front))
 
+    // Live and ghost endpoints coincide 1:1 at every mechanical junction.
     expectClosePoint(topTube.start, ghostTopTube.start)
     expectClosePoint(topTube.end, ghostTopTube.end)
     expectClosePoint(downTube.start, ghostDownTube.start)
     expectClosePoint(downTube.end, ghostDownTube.end)
+    expectClosePoint(headTube.start, ghostHeadTube.start)
+    expectClosePoint(headTube.end, ghostHeadTube.end)
+    expectClosePoint(fork.start, ghostFork.start)
+    expectClosePoint(fork.end, ghostFork.end)
   })
 
   it('ends the rider neck inside the head perimeter in both live and ghost layers', () => {
@@ -308,12 +327,12 @@ describe('FittingStage', () => {
     expect(svg.querySelectorAll('text')).toHaveLength(0)
   })
 
-  it('shows the implied A2C readout and crown interference warning for a short fork', () => {
+  it('shows the fork A2C readout and crown interference warning for a short fork', () => {
     const { fit } = makeFit()
     const { container, rerender } = render(<FittingStage fit={fit} ghostFit={null} />)
     const a2c = container.querySelector('[data-part="a2c"]')
     expect(a2c).not.toBeNull()
-    expect(a2c?.textContent).toContain('推算前叉肩高')
+    expect(a2c?.textContent).toContain('前叉肩高')
     expect(a2c?.textContent).toContain('370.9')
     expect(container.querySelector('[data-warning]')).toBeNull()
 
@@ -330,6 +349,59 @@ describe('FittingStage', () => {
       '前胎与前叉肩部干涉',
     )
     expect(container.querySelector('[data-part="a2c"] dd')?.className).toContain('text-[#ff8d8d]')
+  })
+
+  it('displays derived mechanical telemetry for front center, ETT and fork A2C', () => {
+    const { fit } = makeFit()
+    const { container } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const hud = container.querySelector('dl[aria-label="派生几何读数"]')
+    expect(hud).not.toBeNull()
+    expect(hud?.textContent).toContain('FRONT CENTER')
+    expect(hud?.textContent).toContain('ETT')
+    expect(hud?.textContent).toContain('前叉肩高')
+    expect(hud?.textContent).toContain('WHEELBASE')
+    expect(hud?.textContent).toContain('TRAIL')
+    expect(container.querySelector('[data-part="hud-front-center"] dd')?.textContent).toContain(
+      formatParameter(fit.frame.frontCenter, 1),
+    )
+    expect(container.querySelector('[data-part="hud-ett"] dd')?.textContent).toContain(
+      formatParameter(fit.frame.effectiveTopTube, 1),
+    )
+    expect(container.querySelector('[data-part="a2c"] dd')?.textContent).toContain(
+      formatParameter(fit.frame.impliedA2C, 0.1),
+    )
+    expect(container.querySelector('[data-part="hud-wheelbase"] dd')?.textContent).toContain(
+      formatParameter(fit.frame.wheelbase, 1),
+    )
+    expect(container.querySelector('[data-part="hud-trail"] dd')?.textContent).toContain(
+      formatParameter(fit.frame.trail, 1),
+    )
+    expect(container.querySelector('[data-part="hud-stem-angle"] dd')?.textContent).toContain(
+      formatParameter(fit.frame.stemPitch, 0.1),
+    )
+  })
+
+  it('surfaces distinct fork-invalid and down-tube-invalid warnings when validity fails', () => {
+    const forkInvalidFit = makeFit((config) => {
+      config.frame.forkLen = 45
+    })
+    expect(forkInvalidFit.fit.frame.clearance.forkValid).toBe(false)
+    const forkView = render(<FittingStage fit={forkInvalidFit.fit} ghostFit={null} />)
+    expect(
+      forkView.container.querySelector('[data-warning="fork-invalid"]')?.textContent,
+    ).toContain('前叉长度无效')
+    expect(forkView.container.querySelector('[data-warning="crown"]')).toBeNull()
+    forkView.unmount()
+
+    const downTubeInvalidFit = makeFit((config) => {
+      config.frame.downTubeLen = 400
+    })
+    expect(downTubeInvalidFit.fit.frame.clearance.downTubeValid).toBe(false)
+    const downTubeView = render(<FittingStage fit={downTubeInvalidFit.fit} ghostFit={null} />)
+    expect(
+      downTubeView.container.querySelector('[data-warning="down-tube-invalid"]')?.textContent,
+    ).toContain('下管长度无效')
+    expect(downTubeView.container.querySelector('[data-warning="down-tube"]')).toBeNull()
   })
 
   it('surfaces separate down-tube, rear seat-tube and rear-triangle warnings', () => {

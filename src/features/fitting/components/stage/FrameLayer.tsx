@@ -67,12 +67,13 @@ const f = (value: number): string => value.toFixed(1)
 
 export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
   const frame = fit.frame
+  const j = frame.junctions
   const project = (point: Point) => projectPoint(camera, point)
 
-  const seatTop = project(frame.seatTop)
-  const seatPostTop = project(frame.seatPostTop)
-  const saddle = project(frame.saddle)
-  const headBottom = project(frame.HB)
+  const seatTop = project(j.seatTop)
+  const seatPostClamp = project(j.seatPostClamp)
+  const saddleRailDatum = project(j.saddleRailDatum)
+  const forkCrown = project(j.forkCrown)
   const stemBase = project(frame.stemBase)
   const hoods = project(frame.hoods)
   const frameFill = `url(#${ids.frameGradient})`
@@ -84,8 +85,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
   const seatpostStroke = PHYSICAL_DIMS.seatpostWidth * camera.scale
   const saddleRailStroke = Math.max(0.5, 3 * camera.scale)
   const steererLength = Math.hypot(
-    frame.T.x - frame.steerTop.x,
-    frame.T.y - frame.steerTop.y,
+    frame.steerTop.x - j.T.x,
+    frame.steerTop.y - j.T.y,
   )
   const hoodScale = (value: number): number => (value * camera.scale) / 0.48
   const hx = hoods.x
@@ -96,8 +97,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
     <g data-layer="frame">
       <g filter={`url(#${ids.frameShadow})`}>
         <TaperedTube
-          a={frame.B}
-          b={frame.rear}
+          a={j.chainStayBB}
+          b={j.chainStayRear}
           widthA={PHYSICAL_DIMS.chainstayStartMm}
           widthB={PHYSICAL_DIMS.chainstayEndMm}
           camera={camera}
@@ -105,8 +106,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           part="chainstay"
         />
         <TaperedTube
-          a={frame.seatTop}
-          b={frame.rear}
+          a={j.seatStaySeat}
+          b={j.rear}
           widthA={PHYSICAL_DIMS.seatstayStartMm}
           widthB={PHYSICAL_DIMS.seatstayEndMm}
           camera={camera}
@@ -114,8 +115,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           part="seatstay"
         />
         <TaperedTube
-          a={frame.B}
-          b={frame.seatTop}
+          a={j.chainStayBB}
+          b={j.seatTop}
           widthA={PHYSICAL_DIMS.seatTubeStartMm}
           widthB={PHYSICAL_DIMS.seatTubeEndMm}
           camera={camera}
@@ -123,8 +124,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           part="seat-tube"
         />
         <TaperedTube
-          a={frame.B}
-          b={frame.HB}
+          a={j.downTubeBB}
+          b={j.downTubeHead}
           widthA={PHYSICAL_DIMS.downTubeStartMm}
           widthB={PHYSICAL_DIMS.downTubeEndMm}
           camera={camera}
@@ -132,8 +133,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           part="down-tube"
         />
         <TaperedTube
-          a={frame.seatTop}
-          b={frame.T}
+          a={j.topTubeSeat}
+          b={j.topTubeHead}
           widthA={PHYSICAL_DIMS.topTubeStartMm}
           widthB={PHYSICAL_DIMS.topTubeEndMm}
           camera={camera}
@@ -141,8 +142,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           part="top-tube"
         />
         <TaperedTube
-          a={frame.T}
-          b={frame.HB}
+          a={j.T}
+          b={j.HB}
           widthA={PHYSICAL_DIMS.headTubeStartMm}
           widthB={PHYSICAL_DIMS.headTubeEndMm}
           camera={camera}
@@ -150,8 +151,8 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
           part="head-tube"
         />
         <TaperedTube
-          a={frame.HB}
-          b={frame.front}
+          a={j.forkCrown}
+          b={j.front}
           widthA={PHYSICAL_DIMS.forkBladeStartMm}
           widthB={PHYSICAL_DIMS.forkBladeEndMm}
           camera={camera}
@@ -160,14 +161,14 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
         />
         <circle
           data-part="crown"
-          cx={headBottom.x}
-          cy={headBottom.y}
+          cx={forkCrown.x}
+          cy={forkCrown.y}
           r={PHYSICAL_DIMS.crownRadius * camera.scale}
           fill="#338ced"
         />
         {steererLength >= 1e-6 ? (
           <TaperedTube
-            a={frame.T}
+            a={j.T}
             b={frame.steerTop}
             widthA={PHYSICAL_DIMS.steererStartMm}
             widthB={PHYSICAL_DIMS.steererEndMm}
@@ -209,17 +210,17 @@ export function FrameLayer({ fit, camera, ids }: FrameLayerProps) {
       <line
         x1={seatTop.x}
         y1={seatTop.y}
-        x2={seatPostTop.x}
-        y2={seatPostTop.y}
+        x2={seatPostClamp.x}
+        y2={seatPostClamp.y}
         stroke="#9ab0a7"
         strokeWidth={seatpostStroke}
         strokeLinecap="round"
       />
       <line
-        x1={seatPostTop.x}
-        y1={seatPostTop.y}
-        x2={saddle.x}
-        y2={saddle.y}
+        x1={seatPostClamp.x}
+        y1={seatPostClamp.y}
+        x2={saddleRailDatum.x}
+        y2={saddleRailDatum.y}
         stroke="#9ab0a7"
         strokeWidth={seatpostStroke}
         strokeLinecap="round"

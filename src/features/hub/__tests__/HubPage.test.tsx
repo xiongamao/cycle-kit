@@ -201,6 +201,45 @@ describe('HubPage', () => {
     expect(saddle?.getAttribute('d')).toBe(expectedSaddle.outlinePath)
   })
 
+  it('renders MiniBikePreview frame tubes at exact projected mechanical junctions', () => {
+    const { container } = render(<MiniBikePreview />)
+    const svg = container.querySelector('svg')
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    const fit = calculateFit(createPresetConfiguration('madrid-510'))
+    const camera = computeCamera(fit, null, { width: 560, height: 360 })
+    const j = fit.frame.junctions
+    const expectLine = (
+      part: string,
+      start: { x: number; y: number },
+      end: { x: number; y: number },
+    ) => {
+      const line = svg.querySelector(`[data-part="${part}"]`)
+      expect(line, part).not.toBeNull()
+      if (!line) return
+      const expectedStart = projectPoint(camera, start)
+      const expectedEnd = projectPoint(camera, end)
+      expect(Number(line.getAttribute('x1')), `${part}.x1`).toBeCloseTo(expectedStart.x, 6)
+      expect(Number(line.getAttribute('y1')), `${part}.y1`).toBeCloseTo(expectedStart.y, 6)
+      expect(Number(line.getAttribute('x2')), `${part}.x2`).toBeCloseTo(expectedEnd.x, 6)
+      expect(Number(line.getAttribute('y2')), `${part}.y2`).toBeCloseTo(expectedEnd.y, 6)
+    }
+
+    expectLine('preview-top-tube', j.topTubeSeat, j.topTubeHead)
+    expectLine('preview-down-tube', j.downTubeBB, j.downTubeHead)
+    expectLine('preview-head-tube', j.T, j.HB)
+    expectLine('preview-fork', j.forkCrown, j.front)
+    expectLine('preview-seat-tube', j.chainStayBB, j.seatTop)
+    expectLine('preview-chainstay', j.chainStayBB, j.chainStayRear)
+    expectLine('preview-seatstay', j.seatStaySeat, j.rear)
+
+    const crown = svg.querySelector('[data-part="preview-crown"]')
+    const expectedCrown = projectPoint(camera, j.forkCrown)
+    expect(Number(crown?.getAttribute('cx'))).toBeCloseTo(expectedCrown.x, 6)
+    expect(Number(crown?.getAttribute('cy'))).toBeCloseTo(expectedCrown.y, 6)
+  })
+
   it('prefixes SVG defs ids per mounted preview to avoid collisions', () => {
     const { container } = render(
       <>

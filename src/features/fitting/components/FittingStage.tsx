@@ -258,10 +258,10 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
       })
     : t('stage.customTitle')
 
-  const stackValue = formatParameter(fit.frame.T.y, 0.1)
-  const reachValue = formatParameter(fit.frame.T.x, 0.1)
-  const stackDelta = ghostFit ? fit.frame.T.y - ghostFit.frame.T.y : null
-  const reachDelta = ghostFit ? fit.frame.T.x - ghostFit.frame.T.x : null
+  const stackValue = formatParameter(fit.frame.stack, 0.1)
+  const reachValue = formatParameter(fit.frame.reach, 0.1)
+  const stackDelta = ghostFit ? fit.frame.stack - ghostFit.frame.stack : null
+  const reachDelta = ghostFit ? fit.frame.reach - ghostFit.frame.reach : null
 
   const dragPillText = activeDrag
     ? activeDrag.handle === 'saddle'
@@ -306,8 +306,14 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
     })
   }
   if (!fit.rider.legOK) warningItems.push({ key: 'leg', text: t('stage.warnings.leg') })
-  if (!clearance.crownOK) warningItems.push({ key: 'crown', text: t('stage.warnings.crown') })
-  if (!clearance.downTubeOK) {
+  if (!clearance.forkValid) {
+    warningItems.push({ key: 'fork-invalid', text: t('stage.warnings.forkInvalid') })
+  } else if (!clearance.crownOK) {
+    warningItems.push({ key: 'crown', text: t('stage.warnings.crown') })
+  }
+  if (!clearance.downTubeValid) {
+    warningItems.push({ key: 'down-tube-invalid', text: t('stage.warnings.downTubeInvalid') })
+  } else if (!clearance.downTubeOK) {
     warningItems.push({ key: 'down-tube', text: t('stage.warnings.downTube') })
   }
   if (!clearance.rearSeatTubeOK) {
@@ -347,7 +353,7 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
         <dl className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-semibold tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.stack')}
+              {t('stage.hud.stack')}
             </dt>
             <dd className="tabular-nums font-mono text-sm font-semibold text-stage-ink">
               {stackValue}
@@ -367,7 +373,7 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
           <span className="hidden h-4 w-px bg-stage-muted/20 sm:block" aria-hidden="true" />
           <div className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-semibold tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.reach')}
+              {t('stage.hud.reach')}
             </dt>
             <dd className="tabular-nums font-mono text-sm font-semibold text-stage-ink">
               {reachValue}
@@ -434,26 +440,48 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
         </div>
 
         <dl
-          aria-label={t('stage.hudAriaLabel')}
+          aria-label={t('stage.hud.ariaLabel')}
           className="flex flex-wrap items-center gap-x-4 gap-y-1"
         >
-          <div className="flex items-baseline gap-1.5">
+          <div data-part="hud-wheelbase" className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.wheelbase')}
+              {t('stage.hud.wheelbase')}
             </dt>
             <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
-              {formatParameter(fit.metrics.wheelbase, 1)}
+              {formatParameter(fit.frame.wheelbase, 1)}
               <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
                 {t('stage.units.mm')}
               </span>
             </dd>
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div data-part="hud-front-center" className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.trail')}
+              {t('stage.hud.frontCenter')}
             </dt>
             <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
-              {formatParameter(fit.metrics.trail, 1)}
+              {formatParameter(fit.frame.frontCenter, 1)}
+              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
+                {t('stage.units.mm')}
+              </span>
+            </dd>
+          </div>
+          <div data-part="hud-ett" className="flex items-baseline gap-1.5">
+            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
+              {t('stage.hud.ett')}
+            </dt>
+            <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
+              {formatParameter(fit.frame.effectiveTopTube, 1)}
+              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
+                {t('stage.units.mm')}
+              </span>
+            </dd>
+          </div>
+          <div data-part="hud-trail" className="flex items-baseline gap-1.5">
+            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
+              {t('stage.hud.trail')}
+            </dt>
+            <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
+              {formatParameter(fit.frame.trail, 1)}
               <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
                 {t('stage.units.mm')}
               </span>
@@ -461,7 +489,7 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
           </div>
           <div data-part="a2c" className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.a2c')}
+              {t('stage.hud.a2c')}
             </dt>
             <dd
               className={cn(
@@ -475,12 +503,12 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
               </span>
             </dd>
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div data-part="hud-stem-angle" className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
-              {t('stage.chips.stemAngle')}
+              {t('stage.hud.stemAngle')}
             </dt>
             <dd className="tabular-nums font-mono text-[11px] font-semibold leading-none text-stage-ink">
-              {formatParameter(fit.metrics.stemPitch, 0.1)}
+              {formatParameter(fit.frame.stemPitch, 0.1)}
               <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
                 {t('stage.units.deg')}
               </span>

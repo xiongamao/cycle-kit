@@ -16,6 +16,7 @@ import type {
   ControlGroupKey,
   ControlSectionDescriptor,
   ControlSectionId,
+  FrameGeometry,
 } from '@/features/fitting/domain'
 import { useFittingStore } from '@/features/fitting/store/useFittingStore'
 import { cn } from '@/lib/cn'
@@ -51,7 +52,50 @@ const PRESET_OPTIONS = FRAME_PRESETS.map((preset) => {
   }
 })
 
-function SectionControls({ section }: { section: ControlSectionDescriptor }) {
+function DerivedFrameSummary({ frame }: { frame: FrameGeometry }) {
+  const { t } = useTranslation('fitting')
+  const metrics = [
+    { key: 'stack', labelKey: 'panel.derived.stack', value: frame.stack },
+    { key: 'reach', labelKey: 'panel.derived.reach', value: frame.reach },
+    { key: 'ett', labelKey: 'panel.derived.ett', value: frame.effectiveTopTube },
+    { key: 'actualTopTube', labelKey: 'panel.derived.actualTopTube', value: frame.actualTopTube },
+    { key: 'frontCenter', labelKey: 'panel.derived.frontCenter', value: frame.frontCenter },
+  ] as const
+
+  return (
+    <div
+      data-part="derived-frame-summary"
+      className="mt-4 rounded-xl border border-line bg-surface-soft/70 px-3 py-2.5"
+    >
+      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+        {t('panel.derived.title')}
+      </p>
+      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+        {metrics.map((metric) => (
+          <div key={metric.key} className="flex items-baseline justify-between gap-2">
+            <dt className="text-[11px] text-muted">{t(metric.labelKey)}</dt>
+            <dd
+              data-derived={metric.key}
+              className="tabular-nums font-mono text-[11px] font-semibold text-ink"
+            >
+              {formatParameter(metric.value, 0.1)}
+              <span className="ml-0.5 text-[10px] font-medium text-muted">mm</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-[10px] leading-snug text-muted">{t('panel.derived.caption')}</p>
+    </div>
+  )
+}
+
+function SectionControls({
+  section,
+  derivedFrame,
+}: {
+  section: ControlSectionDescriptor
+  derivedFrame: FrameGeometry
+}) {
   const { t } = useTranslation('fitting')
   const groups = groupControls(section.controls)
 
@@ -63,6 +107,8 @@ function SectionControls({ section }: { section: ControlSectionDescriptor }) {
       <p className="mt-1 text-[12px] leading-relaxed text-muted">
         {t(`sections.${section.id}.description`)}
       </p>
+
+      {section.id === 'frame' ? <DerivedFrameSummary frame={derivedFrame} /> : null}
 
       <div className="mt-4 space-y-5">
         {groups.map((group) => {
@@ -214,7 +260,7 @@ export function ControlPanel({ className }: ControlPanelProps = {}) {
             value={section.id}
             className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5"
           >
-            <SectionControls section={section} />
+            <SectionControls section={section} derivedFrame={derivedFrame} />
           </TabsContent>
         ))}
       </Tabs>

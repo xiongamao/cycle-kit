@@ -37,6 +37,15 @@
     "tabsAriaLabel": "Parameter sections",
     "spec": "{{stack}} / {{reach}}",
     "footnote": "A simplified 2D model for relative comparison; it is not a substitute for a professional bike fit.",
+    "derived": {
+      "title": "Derived frame geometry",
+      "stack": "Stack",
+      "reach": "Reach",
+      "ett": "ETT",
+      "actualTopTube": "Actual TT",
+      "frontCenter": "Front Center",
+      "caption": "Read-only outputs derived from physical tubes and angles."
+    },
     "tabs": {
       "frame": "Frame",
       "setup": "Setup",
@@ -246,7 +255,17 @@
     "customTitle": "Custom setup",
     "vsBaseline": "vs {{name}}",
     "liveBadge": "LIVE",
-    "hudAriaLabel": "Derived geometry readouts",
+    "hud": {
+      "ariaLabel": "Derived geometry readouts",
+      "stack": "STACK",
+      "reach": "REACH",
+      "wheelbase": "WHEELBASE",
+      "frontCenter": "FRONT CENTER",
+      "ett": "ETT",
+      "trail": "TRAIL",
+      "a2c": "FORK A2C",
+      "stemAngle": "STEM ANGLE"
+    },
     "units": {
       "mm": "mm",
       "deg": "°"
@@ -263,18 +282,12 @@
       "armTooClose": "Arms too close — hoods inside minimum reach",
       "armTooFar": "Arms can't reach the hoods",
       "leg": "Legs can't reach the pedals",
+      "forkInvalid": "Invalid fork length: must exceed fork offset",
+      "downTubeInvalid": "Invalid down tube: too short to close the front triangle",
       "crown": "Front tire interferes with the fork crown",
       "downTube": "Front tire interferes with the down tube",
       "rearSeatTube": "Rear tire interferes with the seat tube",
       "rearTriangle": "Invalid rear triangle: chainstay must exceed BB drop"
-    },
-    "chips": {
-      "stack": "STACK",
-      "reach": "REACH",
-      "wheelbase": "WHEELBASE",
-      "trail": "TRAIL",
-      "a2c": "A2C",
-      "stemAngle": "STEM ANGLE"
     },
     "toolbar": {
       "ariaLabel": "Stage display and export",
@@ -329,8 +342,8 @@
       "body": "Actual rise = (90° − head tube angle) + nominal stem angle. Hood position is calculated from both stem and bar."
     },
     "headTube": {
-      "title": "Fixed-crown head-tube editing",
-      "body": "Changing head-tube length holds the implied fork axle-to-crown (A2C) constant: Stack and Reach move together along the steering axis while the head-tube base stays fixed. Implied A2C = √(axial fork length² + offset²); a crown below the tire or tire intrusion into the frame raises a geometry warning."
+      "title": "Pure mechanical frame model",
+      "body": "Physical tubes (down tube, head tube, fork, seat tube, chainstay) and angles (head tube, seat tube) plus the unified spacer stack drive every derived value: Stack, Reach, ETT, Front Center and Wheelbase. Live, ghost, preview and clearance checks share the same frame junctions, so identical configurations align 1:1."
     },
     "angles": {
       "title": "Angles and reachability",
