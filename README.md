@@ -13,6 +13,7 @@ A local-first, zero-backend cycling workbench connecting mechanical frame geomet
 ![Vite 8](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6?logo=typescript&logoColor=white)
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 
 **[Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[Open Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)**
 
@@ -138,3 +139,9 @@ This repository ships with [.github/workflows/deploy.yml](.github/workflows/depl
 ## Disclaimer
 
 Fitting Studio uses a simplified 2D mechanical and kinematic model designed for relative geometry comparison and fit exploration. It is not a substitute for an in-person professional bike fit.
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE) © 2026 XiongAmao.

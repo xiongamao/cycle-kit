@@ -13,6 +13,7 @@
 ![Vite 8](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6?logo=typescript&logoColor=white)
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 
 **[在线体验 Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[进入 Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)**
 
@@ -138,3 +139,9 @@ const fit = calculateFit(config)
 ## 免责声明
 
 Fitting Studio 采用二维简化机械与人体运动学模型，适用于车架几何对比、配件变更预演和相对姿态参考，不能替代线下专业 Bike Fit 评估。
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源 © 2026 XiongAmao。
