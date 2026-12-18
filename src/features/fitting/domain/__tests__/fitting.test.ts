@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CONTROL_SECTIONS,
   FRAME_PRESETS,
+  applyInteractiveParameter,
   calculateFit,
   clampParameter,
   cloneConfiguration,
@@ -9,7 +10,9 @@ import {
   createPresetConfiguration,
   formatParameter,
   getControl,
+  getCoupledHeadTubeBounds,
   getParameter,
+  pointToSegmentDistance,
   saddlePlacementFromPoint,
   setParameter,
   torsoAngleFromPoint,
@@ -189,7 +192,7 @@ describe('fitting domain', () => {
     expect(getControl('frame.stack')).toMatchObject({ min: 470, max: 620, step: 0.1, unit: 'mm' })
     expect(getControl('drivetrain.crankLen')?.options).toEqual([165, 170, 172.5, 175])
     expect(getControl('frame.seatTube')?.hasNote).toBe(true)
-    expect(getControl('frame.htLen')?.hasNote).toBeUndefined()
+    expect(getControl('frame.htLen')?.hasNote).toBe(true)
 
     expect(clampParameter('frame.stack', 999)).toBe(620)
     expect(clampParameter('frame.stack', 560.7000122070312)).toBe(560.7)
@@ -199,6 +202,267 @@ describe('fitting domain', () => {
     expect(formatParameter(522, 1)).toBe('522')
     expect(formatParameter(172.5, 0.5)).toBe('172.5')
     expect(formatParameter(165, 0.5)).toBe('165')
+  })
+
+  it('derives implied A2C and three-zone tire clearances for the default frame', () => {
+    const fit = calculateFit(cloneConfiguration())
+    const { clearance } = fit.frame
+    expect(fit.frame.axialForkLength).toBeCloseTo(368.12, 2)
+    expect(fit.frame.impliedA2C).toBeCloseTo(370.86, 2)
+    expect(fit.frame.impliedA2C).toBeCloseTo(370.8638, 3)
+    expect(clearance.crownBelowAxle).toBe(false)
+    expect(clearance.crownClearance).toBeCloseTo(30.86, 2)
+    expect(clearance.crownOK).toBe(true)
+    expect(clearance.downTubeClearance).toBeCloseTo(10.11, 2)
+    expect(clearance.downTubeOK).toBe(true)
+    expect(clearance.rearSeatTubeClearance).toBeCloseTo(25.69, 2)
+    expect(clearance.rearSeatTubeOK).toBe(true)
+    expect(clearance.rearTriangleValid).toBe(true)
+    expect(clearance.frameOK).toBe(true)
+  })
+
+  it('computes point-to-segment distances and handles degenerate segments safely', () => {
+    expect(pointToSegmentDistance({ x: 3, y: 4 }, { x: 0, y: 0 }, { x: 0, y: 0 })).toBe(5)
+    expect(pointToSegmentDistance({ x: 2, y: 3 }, { x: 0, y: 0 }, { x: 4, y: 0 })).toBe(3)
+    expect(pointToSegmentDistance({ x: -3, y: 4 }, { x: 0, y: 0 }, { x: 4, y: 0 })).toBe(5)
+    expect(pointToSegmentDistance({ x: 7, y: 0 }, { x: 0, y: 0 }, { x: 4, y: 0 })).toBe(3)
+  })
+
+  it('flags crown interference for a literal htLen=152 while leaving stack and reach untouched', () => {
+    const configuration = withParameter(cloneConfiguration(), 'frame.htLen', 152)
+    expect(configuration.frame.stack).toBe(522)
+    expect(configuration.frame.reach).toBe(390)
+    const fit = calculateFit(configuration)
+    expect(fit.frame.impliedA2C).toBeCloseTo(339.12, 2)
+    expect(fit.frame.clearance.crownBelowAxle).toBe(false)
+    expect(fit.frame.clearance.crownClearance).toBeCloseTo(-0.88, 2)
+    expect(fit.frame.clearance.crownOK).toBe(false)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+  })
+
+  it('never passes crown clearance when the head tube extends past the axle axis', () => {
+    const configuration = cloneConfiguration()
+    configuration.frame.htLen = 520
+    const fit = calculateFit(configuration)
+    expect(fit.frame.axialForkLength).toBeLessThan(0)
+    expect(fit.frame.clearance.crownBelowAxle).toBe(true)
+    expect(fit.frame.clearance.crownClearance).toBeLessThan(0)
+    expect(fit.frame.clearance.crownOK).toBe(false)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+  })
+
+  it('uses radial crown clearance, vertical crownBelowAxle and axialForkValid semantics', () => {
+    const wheelRadius = 340
+    const defaultConfig = cloneConfiguration()
+    const defaultFit = calculateFit(defaultConfig)
+    const longHeadTubeFit = calculateFit(withParameter(defaultConfig, 'frame.htLen', 152))
+
+    const pastAxleConfig = cloneConfiguration()
+    pastAxleConfig.frame.htLen = 520
+    const pastAxleFit = calculateFit(pastAxleConfig)
+
+    const axisLength = defaultFit.frame.axialForkLength + defaultConfig.frame.htLen
+    const belowAxleConfig = cloneConfiguration()
+    belowAxleConfig.frame.htLen = axisLength - 5
+    const belowAxleFit = calculateFit(belowAxleConfig)
+
+    const cases = [defaultFit, longHeadTubeFit, pastAxleFit, belowAxleFit]
+    for (const fit of cases) {
+      expect(fit.frame.clearance.crownClearance).toBeCloseTo(
+        fit.frame.impliedA2C - wheelRadius,
+        10,
+      )
+      expect(fit.frame.clearance.crownBelowAxle).toBe(fit.frame.HB.y <= fit.frame.front.y)
+      expect(fit.frame.clearance.axialForkValid).toBe(fit.frame.axialForkLength > 0)
+      expect(fit.frame.clearance.crownOK).toBe(
+        fit.frame.clearance.axialForkValid &&
+          !fit.frame.clearance.crownBelowAxle &&
+          fit.frame.clearance.crownClearance >= 0,
+      )
+    }
+
+    expect(defaultFit.frame.clearance.axialForkValid).toBe(true)
+    expect(defaultFit.frame.clearance.crownBelowAxle).toBe(false)
+    expect(defaultFit.frame.clearance.crownOK).toBe(true)
+
+    // Between the tire limit and the axle plane the radial gap fails first.
+    expect(longHeadTubeFit.frame.clearance.axialForkValid).toBe(true)
+    expect(longHeadTubeFit.frame.clearance.crownBelowAxle).toBe(false)
+    expect(longHeadTubeFit.frame.clearance.crownClearance).toBeCloseTo(-0.88, 2)
+    expect(longHeadTubeFit.frame.clearance.crownOK).toBe(false)
+
+    // Past the axle axis the crown is below the axle and axialForkValid fails.
+    expect(pastAxleFit.frame.axialForkLength).toBeLessThanOrEqual(0)
+    expect(pastAxleFit.frame.clearance.axialForkValid).toBe(false)
+    expect(pastAxleFit.frame.clearance.crownBelowAxle).toBe(true)
+    expect(pastAxleFit.frame.clearance.crownClearance).toBeCloseTo(
+      pastAxleFit.frame.impliedA2C - wheelRadius,
+      10,
+    )
+    expect(pastAxleFit.frame.clearance.crownOK).toBe(false)
+
+    // Still above the axle axis (axialForkLength > 0), but HB sits below the axle plane.
+    expect(belowAxleFit.frame.axialForkLength).toBeCloseTo(5, 6)
+    expect(belowAxleFit.frame.clearance.axialForkValid).toBe(true)
+    expect(belowAxleFit.frame.HB.y).toBeLessThanOrEqual(belowAxleFit.frame.front.y)
+    expect(belowAxleFit.frame.clearance.crownBelowAxle).toBe(true)
+    expect(belowAxleFit.frame.clearance.crownOK).toBe(false)
+  })
+
+  it('flags down-tube front-tire interference for a steep, short front end', () => {
+    const configuration = cloneConfiguration()
+    configuration.frame.stack = 510
+    configuration.frame.reach = 350
+    configuration.frame.hta = 76
+    configuration.frame.bbDrop = 60
+    configuration.frame.htLen = 100
+    configuration.frame.forkRake = 40
+    const fit = calculateFit(configuration)
+    expect(fit.frame.clearance.crownClearance).toBeCloseTo(35.88, 2)
+    expect(fit.frame.clearance.crownOK).toBe(true)
+    expect(fit.frame.clearance.downTubeClearance).toBeCloseTo(-7.23, 2)
+    expect(fit.frame.clearance.downTubeOK).toBe(false)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+  })
+
+  it('flags rear seat-tube interference for a slack seat angle and deep BB drop', () => {
+    const configuration = cloneConfiguration()
+    configuration.frame.cs = 390
+    configuration.frame.bbDrop = 90
+    configuration.frame.sta = 70
+    const fit = calculateFit(configuration)
+    expect(fit.frame.clearance.crownOK).toBe(true)
+    expect(fit.frame.clearance.rearSeatTubeClearance).toBeCloseTo(-14.19, 2)
+    expect(fit.frame.clearance.rearSeatTubeOK).toBe(false)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+  })
+
+  it('flags an invalid rear triangle when chainstay does not exceed BB drop', () => {
+    const configuration = cloneConfiguration()
+    configuration.frame.cs = 60
+    configuration.frame.bbDrop = 70
+    const fit = calculateFit(configuration)
+    expect(fit.frame.clearance.rearTriangleValid).toBe(false)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+  })
+
+  it('reproduces literal A2C and clearance values for every frame preset', () => {
+    const expected = {
+      'madrid-470': {
+        impliedA2C: 376.5704,
+        crownClearance: 36.5704,
+        downTubeClearance: 18.6957,
+        rearSeatTubeClearance: 28.6721,
+      },
+      'madrid-490': {
+        impliedA2C: 370.6331,
+        crownClearance: 30.6331,
+        downTubeClearance: 11.4542,
+        rearSeatTubeClearance: 27.1951,
+      },
+      'madrid-510': {
+        impliedA2C: 370.6557,
+        crownClearance: 30.6557,
+        downTubeClearance: 9.9978,
+        rearSeatTubeClearance: 25.6901,
+      },
+      'madrid-530': {
+        impliedA2C: 370.5895,
+        crownClearance: 30.5895,
+        downTubeClearance: 9.2262,
+        rearSeatTubeClearance: 22.5967,
+      },
+      'rc500-m': {
+        impliedA2C: 388.861,
+        crownClearance: 48.861,
+        downTubeClearance: 26.6951,
+        rearSeatTubeClearance: 42.052,
+      },
+    } as const
+
+    for (const preset of FRAME_PRESETS) {
+      const fit = calculateFit(createPresetConfiguration(preset.id))
+      const target = expected[preset.id as keyof typeof expected]
+      expect(fit.frame.impliedA2C, preset.id).toBeCloseTo(target.impliedA2C, 3)
+      expect(fit.frame.clearance.crownClearance, preset.id).toBeCloseTo(target.crownClearance, 3)
+      expect(fit.frame.clearance.downTubeClearance, preset.id).toBeCloseTo(
+        target.downTubeClearance,
+        3,
+      )
+      expect(fit.frame.clearance.rearSeatTubeClearance, preset.id).toBeCloseTo(
+        target.rearSeatTubeClearance,
+        3,
+      )
+      expect(fit.frame.clearance.frameOK, preset.id).toBe(true)
+    }
+  })
+
+  it('computes coupled head-tube bounds per preset while literal helpers stay uncoupled', () => {
+    const cases = [
+      [cloneConfiguration(), 220],
+      [createPresetConfiguration('madrid-470'), 180],
+      [createPresetConfiguration('madrid-490'), 218],
+      [createPresetConfiguration('madrid-510'), 220],
+      [createPresetConfiguration('madrid-530'), 220],
+      [createPresetConfiguration('rc500-m'), 208],
+    ] as const
+
+    for (const [configuration, expectedMax] of cases) {
+      const bounds = getCoupledHeadTubeBounds(configuration)
+      expect(bounds.min).toBe(100)
+      expect(bounds.max).toBe(expectedMax)
+    }
+
+    // Literal setters do not couple stack/reach.
+    const literal = withParameter(cloneConfiguration(), 'frame.htLen', 220)
+    expect(literal.frame.htLen).toBe(220)
+    expect(literal.frame.stack).toBe(522)
+    expect(literal.frame.reach).toBe(390)
+    const patched = cloneConfiguration()
+    setParameter(patched, 'frame.htLen', 220)
+    expect(patched.frame.stack).toBe(522)
+    expect(patched.frame.reach).toBe(390)
+  })
+
+  it('couples Stack and Reach when interactively editing head-tube length at fixed crown', () => {
+    const before = calculateFit(cloneConfiguration())
+    const next = applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 160)
+    expect(next.frame.htLen).toBe(160)
+    expect(next.frame.stack).toBe(560.1)
+    expect(next.frame.reach).toBe(378)
+
+    const after = calculateFit(next)
+    expect(
+      Math.hypot(after.frame.HB.x - before.frame.HB.x, after.frame.HB.y - before.frame.HB.y),
+    ).toBeLessThanOrEqual(0.08)
+    expect(Math.abs(after.frame.front.x - before.frame.front.x)).toBeLessThanOrEqual(0.08)
+    expect(Math.abs(after.metrics.wheelbase - before.metrics.wheelbase)).toBeLessThanOrEqual(0.08)
+    expect(Math.abs(after.metrics.trail - before.metrics.trail)).toBeLessThanOrEqual(0.08)
+    expect(Math.abs(after.frame.impliedA2C - before.frame.impliedA2C)).toBeLessThanOrEqual(0.08)
+    expect(after.frame.clearance.frameOK).toBe(true)
+  })
+
+  it('clamps interactive htLen edits to coupled bounds and leaves other paths literal', () => {
+    expect(applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 999).frame.htLen).toBe(
+      220,
+    )
+    expect(applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 50).frame.htLen).toBe(100)
+    const madrid470 = createPresetConfiguration('madrid-470')
+    expect(applyInteractiveParameter(madrid470, 'frame.htLen', 999).frame.htLen).toBe(180)
+    expect(applyInteractiveParameter(madrid470, 'frame.htLen', 999).frame.stack).toBe(575.1)
+
+    const literalStack = applyInteractiveParameter(
+      applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 160),
+      'frame.reach',
+      400,
+    )
+    expect(literalStack.frame.htLen).toBe(160)
+    expect(literalStack.frame.stack).toBe(560.1)
+    expect(literalStack.frame.reach).toBe(400)
+
+    const nan = applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', Number.NaN)
+    expect(nan).toEqual(cloneConfiguration())
+    expect(nan).not.toBe(cloneConfiguration())
   })
 
   it('unknown preset ids fall back to an independent default configuration', () => {

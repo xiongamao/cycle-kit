@@ -9,6 +9,7 @@ import {
   createPresetConfiguration,
   neckEndPoint,
   projectPoint,
+  withParameter,
 } from '@/features/fitting/domain'
 import type { BikeConfiguration } from '@/features/fitting/domain'
 import i18n from '@/i18n'
@@ -290,6 +291,64 @@ describe('FittingStage', () => {
     fireEvent.click(screen.getByRole('button', { name: '标注' }))
     expect(useFittingStore.getState().layers.showAnnotations).toBe(false)
     expect(svg.querySelectorAll('text')).toHaveLength(0)
+  })
+
+  it('shows the implied A2C readout and crown/down-tube interference warnings', () => {
+    const { fit } = makeFit()
+    const { container, rerender } = render(<FittingStage fit={fit} ghostFit={null} />)
+    const a2c = container.querySelector('[data-part="a2c"]')
+    expect(a2c).not.toBeNull()
+    expect(a2c?.textContent).toContain('推算前叉肩高')
+    expect(a2c?.textContent).toContain('370.9')
+    expect(container.querySelector('[data-warning]')).toBeNull()
+
+    const crownFit = calculateFit(withParameter(cloneConfiguration(), 'frame.htLen', 152))
+    expect(crownFit.rider.armOK).toBe(true)
+    expect(crownFit.rider.legOK).toBe(true)
+    rerender(<FittingStage fit={crownFit} ghostFit={null} />)
+    expect(container.querySelector('[data-warning="crown"]')?.textContent).toContain(
+      '前胎与前叉肩部干涉',
+    )
+    expect(container.querySelector('[data-warning="down-tube"]')?.textContent).toContain(
+      '前胎与下管干涉',
+    )
+    expect(container.querySelector('[data-warning="arm"]')).toBeNull()
+    expect(container.querySelector('[data-warning="leg"]')).toBeNull()
+    expect(container.querySelector('[data-part="a2c"] dd')?.className).toContain('text-[#ff8d8d]')
+  })
+
+  it('surfaces separate down-tube, rear seat-tube and rear-triangle warnings', () => {
+    const downTubeConfig = cloneConfiguration()
+    downTubeConfig.frame.stack = 510
+    downTubeConfig.frame.reach = 350
+    downTubeConfig.frame.hta = 76
+    downTubeConfig.frame.bbDrop = 60
+    downTubeConfig.frame.htLen = 100
+    downTubeConfig.frame.forkRake = 40
+    const { container, rerender } = render(
+      <FittingStage fit={calculateFit(downTubeConfig)} ghostFit={null} />,
+    )
+    expect(container.querySelector('[data-warning="down-tube"]')?.textContent).toContain(
+      '前胎与下管干涉',
+    )
+    expect(container.querySelector('[data-warning="crown"]')).toBeNull()
+
+    const rearSeatConfig = cloneConfiguration()
+    rearSeatConfig.frame.cs = 390
+    rearSeatConfig.frame.bbDrop = 90
+    rearSeatConfig.frame.sta = 70
+    rerender(<FittingStage fit={calculateFit(rearSeatConfig)} ghostFit={null} />)
+    expect(container.querySelector('[data-warning="rear-seat-tube"]')?.textContent).toContain(
+      '后胎与立管干涉',
+    )
+
+    const rearTriangleConfig = cloneConfiguration()
+    rearTriangleConfig.frame.cs = 60
+    rearTriangleConfig.frame.bbDrop = 70
+    rerender(<FittingStage fit={calculateFit(rearTriangleConfig)} ghostFit={null} />)
+    expect(container.querySelector('[data-warning="rear-triangle"]')?.textContent).toContain(
+      '后三角无效',
+    )
   })
 
   it('keeps upright and tallest allowed rider heads inside the 820px scene', () => {

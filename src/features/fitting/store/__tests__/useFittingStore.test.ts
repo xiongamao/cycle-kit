@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  applyInteractiveParameter,
   cloneConfiguration,
   createPresetConfiguration,
+  withParameter,
 } from '@/features/fitting/domain'
 import type { BikeConfiguration } from '@/features/fitting/domain'
 import {
@@ -171,6 +173,197 @@ describe('useFittingStore', () => {
     expect(after.history.past).toHaveLength(1)
     expect(after.history.future).toHaveLength(0)
     expect(after.batchStart).toBeNull()
+  })
+
+  it('solves step-by-step htLen batch updates identically to a single jump with zero drift', () => {
+    useFittingStore.getState().beginBatch()
+    for (let htLen = 121; htLen <= 160; htLen += 1) {
+      useFittingStore.getState().applyBatchParameters([{ path: 'frame.htLen', value: htLen }])
+    }
+    const mid = useFittingStore.getState()
+    expect(mid.batchStart).not.toBeNull()
+    expect(mid.history.past).toHaveLength(0)
+    expect(mid.configuration.frame.htLen).toBe(160)
+    expect(mid.configuration.frame.stack).toBe(560.1)
+    expect(mid.configuration.frame.reach).toBe(378)
+    expect(mid.configuration).toEqual(
+      applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 160),
+    )
+    expect(mid.configuration.saddle).toEqual(cloneConfiguration().saddle)
+
+    useFittingStore.getState().commitBatch()
+    const committed = useFittingStore.getState()
+    expect(committed.batchStart).toBeNull()
+    expect(committed.history.past).toHaveLength(1)
+    expect(committed.history.past[0].configuration.frame).toMatchObject({
+      htLen: 120,
+      stack: 522,
+      reach: 390,
+    })
+
+    const jumped = (() => {
+      useFittingStore.setState(getInitialFittingState())
+      useFittingStore.getState().setParameterValue('frame.htLen', 160)
+      return useFittingStore.getState().configuration
+    })()
+    expect(jumped).toEqual(mid.configuration)
+
+    useFittingStore.setState(getInitialFittingState())
+    useFittingStore.getState().setParameterValue('frame.htLen', 160)
+    useFittingStore.getState().undo()
+    const undone = useFittingStore.getState()
+    expect(undone.configuration.frame.htLen).toBe(120)
+    expect(undone.configuration.frame.stack).toBe(522)
+    expect(undone.configuration.frame.reach).toBe(390)
+  })
+
+  it('keeps step-by-step htLen setParameterValue calls in a batch drift-free', () => {
+    useFittingStore.getState().beginBatch()
+    for (let htLen = 121; htLen <= 160; htLen += 1) {
+      useFittingStore.getState().setParameterValue('frame.htLen', htLen)
+    }
+    const mid = useFittingStore.getState()
+    expect(mid.history.past).toHaveLength(0)
+    expect(mid.configuration.frame.stack).toBe(560.1)
+    expect(mid.configuration.frame.reach).toBe(378)
+    expect(mid.configuration.frame.htLen).toBe(160)
+
+    useFittingStore.getState().commitBatch()
+    expect(useFittingStore.getState().history.past).toHaveLength(1)
+  })
+
+  it('restores the exact starting snapshot and preset id when htLen returns to start', () => {
+    useFittingStore.getState().selectPreset('madrid-490')
+    const before = useFittingStore.getState()
+    expect(before.history.past).toHaveLength(1)
+    const startingConfiguration = before.configuration
+
+    useFittingStore.getState().beginBatch()
+    for (let htLen = 121; htLen <= 150; htLen += 1) {
+      useFittingStore.getState().applyBatchParameters([{ path: 'frame.htLen', value: htLen }])
+    }
+    expect(useFittingStore.getState().configuration.frame.htLen).toBe(150)
+    expect(useFittingStore.getState().selectedPreset).toBe('custom')
+
+    useFittingStore.getState().applyBatchParameters([{ path: 'frame.htLen', value: 120 }])
+    expect(useFittingStore.getState().configuration).toEqual(startingConfiguration)
+    useFittingStore.getState().commitBatch()
+
+    const after = useFittingStore.getState()
+    expect(after.configuration).toEqual(startingConfiguration)
+    expect(after.selectedPreset).toBe('madrid-490')
+    expect(after.history.past).toHaveLength(1)
+    expect(after.history.future).toHaveLength(0)
+    expect(after.batchStart).toBeNull()
+  })
+
+  it('reverts htLen, stack and reach atomically with one undo entry', () => {
+    useFittingStore.getState().setParameterValue('frame.htLen', 160)
+    let state = useFittingStore.getState()
+    expect(state.configuration.frame.htLen).toBe(160)
+    expect(state.configuration.frame.stack).toBe(560.1)
+    expect(state.configuration.frame.reach).toBe(378)
+    expect(state.history.past).toHaveLength(1)
+    expect(state.history.past[0].configuration.frame).toMatchObject({
+      htLen: 120,
+      stack: 522,
+      reach: 390,
+    })
+
+    useFittingStore.getState().undo()
+    state = useFittingStore.getState()
+    expect(state.configuration.frame.htLen).toBe(120)
+    expect(state.configuration.frame.stack).toBe(522)
+    expect(state.configuration.frame.reach).toBe(390)
+    expect(state.history.past).toHaveLength(0)
+  })
+
+  it('loads literal htLen configurations without applying coupling', () => {
+    const literal = withParameter(cloneConfiguration(), 'frame.htLen', 220)
+    useFittingStore.getState().loadConfiguration(literal)
+    const state = useFittingStore.getState()
+    expect(state.configuration.frame.htLen).toBe(220)
+    expect(state.configuration.frame.stack).toBe(522)
+    expect(state.configuration.frame.reach).toBe(390)
+  })
+
+  it('commits a different owner batch before starting a new owner batch', () => {
+    useFittingStore.getState().beginBatch('numeric:frame.htLen')
+    useFittingStore.getState().setParameterValue('frame.htLen', 140)
+    expect(useFittingStore.getState().batchOwner).toBe('numeric:frame.htLen')
+
+    useFittingStore.getState().beginBatch('slider:frame.htLen')
+    let state = useFittingStore.getState()
+    expect(state.batchOwner).toBe('slider:frame.htLen')
+    expect(state.batchStart?.configuration.frame.htLen).toBe(140)
+    expect(state.history.past).toHaveLength(1)
+    expect(state.history.past[0].configuration.frame.htLen).toBe(120)
+
+    useFittingStore.getState().applyBatchParameters([{ path: 'frame.htLen', value: 160 }])
+    // A stale owner cannot commit or clear the active slider batch.
+    useFittingStore.getState().commitBatch('numeric:frame.htLen')
+    state = useFittingStore.getState()
+    expect(state.batchOwner).toBe('slider:frame.htLen')
+    expect(state.batchStart).not.toBeNull()
+    expect(state.configuration.frame.htLen).toBe(160)
+
+    useFittingStore.getState().commitBatch('slider:frame.htLen')
+    state = useFittingStore.getState()
+    expect(state.batchStart).toBeNull()
+    expect(state.batchOwner).toBeNull()
+    expect(state.history.past).toHaveLength(2)
+    expect(state.history.past[1].configuration.frame.htLen).toBe(140)
+    expect(state.configuration.frame.stack).toBe(560.2)
+  })
+
+  it('preserves unrelated updates when frame.htLen appears in a batch', () => {
+    useFittingStore.getState().beginBatch()
+    useFittingStore.getState().applyBatchParameters([
+      { path: 'saddle.setback', value: 50 },
+      { path: 'frame.htLen', value: 160 },
+    ])
+    let state = useFittingStore.getState()
+    expect(state.configuration.saddle.setback).toBe(50)
+    expect(state.configuration.frame.htLen).toBe(160)
+    expect(state.configuration.frame.stack).toBe(560.1)
+    expect(state.configuration.frame.reach).toBe(378)
+
+    useFittingStore.getState().applyBatchParameters([{ path: 'saddle.setback', value: 40 }])
+    useFittingStore.getState().setParameterValue('frame.htLen', 150)
+    state = useFittingStore.getState()
+    expect(state.configuration.saddle.setback).toBe(40)
+    expect(state.configuration.frame.htLen).toBe(150)
+    expect(state.configuration.frame.stack).toBe(550.6)
+    expect(state.configuration.frame.reach).toBe(381)
+  })
+
+  it('clears batch ownership on selectPreset, loadConfiguration, undo and reset', () => {
+    useFittingStore.getState().beginBatch('numeric:frame.htLen')
+    useFittingStore.getState().selectPreset('madrid-470')
+    expect(useFittingStore.getState().batchOwner).toBeNull()
+    expect(useFittingStore.getState().batchStart).toBeNull()
+
+    useFittingStore.getState().beginBatch('numeric:frame.htLen')
+    useFittingStore
+      .getState()
+      .loadConfiguration(useFittingStore.getState().configuration, { recordHistory: false })
+    expect(useFittingStore.getState().batchOwner).toBeNull()
+    expect(useFittingStore.getState().batchStart).toBeNull()
+
+    useFittingStore.getState().beginBatch('numeric:frame.htLen')
+    useFittingStore.getState().undo()
+    expect(useFittingStore.getState().batchOwner).toBeNull()
+    expect(useFittingStore.getState().batchStart).toBeNull()
+
+    useFittingStore.getState().beginBatch('numeric:frame.htLen')
+    useFittingStore.getState().redo()
+    expect(useFittingStore.getState().batchOwner).toBeNull()
+    expect(useFittingStore.getState().batchStart).toBeNull()
+
+    useFittingStore.getState().beginBatch('numeric:frame.htLen')
+    useFittingStore.getState().reset()
+    expect(useFittingStore.getState().batchOwner).toBeNull()
+    expect(useFittingStore.getState().batchStart).toBeNull()
   })
 
   it('cancels an active batch before undo and redo without corrupting history', () => {

@@ -4,6 +4,7 @@ import { Slider } from '@/components/ui/Slider'
 import {
   clampParameter,
   formatParameter,
+  getCoupledHeadTubeBounds,
   getParameter,
 } from '@/features/fitting/domain'
 import type { ControlDescriptor } from '@/features/fitting/domain'
@@ -11,6 +12,7 @@ import { useFittingStore } from '@/features/fitting/store/useFittingStore'
 import { cn } from '@/lib/cn'
 
 type ControlWithNotePath =
+  | 'frame.htLen'
   | 'frame.seatTube'
   | 'saddle.saddleLen'
   | 'saddle.setback'
@@ -40,6 +42,9 @@ export interface ParameterControlProps {
 export function ParameterControl({ control }: ParameterControlProps) {
   const { t } = useTranslation('fitting')
   const value = useFittingStore((state) => getParameter(state.configuration, control.path))
+  const gestureReference = useFittingStore((state) =>
+    control.path === 'frame.htLen' ? (state.batchStart?.configuration ?? state.configuration) : null,
+  )
   const setParameterValue = useFittingStore((state) => state.setParameterValue)
   const applyBatchParameters = useFittingStore((state) => state.applyBatchParameters)
   const beginBatch = useFittingStore((state) => state.beginBatch)
@@ -52,11 +57,35 @@ export function ParameterControl({ control }: ParameterControlProps) {
   const lastAppliedValueRef = useRef<number | null>(null)
   const inputId = `control-${control.path.replace('.', '-')}-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
+  const numericOwner = `numeric:${control.path}`
+  const sliderOwner = `slider:${control.path}`
+  const isHeadTube = control.path === 'frame.htLen'
+  const coupledBounds = gestureReference ? getCoupledHeadTubeBounds(gestureReference) : null
+  const isSliderLocked = coupledBounds !== null && coupledBounds.min >= coupledBounds.max
+  const sliderMin = coupledBounds && !isSliderLocked ? coupledBounds.min : control.min
+  const sliderMax = coupledBounds && !isSliderLocked ? coupledBounds.max : control.max
+  const stepPrecision = String(control.step).split('.')[1]?.length ?? 0
+  const headAngle = gestureReference ? (gestureReference.frame.hta * Math.PI) / 180 : 0
+  const couplingStack = (10 * Math.sin(headAngle)).toFixed(1)
+  const couplingReach = (10 * Math.cos(headAngle)).toFixed(1)
+  const showCoupledLimit =
+    coupledBounds !== null &&
+    (coupledBounds.max < control.max || coupledBounds.min > control.min)
+
   const label = t(`controls.${control.path}.label`)
   const note = control.hasNote
     ? t(`controls.${control.path as ControlWithNotePath}.note`)
     : null
   const formattedValue = formatParameter(value, control.step)
+
+  const clampCandidate = (
+    candidate: number,
+    bounds: { min: number; max: number } | null = coupledBounds,
+  ) => {
+    if (!bounds) return clampParameter(control.path, candidate)
+    const clamped = Math.min(bounds.max, Math.max(bounds.min, candidate))
+    return Number(clamped.toFixed(stepPrecision))
+  }
 
   // If the store value changes from outside this input (preset change, undo/redo,
   // slider drag), drop any local draft so blur never overwrites the newer value.
@@ -70,12 +99,15 @@ export function ParameterControl({ control }: ParameterControlProps) {
     lastAppliedValueRef.current = null
   }, [value])
 
-  // Never strand an active batch if the control unmounts mid-gesture.
+  // Never strand an active batch owned by this control, without touching
+  // another control's or the stage's batch on unmount.
   useEffect(() => {
     return () => {
-      useFittingStore.getState().commitBatch()
+      const store = useFittingStore.getState()
+      store.commitBatch(numericOwner)
+      store.commitBatch(sliderOwner)
     }
-  }, [])
+  }, [numericOwner, sliderOwner])
 
   const updateDraft = (next: string | null) => {
     draftRef.current = next
@@ -83,8 +115,12 @@ export function ParameterControl({ control }: ParameterControlProps) {
   }
 
   const applyNumericCandidate = (candidate: number) => {
-    const current = getParameter(useFittingStore.getState().configuration, control.path)
-    const clamped = clampParameter(control.path, candidate)
+    const state = useFittingStore.getState()
+    const current = getParameter(state.configuration, control.path)
+    const bounds = isHeadTube
+      ? getCoupledHeadTubeBounds(state.batchStart?.configuration ?? state.configuration)
+      : null
+    const clamped = clampCandidate(candidate, bounds)
     if (clamped === current) return
     lastAppliedValueRef.current = clamped
     setParameterValue(control.path, candidate, { recordHistory: !dirtyRef.current })
@@ -101,6 +137,7 @@ export function ParameterControl({ control }: ParameterControlProps) {
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextDraft = event.target.value
     editedRef.current = true
+    if (isHeadTube) beginBatch(numericOwner)
     updateDraft(nextDraft)
     const parsed = parseNumericDraft(nextDraft)
     if (parsed !== null) applyNumericCandidate(parsed)
@@ -116,6 +153,7 @@ export function ParameterControl({ control }: ParameterControlProps) {
     dirtyRef.current = false
     editedRef.current = false
     lastAppliedValueRef.current = null
+    commitBatch(numericOwner)
   }
 
   const handleBlur = () => {
@@ -137,9 +175,11 @@ export function ParameterControl({ control }: ParameterControlProps) {
   }
 
   const handleSliderValueChange = (next: number[]) => {
+    if (isSliderLocked) return
     const nextValue = next[0]
     if (typeof nextValue !== 'number' || !Number.isFinite(nextValue)) return
-    if (useFittingStore.getState().batchStart) {
+    const store = useFittingStore.getState()
+    if (store.batchStart && store.batchOwner === sliderOwner) {
       applyBatchParameters([{ path: control.path, value: nextValue }])
     } else {
       setParameterValue(control.path, nextValue)
@@ -147,25 +187,27 @@ export function ParameterControl({ control }: ParameterControlProps) {
   }
 
   const handleSliderCommit = (next: number[]) => {
+    if (isSliderLocked) return
     const nextValue = next[0]
     if (typeof nextValue === 'number' && Number.isFinite(nextValue)) {
-      if (useFittingStore.getState().batchStart) {
+      const initialStore = useFittingStore.getState()
+      if (initialStore.batchStart && initialStore.batchOwner === sliderOwner) {
         applyBatchParameters([{ path: control.path, value: nextValue }])
       }
-      const current = getParameter(useFittingStore.getState().configuration, control.path)
-      if (clampParameter(control.path, nextValue) !== current) {
+      const state = useFittingStore.getState()
+      const bounds = isHeadTube
+        ? getCoupledHeadTubeBounds(state.batchStart?.configuration ?? state.configuration)
+        : null
+      const current = getParameter(state.configuration, control.path)
+      if (clampCandidate(nextValue, bounds) !== current) {
         setParameterValue(control.path, nextValue)
       }
     }
-    if (useFittingStore.getState().batchStart) {
-      commitBatch()
-    }
+    commitBatch(sliderOwner)
   }
 
   const handleSliderPointerEnd = () => {
-    if (useFittingStore.getState().batchStart) {
-      commitBatch()
-    }
+    commitBatch(sliderOwner)
   }
 
   return (
@@ -176,6 +218,24 @@ export function ParameterControl({ control }: ParameterControlProps) {
             {label}
           </label>
           {note ? <p className="mt-0.5 text-[11px] leading-snug text-muted">{note}</p> : null}
+          {isHeadTube && coupledBounds ? (
+            <div className="mt-1 space-y-0.5 text-[11px] leading-snug text-muted">
+              <p data-part="htlen-coupling-hint">
+                {t('controls.frame.htLen.coupling', {
+                  stack: couplingStack,
+                  reach: couplingReach,
+                })}
+              </p>
+              {showCoupledLimit ? (
+                <p data-part="htlen-coupling-limit">
+                  {t('controls.frame.htLen.limit', {
+                    min: formatParameter(coupledBounds.min, 1),
+                    max: formatParameter(coupledBounds.max, 1),
+                  })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -199,11 +259,14 @@ export function ParameterControl({ control }: ParameterControlProps) {
       <div className="mt-2.5">
         <Slider
           aria-label={label}
-          min={control.min}
-          max={control.max}
+          min={sliderMin}
+          max={sliderMax}
           step={control.step}
           value={[value]}
-          onPointerDown={() => beginBatch()}
+          disabled={isSliderLocked}
+          onPointerDown={() => {
+            if (!isSliderLocked) beginBatch(sliderOwner)
+          }}
           onPointerUp={handleSliderPointerEnd}
           onPointerCancel={handleSliderPointerEnd}
           onLostPointerCapture={handleSliderPointerEnd}

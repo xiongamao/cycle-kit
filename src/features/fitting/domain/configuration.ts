@@ -116,7 +116,15 @@ export const CONTROL_SECTIONS: readonly ControlSectionDescriptor[] = [
         unit: 'mm',
         hasNote: true,
       },
-      { path: 'frame.htLen', groupKey: 'core', min: 100, max: 220, step: 1, unit: 'mm' },
+      {
+        path: 'frame.htLen',
+        groupKey: 'core',
+        min: 100,
+        max: 220,
+        step: 1,
+        unit: 'mm',
+        hasNote: true,
+      },
       { path: 'frame.hta', groupKey: 'anglesFork', min: 68, max: 76, step: 0.5, unit: '°' },
       { path: 'frame.sta', groupKey: 'anglesFork', min: 70, max: 78, step: 0.5, unit: '°' },
       { path: 'frame.forkRake', groupKey: 'anglesFork', min: 40, max: 50, step: 1, unit: 'mm' },
@@ -314,6 +322,91 @@ export function withParameter(
 ): BikeConfiguration {
   const next = cloneConfiguration(configuration)
   setParameter(next, path, value)
+  return next
+}
+
+const COUPLED_HT_EPSILON = 1e-9
+
+/**
+ * Feasible head-tube length range for fixed-crown editing. Moving the head-tube
+ * top along the steering axis by ΔH moves Stack by +ΔH·sin(HTA) and Reach by
+ * −ΔH·cos(HTA), so every coupled control must stay inside its own limits.
+ */
+export function getCoupledHeadTubeBounds(reference: BikeConfiguration): {
+  min: number
+  max: number
+} {
+  const htControl = getControl('frame.htLen')
+  const stackControl = getControl('frame.stack')
+  const reachControl = getControl('frame.reach')
+  if (!htControl || !stackControl || !reachControl) {
+    const fallback = reference.frame.htLen
+    return { min: fallback, max: fallback }
+  }
+
+  const headTubeLength = reference.frame.htLen
+  const stack = reference.frame.stack
+  const reach = reference.frame.reach
+  const headAngle = (reference.frame.hta * Math.PI) / 180
+  const sin = Math.sin(headAngle)
+  const cos = Math.cos(headAngle)
+  const deltaMin = Math.max(
+    htControl.min - headTubeLength,
+    (stackControl.min - stack) / sin,
+    (reach - reachControl.max) / cos,
+  )
+  const deltaMax = Math.min(
+    htControl.max - headTubeLength,
+    (stackControl.max - stack) / sin,
+    (reach - reachControl.min) / cos,
+  )
+
+  const precision = stepPrecision(htControl.step)
+  const roundToStep = (value: number, direction: 'up' | 'down'): number => {
+    const units = value / htControl.step
+    const rounded =
+      direction === 'up'
+        ? Math.ceil(units - COUPLED_HT_EPSILON)
+        : Math.floor(units + COUPLED_HT_EPSILON)
+    return Number((rounded * htControl.step).toFixed(precision))
+  }
+
+  const min = roundToStep(headTubeLength + deltaMin, 'up')
+  const max = roundToStep(headTubeLength + deltaMax, 'down')
+  if (min > max) {
+    const fallback = clampParameter('frame.htLen', headTubeLength)
+    return { min: fallback, max: fallback }
+  }
+  return { min, max }
+}
+
+/**
+ * Apply an interactive UI edit. Only `frame.htLen` is coupled: it holds the
+ * implied fork crown (A2C) fixed by moving Stack and Reach along the steering
+ * axis. Literal/import/storage paths must keep using `setParameter`/`withParameter`.
+ */
+export function applyInteractiveParameter(
+  reference: BikeConfiguration,
+  path: ControlPath,
+  value: number,
+): BikeConfiguration {
+  if (!Number.isFinite(value)) return cloneConfiguration(reference)
+  if (path !== 'frame.htLen') return withParameter(reference, path, value)
+
+  const htControl = getControl('frame.htLen')
+  const precision = stepPrecision(htControl?.step ?? 1)
+  const { min, max } = getCoupledHeadTubeBounds(reference)
+  const clamped = Math.min(max, Math.max(min, value))
+  const nextHeadTubeLength = Number(clamped.toFixed(precision))
+  const currentHeadTubeLength = reference.frame.htLen
+  if (nextHeadTubeLength === currentHeadTubeLength) return cloneConfiguration(reference)
+
+  const headAngle = (reference.frame.hta * Math.PI) / 180
+  const deltaHeadTube = nextHeadTubeLength - currentHeadTubeLength
+  const next = cloneConfiguration(reference)
+  setParameter(next, 'frame.htLen', nextHeadTubeLength)
+  setParameter(next, 'frame.stack', reference.frame.stack + deltaHeadTube * Math.sin(headAngle))
+  setParameter(next, 'frame.reach', reference.frame.reach - deltaHeadTube * Math.cos(headAngle))
   return next
 }
 

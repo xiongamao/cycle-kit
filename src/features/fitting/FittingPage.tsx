@@ -55,14 +55,17 @@ export function FittingPage({ sharedCfg }: FittingPageProps) {
     router?.navigate({ to: '/fitting', search: { cfg: undefined }, replace: true })
   }, [sharedCfg, t, router])
 
-  const reachable = fit.rider.armOK && fit.rider.legOK
-  const reachabilityLabel = reachable
-    ? t('status.reachable')
-    : !fit.rider.armOK && !fit.rider.legOK
-      ? t('status.bothUnreachable')
-      : !fit.rider.armOK
-        ? t('status.armUnreachable')
-        : t('status.legUnreachable')
+  const frameOK = fit.frame.clearance.frameOK
+  const reachable = frameOK && fit.rider.armOK && fit.rider.legOK
+  const reachabilityLabel = !frameOK
+    ? t('status.frameProblem')
+    : reachable
+      ? t('status.reachable')
+      : !fit.rider.armOK && !fit.rider.legOK
+        ? t('status.bothUnreachable')
+        : !fit.rider.armOK
+          ? t('status.armUnreachable')
+          : t('status.legUnreachable')
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1720px] px-4 py-6 sm:px-6 lg:px-8">
@@ -79,6 +82,7 @@ export function FittingPage({ sharedCfg }: FittingPageProps) {
               </p>
               <span
                 data-part="reachability-status"
+                data-state={reachable ? 'ok' : frameOK ? 'rider' : 'frame'}
                 aria-live="polite"
                 className={cn(
                   'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-mono text-[11px] font-semibold leading-none',

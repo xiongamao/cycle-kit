@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   FITTING_FORMAT,
+  applyInteractiveParameter,
+  calculateFit,
   cloneConfiguration,
   createPresetConfiguration,
   decodeConfigFromQuery,
@@ -108,6 +110,71 @@ describe('fitting share codec', () => {
     expect(decoded).not.toBeNull()
     expect(decoded?.frame.stack).toBe(530)
     expect(decoded?.frame.reach).toBe(390)
+  })
+
+  it('decodes a legacy htLen-only query literally and triggers crown interference', () => {
+    const encoded = toBase64Url(JSON.stringify({ 'frame.htLen': 220 }))
+    const decoded = decodeConfigFromQuery(encoded)
+    expect(decoded).not.toBeNull()
+    if (!decoded) return
+    expect(decoded.frame.htLen).toBe(220)
+    expect(decoded.frame.stack).toBe(522)
+    expect(decoded.frame.reach).toBe(390)
+
+    const fit = calculateFit(decoded)
+    expect(fit.frame.clearance.crownOK).toBe(false)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+  })
+
+  it('imports an htLen-only JSON payload literally without coupling stack or reach', () => {
+    const raw = JSON.stringify({
+      format: FITTING_FORMAT,
+      configuration: { frame: { htLen: 220 } },
+    })
+    const result = parseFittingJson(raw)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.importedCount).toBe(1)
+    expect(result.configuration.frame.htLen).toBe(220)
+    expect(result.configuration.frame.stack).toBe(522)
+    expect(result.configuration.frame.reach).toBe(390)
+    expect(calculateFit(result.configuration).frame.clearance.crownOK).toBe(false)
+  })
+
+  it('round-trips a coupled htLen edit with all changed fields in the query diff', () => {
+    const edited = applyInteractiveParameter(cloneConfiguration(), 'frame.htLen', 160)
+    const encoded = encodeConfigToQuery(edited)
+    const decoded = decodeConfigFromQuery(encoded)
+    expect(decoded).toEqual(edited)
+    expect(decoded?.frame.htLen).toBe(160)
+    expect(decoded?.frame.stack).toBe(560.1)
+    expect(decoded?.frame.reach).toBe(378)
+
+    const padded = encoded
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(encoded.length / 4) * 4, '=')
+    const diff = JSON.parse(atob(padded)) as Record<string, number>
+    expect(diff).toEqual({ 'frame.stack': 560.1, 'frame.reach': 378, 'frame.htLen': 160 })
+  })
+
+  it('rejects JSON wrappers with an unknown format and foreign-format query payloads', () => {
+    const unknownWrapper = JSON.stringify({
+      format: 'cycle-kit/fitting@2',
+      configuration: { frame: { stack: 560 } },
+    })
+    expect(parseFittingJson(unknownWrapper)).toEqual({
+      ok: false,
+      errorCode: 'INVALID_JSON',
+    })
+    expect(
+      decodeConfigFromQuery(
+        toBase64Url(JSON.stringify({ format: 'cycle-kit/fitting@2', 'frame.stack': 560 })),
+      ),
+    ).toBeNull()
+
+    // Bare partial objects without a format property remain accepted.
+    expect(parseFittingJson(JSON.stringify({ frame: { stack: 560 } })).ok).toBe(true)
   })
 
   it('returns null for malformed or non-configuration query strings', () => {

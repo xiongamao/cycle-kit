@@ -37,6 +37,9 @@ const LAYER_TOGGLES = [
   Icon: typeof LayoutGrid
 }[]
 
+const WARNING_BADGE_CLASS =
+  'inline-flex items-center gap-1.5 rounded-full border border-[#ff8d8d]/35 bg-[#2a1416]/90 px-2.5 py-1.5 text-[11px] font-semibold leading-none text-[#ffc2c2] shadow-[0_10px_24px_-14px_rgba(0,0,0,0.8)] backdrop-blur-md'
+
 function formatSignedDelta(value: number): string {
   const rounded = Number(value.toFixed(1))
   return `${rounded >= 0 ? '+' : '-'}${Math.abs(rounded).toFixed(1)}`
@@ -211,8 +214,21 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
     ? Math.min(Math.max((dragAnchorScreen.y / DEFAULT_VIEWBOX.height) * 100, 2), 96)
     : 50
   const dragPillBelow = dragPillTop < 14
-  const hasArmWarning = !fit.rider.armOK
-  const hasLegWarning = !fit.rider.legOK
+  const clearance = fit.frame.clearance
+  const warningItems: { key: string; text: string }[] = []
+  if (!fit.rider.armOK) warningItems.push({ key: 'arm', text: t('stage.warnings.arm') })
+  if (!fit.rider.legOK) warningItems.push({ key: 'leg', text: t('stage.warnings.leg') })
+  if (!clearance.crownOK) warningItems.push({ key: 'crown', text: t('stage.warnings.crown') })
+  if (!clearance.downTubeOK) {
+    warningItems.push({ key: 'down-tube', text: t('stage.warnings.downTube') })
+  }
+  if (!clearance.rearSeatTubeOK) {
+    warningItems.push({ key: 'rear-seat-tube', text: t('stage.warnings.rearSeatTube') })
+  }
+  if (!clearance.rearTriangleValid) {
+    warningItems.push({ key: 'rear-triangle', text: t('stage.warnings.rearTriangle') })
+  }
+  const hasAnyWarning = warningItems.length > 0
 
   return (
     <section
@@ -355,6 +371,22 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
               </span>
             </dd>
           </div>
+          <div data-part="a2c" className="flex items-baseline gap-1.5">
+            <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
+              {t('stage.chips.a2c')}
+            </dt>
+            <dd
+              className={cn(
+                'tabular-nums font-mono text-[11px] font-semibold leading-none',
+                clearance.crownOK ? 'text-stage-ink' : 'text-[#ff8d8d]',
+              )}
+            >
+              {formatParameter(fit.frame.impliedA2C, 0.1)}
+              <span className="ml-0.5 text-[11px] font-medium text-stage-muted">
+                {t('stage.units.mm')}
+              </span>
+            </dd>
+          </div>
           <div className="flex items-baseline gap-1.5">
             <dt className="font-mono text-[11px] font-medium leading-none tracking-[0.12em] text-stage-muted">
               {t('stage.chips.stemAngle')}
@@ -417,31 +449,23 @@ export function FittingStage({ fit, ghostFit, svgRef }: FittingStageProps) {
           />
         </svg>
 
-        {/* Responsive HTML overlay: critical reachability warnings */}
-        {hasArmWarning || hasLegWarning ? (
+        {/* Responsive HTML overlay: critical reachability and frame warnings */}
+        {hasAnyWarning ? (
           <div
             role="group"
             aria-label={t('stage.warnings.ariaLabel')}
             className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5 sm:bottom-4 sm:left-4"
           >
-            {hasArmWarning ? (
+            {warningItems.map((warning) => (
               <span
-                data-warning="arm"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#ff8d8d]/35 bg-[#2a1416]/90 px-2.5 py-1.5 text-[11px] font-semibold leading-none text-[#ffc2c2] shadow-[0_10px_24px_-14px_rgba(0,0,0,0.8)] backdrop-blur-md"
+                key={warning.key}
+                data-warning={warning.key}
+                className={WARNING_BADGE_CLASS}
               >
                 <TriangleAlert className="size-3.5 shrink-0 text-[#ff8d8d]" aria-hidden="true" />
-                {t('stage.warnings.arm')}
+                {warning.text}
               </span>
-            ) : null}
-            {hasLegWarning ? (
-              <span
-                data-warning="leg"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#ff8d8d]/35 bg-[#2a1416]/90 px-2.5 py-1.5 text-[11px] font-semibold leading-none text-[#ffc2c2] shadow-[0_10px_24px_-14px_rgba(0,0,0,0.8)] backdrop-blur-md"
-              >
-                <TriangleAlert className="size-3.5 shrink-0 text-[#ff8d8d]" aria-hidden="true" />
-                {t('stage.warnings.leg')}
-              </span>
-            ) : null}
+            ))}
           </div>
         ) : null}
 

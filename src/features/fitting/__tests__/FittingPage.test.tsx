@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/Toaster'
 import {
+  calculateFit,
   cloneConfiguration,
   decodeConfigFromQuery,
   encodeConfigToQuery,
@@ -69,6 +70,26 @@ describe('FittingPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('座垫与车架分离')).toBeInTheDocument()
     expect(document.title).toBe('Cycle Kit — Fitting Studio')
+  })
+
+  it('flags impossible frame geometry in the hero status even when rider reach is OK', () => {
+    const { container } = renderPage()
+    const impossible = withParameter(cloneConfiguration(), 'frame.htLen', 152)
+    act(() => {
+      useFittingStore.getState().loadConfiguration(impossible)
+    })
+
+    const fit = calculateFit(useFittingStore.getState().configuration)
+    expect(fit.rider.armOK).toBe(true)
+    expect(fit.rider.legOK).toBe(true)
+    expect(fit.frame.clearance.frameOK).toBe(false)
+
+    const status = container.querySelector('[data-part="reachability-status"]')
+    expect(status).toHaveAttribute('data-state', 'frame')
+    expect(status).toHaveTextContent('车架几何干涉')
+    expect(status).not.toHaveTextContent('接触点可及')
+    expect(container.querySelector('[data-warning="crown"]')).not.toBeNull()
+    expect(screen.getByText('固定前叉肩高编辑头管')).toBeInTheDocument()
   })
 
   it('pins a baseline, shows delta badges after switching presets, and clears them', () => {

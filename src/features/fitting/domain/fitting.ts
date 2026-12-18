@@ -73,6 +73,20 @@ function pointAlong(from: Point, to: Point, distance: number, total: number): Po
   }
 }
 
+/** Shortest distance from `point` to the closed segment `a -> b`. */
+export function pointToSegmentDistance(point: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lengthSquared = dx * dx + dy * dy
+  if (lengthSquared === 0) return Math.hypot(point.x - a.x, point.y - a.y)
+  const t = Math.max(
+    0,
+    Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared),
+  )
+  const projected = { x: a.x + t * dx, y: a.y + t * dy }
+  return Math.hypot(point.x - projected.x, point.y - projected.y)
+}
+
 function calculateFrame(p: FittingParameters): FrameGeometry {
   const wheelRadius = 340
   const headAngle = rad(p.hta)
@@ -87,10 +101,10 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
     x: headTop.x + p.htLen * headDirection.x,
     y: headTop.y + p.htLen * headDirection.y,
   }
-  const forkLengthToAxle =
+  const headTopToAxleAxis =
     (p.stack - p.bbDrop + p.forkRake * Math.cos(headAngle)) / Math.sin(headAngle)
   const front = {
-    x: p.reach + forkLengthToAxle * headDirection.x + p.forkRake * Math.sin(headAngle),
+    x: p.reach + headTopToAxleAxis * headDirection.x + p.forkRake * Math.sin(headAngle),
     y: p.bbDrop,
   }
   const groundY = p.bbDrop - wheelRadius
@@ -127,6 +141,31 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
   const pedal = { x: p.crankLen * Math.cos(crankAngle), y: p.crankLen * Math.sin(crankAngle) }
   const foot = { x: pedal.x + 18, y: pedal.y + 26 }
 
+  const axialForkLength = headTopToAxleAxis - p.htLen
+  const axialForkValid = axialForkLength > 0
+  const impliedA2C = Math.hypot(axialForkLength, p.forkRake)
+  const crownBelowAxle = headBottom.y <= front.y
+  const crownClearance = impliedA2C - wheelRadius
+  const crownOK = axialForkValid && !crownBelowAxle && crownClearance >= 0
+  const downTubeClearance =
+    pointToSegmentDistance(front, { x: 0, y: 0 }, headBottom) - wheelRadius
+  const downTubeOK = downTubeClearance >= 0
+  const rearSeatTubeClearance = pointToSegmentDistance(rear, { x: 0, y: 0 }, seatTop) - wheelRadius
+  const rearSeatTubeOK = rearSeatTubeClearance >= 0
+  const rearTriangleValid = p.cs > Math.abs(p.bbDrop)
+  const clearance = {
+    axialForkValid,
+    crownBelowAxle,
+    crownClearance,
+    crownOK,
+    downTubeClearance,
+    downTubeOK,
+    rearSeatTubeClearance,
+    rearSeatTubeOK,
+    rearTriangleValid,
+    frameOK: crownOK && downTubeOK && rearSeatTubeOK && rearTriangleValid,
+  }
+
   return {
     R: wheelRadius,
     B: { x: 0, y: 0 },
@@ -150,6 +189,9 @@ function calculateFrame(p: FittingParameters): FrameGeometry {
     stemPitch,
     wheelbase: front.x - rear.x,
     trail: steeringXAtGround - front.x,
+    axialForkLength,
+    impliedA2C,
+    clearance,
   }
 }
 

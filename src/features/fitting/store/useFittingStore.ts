@@ -3,11 +3,11 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import {
   CONTROL_SECTIONS,
   FRAME_PRESETS,
+  applyInteractiveParameter,
   cloneConfiguration,
   createPresetConfiguration,
   getParameter,
   setParameter,
-  withParameter,
 } from '@/features/fitting/domain'
 import type {
   BikeConfiguration,
@@ -58,9 +58,11 @@ export interface FittingStore extends PersistedFittingState {
   history: FittingHistory
   /** Pre-gesture snapshot for an active continuous edit (drag / batch). */
   batchStart: HistoryEntry | null
+  /** Owner of the active batch so stale handlers cannot commit another gesture. */
+  batchOwner: string | null
 
-  beginBatch: () => void
-  commitBatch: () => void
+  beginBatch: (owner?: string) => void
+  commitBatch: (owner?: string) => void
   setParameterValue: (
     path: ControlPath,
     value: number,
@@ -207,6 +209,17 @@ function pushHistory(history: FittingHistory, entry: HistoryEntry): FittingHisto
   }
 }
 
+function mergeCoupledHeadTube(
+  target: BikeConfiguration,
+  solved: BikeConfiguration,
+): BikeConfiguration {
+  const next = cloneConfiguration(target)
+  next.frame.htLen = solved.frame.htLen
+  next.frame.stack = solved.frame.stack
+  next.frame.reach = solved.frame.reach
+  return next
+}
+
 const INITIAL_STATE: Omit<FittingStore, keyof FittingActions> = {
   configuration: cloneConfiguration(),
   selectedPreset: 'custom',
@@ -215,6 +228,7 @@ const INITIAL_STATE: Omit<FittingStore, keyof FittingActions> = {
   layers: { ...DEFAULT_LAYERS },
   history: { past: [], future: [] },
   batchStart: null,
+  batchOwner: null,
 }
 
 type FittingActions = Pick<
@@ -239,24 +253,54 @@ export const useFittingStore = create<FittingStore>()(
     (set, get) => ({
       ...INITIAL_STATE,
 
-      beginBatch: () => {
-        if (get().batchStart) return
-        set({ batchStart: createSnapshot(get()) })
+      beginBatch: (owner) => {
+        const nextOwner = owner ?? 'default'
+        const state = get()
+        if (state.batchStart) {
+          if (state.batchOwner === nextOwner) return
+          // Commit the previous owner before starting a fresh gesture.
+          if (configurationsEqual(state.batchStart.configuration, state.configuration)) {
+            const nextSelectedPreset = state.batchStart.selectedPreset
+            const nextSnapshot: HistoryEntry = {
+              configuration: cloneConfiguration(state.configuration),
+              selectedPreset: nextSelectedPreset,
+            }
+            set({
+              batchStart: nextSnapshot,
+              batchOwner: nextOwner,
+              selectedPreset: nextSelectedPreset,
+            })
+            return
+          }
+          set({
+            batchStart: createSnapshot(state),
+            batchOwner: nextOwner,
+            history: pushHistory(state.history, state.batchStart),
+          })
+          return
+        }
+        set({
+          batchStart: createSnapshot(state),
+          batchOwner: nextOwner,
+        })
       },
 
-      commitBatch: () => {
+      commitBatch: (owner) => {
         const state = get()
         if (!state.batchStart) return
+        if (owner !== undefined && state.batchOwner !== owner) return
         if (configurationsEqual(state.batchStart.configuration, state.configuration)) {
           // Dragging away and back to the exact start value leaves no history noise.
           set({
             batchStart: null,
+            batchOwner: null,
             selectedPreset: state.batchStart.selectedPreset,
           })
           return
         }
         set({
           batchStart: null,
+          batchOwner: null,
           history: pushHistory(state.history, state.batchStart),
         })
       },
@@ -264,9 +308,21 @@ export const useFittingStore = create<FittingStore>()(
       setParameterValue: (path, value, options) => {
         if (!Number.isFinite(value)) return
         const state = get()
-        const nextConfiguration = withParameter(state.configuration, path, value)
-        const nextValue = getParameter(nextConfiguration, path)
-        if (nextValue === getParameter(state.configuration, path)) return
+        // Coupled edits solve from the gesture snapshot so incremental drag
+        // steps cannot accumulate rounding drift, then merge into the current
+        // configuration so unrelated in-batch edits are preserved.
+        let nextConfiguration: BikeConfiguration
+        if (path === 'frame.htLen') {
+          const solved = applyInteractiveParameter(
+            state.batchStart?.configuration ?? state.configuration,
+            'frame.htLen',
+            value,
+          )
+          nextConfiguration = mergeCoupledHeadTube(state.configuration, solved)
+        } else {
+          nextConfiguration = applyInteractiveParameter(state.configuration, path, value)
+        }
+        if (configurationsEqual(state.configuration, nextConfiguration)) return
 
         const patch: Partial<FittingStore> = {
           configuration: nextConfiguration,
@@ -281,18 +337,25 @@ export const useFittingStore = create<FittingStore>()(
       applyBatchParameters: (updates) => {
         const state = get()
         let nextConfiguration = state.configuration
-        let changed = false
 
         for (const update of updates) {
           if (!Number.isFinite(update.value)) continue
-          const candidate = withParameter(nextConfiguration, update.path, update.value)
-          const candidateValue = getParameter(candidate, update.path)
-          if (candidateValue !== getParameter(nextConfiguration, update.path)) {
-            nextConfiguration = candidate
-            changed = true
+          if (update.path === 'frame.htLen') {
+            const solved = applyInteractiveParameter(
+              state.batchStart?.configuration ?? nextConfiguration,
+              'frame.htLen',
+              update.value,
+            )
+            nextConfiguration = mergeCoupledHeadTube(nextConfiguration, solved)
+          } else {
+            nextConfiguration = applyInteractiveParameter(
+              nextConfiguration,
+              update.path,
+              update.value,
+            )
           }
         }
-        if (!changed) return
+        if (configurationsEqual(state.configuration, nextConfiguration)) return
 
         const patch: Partial<FittingStore> = {
           configuration: nextConfiguration,
@@ -306,12 +369,12 @@ export const useFittingStore = create<FittingStore>()(
 
       selectPreset: (presetId) => {
         if (presetId === 'custom') {
-          set({ selectedPreset: 'custom' })
+          set({ selectedPreset: 'custom', batchStart: null, batchOwner: null })
           return
         }
         const preset = FRAME_PRESETS.find((item) => item.id === presetId)
         if (!preset) {
-          set({ selectedPreset: 'custom' })
+          set({ selectedPreset: 'custom', batchStart: null, batchOwner: null })
           return
         }
 
@@ -329,6 +392,9 @@ export const useFittingStore = create<FittingStore>()(
           state.selectedPreset === presetId &&
           configurationsEqual(state.configuration, nextConfiguration)
         ) {
+          if (state.batchStart !== null || state.batchOwner !== null) {
+            set({ batchStart: null, batchOwner: null })
+          }
           return
         }
 
@@ -336,6 +402,7 @@ export const useFittingStore = create<FittingStore>()(
           configuration: nextConfiguration,
           selectedPreset: presetId,
           batchStart: null,
+          batchOwner: null,
           history: pushHistory(state.history, createSnapshot(state)),
         })
       },
@@ -352,8 +419,11 @@ export const useFittingStore = create<FittingStore>()(
           if (!recordHistory && (state.history.future.length > 0 || state.batchStart !== null)) {
             set({
               batchStart: null,
+              batchOwner: null,
               history: { past: state.history.past, future: [] },
             })
+          } else if (state.batchStart !== null || state.batchOwner !== null) {
+            set({ batchStart: null, batchOwner: null })
           }
           return
         }
@@ -362,6 +432,7 @@ export const useFittingStore = create<FittingStore>()(
           configuration: nextConfiguration,
           selectedPreset: nextPreset,
           batchStart: null,
+          batchOwner: null,
         }
         if (recordHistory) {
           patch.history = pushHistory(state.history, createSnapshot(state))
@@ -391,7 +462,11 @@ export const useFittingStore = create<FittingStore>()(
             configuration: cloneConfiguration(state.batchStart.configuration),
             selectedPreset: state.batchStart.selectedPreset,
             batchStart: null,
+            batchOwner: null,
           })
+          state = get()
+        } else if (state.batchOwner !== null) {
+          set({ batchOwner: null })
           state = get()
         }
         const entry = state.history.past[state.history.past.length - 1]
@@ -400,6 +475,7 @@ export const useFittingStore = create<FittingStore>()(
           configuration: cloneConfiguration(entry.configuration),
           selectedPreset: entry.selectedPreset,
           batchStart: null,
+          batchOwner: null,
           history: {
             past: state.history.past.slice(0, -1),
             future: [...state.history.future, createSnapshot(state)].slice(-MAX_HISTORY),
@@ -415,7 +491,11 @@ export const useFittingStore = create<FittingStore>()(
             configuration: cloneConfiguration(state.batchStart.configuration),
             selectedPreset: state.batchStart.selectedPreset,
             batchStart: null,
+            batchOwner: null,
           })
+          state = get()
+        } else if (state.batchOwner !== null) {
+          set({ batchOwner: null })
           state = get()
         }
         const entry = state.history.future[state.history.future.length - 1]
@@ -424,6 +504,7 @@ export const useFittingStore = create<FittingStore>()(
           configuration: cloneConfiguration(entry.configuration),
           selectedPreset: entry.selectedPreset,
           batchStart: null,
+          batchOwner: null,
           history: {
             past: [...state.history.past, createSnapshot(state)].slice(-MAX_HISTORY),
             future: state.history.future.slice(0, -1),
@@ -445,13 +526,16 @@ export const useFittingStore = create<FittingStore>()(
           state.selectedPreset === 'custom' &&
           configurationsEqual(state.configuration, defaults)
         ) {
-          if (state.batchStart) set({ batchStart: null })
+          if (state.batchStart || state.batchOwner !== null) {
+            set({ batchStart: null, batchOwner: null })
+          }
           return
         }
         set({
           configuration: defaults,
           selectedPreset: 'custom',
           batchStart: null,
+          batchOwner: null,
           history: pushHistory(state.history, createSnapshot(state)),
         })
       },
@@ -482,6 +566,7 @@ export const useFittingStore = create<FittingStore>()(
           layers: normalizeLayers(persisted.layers),
           history: { past: [], future: [] },
           batchStart: null,
+          batchOwner: null,
         }
       },
     },
@@ -496,5 +581,6 @@ export function getInitialFittingState(): Omit<FittingStore, keyof FittingAction
     layers: { ...DEFAULT_LAYERS },
     history: { past: [], future: [] },
     batchStart: null,
+    batchOwner: null,
   }
 }

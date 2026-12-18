@@ -129,6 +129,22 @@ export interface FramePreset {
   patch: FramePresetPatch
 }
 
+export interface FrameClearance {
+  /** True when the axial fork length from HB to the axle projection is positive. */
+  axialForkValid: boolean
+  /** True when the head-tube base sits at or below the front axle plane (HB.y <= front.y). */
+  crownBelowAxle: boolean
+  /** Radial crown gap: implied A2C minus wheel radius; negative when the tire reaches the crown. */
+  crownClearance: number
+  crownOK: boolean
+  downTubeClearance: number
+  downTubeOK: boolean
+  rearSeatTubeClearance: number
+  rearSeatTubeOK: boolean
+  rearTriangleValid: boolean
+  frameOK: boolean
+}
+
 export interface FrameGeometry {
   R: number
   B: Point
@@ -152,6 +168,11 @@ export interface FrameGeometry {
   stemPitch: number
   wheelbase: number
   trail: number
+  /** Distance along the steering axis from the head-tube base (HB) to the axle projection. */
+  axialForkLength: number
+  /** Implied straight-line axle-to-crown length assuming zero lower headset stack. */
+  impliedA2C: number
+  clearance: FrameClearance
 }
 
 export interface RiderKinematics {

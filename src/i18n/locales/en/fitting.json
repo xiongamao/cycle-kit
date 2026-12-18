@@ -16,7 +16,8 @@
     "legProblem": "Legs out of reach",
     "armUnreachable": "Arms cannot reach the hoods",
     "legUnreachable": "Legs cannot reach the pedals",
-    "bothUnreachable": "Arms and legs are out of reach"
+    "bothUnreachable": "Arms and legs are out of reach",
+    "frameProblem": "Frame geometry interference"
   },
   "presets": {
     "eyebrow": "FRAME LIBRARY",
@@ -105,7 +106,10 @@
         "note": "BB → top of tube"
       },
       "htLen": {
-        "label": "Head tube length"
+        "label": "Head tube length",
+        "note": "Fixed fork crown · couples Stack / Reach",
+        "coupling": "+10 mm → +{{stack}} mm Stack, −{{reach}} mm Reach",
+        "limit": "Coupled range {{min}}–{{max}} mm"
       },
       "hta": {
         "label": "Head tube angle"
@@ -252,15 +256,20 @@
       "torso": "Torso {{angle}}°"
     },
     "warnings": {
-      "ariaLabel": "Reachability warnings",
+      "ariaLabel": "Geometry and reachability warnings",
       "arm": "Arms can't reach the hoods",
-      "leg": "Legs can't reach the pedals"
+      "leg": "Legs can't reach the pedals",
+      "crown": "Front tire interferes with the fork crown",
+      "downTube": "Front tire interferes with the down tube",
+      "rearSeatTube": "Rear tire interferes with the seat tube",
+      "rearTriangle": "Invalid rear triangle: chainstay must exceed BB drop"
     },
     "chips": {
       "stack": "STACK",
       "reach": "REACH",
       "wheelbase": "WHEELBASE",
       "trail": "TRAIL",
+      "a2c": "A2C",
       "stemAngle": "STEM ANGLE"
     },
     "toolbar": {
@@ -313,6 +322,10 @@
     "stem": {
       "title": "Stem uses its actual rise",
       "body": "Actual rise = (90° − head tube angle) + nominal stem angle. Hood position is calculated from both stem and bar."
+    },
+    "headTube": {
+      "title": "Fixed-crown head-tube editing",
+      "body": "Changing head-tube length holds the implied fork axle-to-crown (A2C) constant: Stack and Reach move together along the steering axis while the head-tube base stays fixed. Implied A2C = √(axial fork length² + offset²); a crown below the tire or tire intrusion into the frame raises a geometry warning."
     },
     "angles": {
       "title": "Angles and reachability",

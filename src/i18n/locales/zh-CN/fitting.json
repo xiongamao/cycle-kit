@@ -16,7 +16,8 @@
     "legProblem": "腿部不可及",
     "armUnreachable": "手臂超出可及范围",
     "legUnreachable": "腿部超出可及范围",
-    "bothUnreachable": "手臂与腿部超出可及范围"
+    "bothUnreachable": "手臂与腿部超出可及范围",
+    "frameProblem": "车架几何干涉"
   },
   "presets": {
     "eyebrow": "FRAME LIBRARY",
@@ -105,7 +106,10 @@
         "note": "BB → 管顶"
       },
       "htLen": {
-        "label": "头管长度"
+        "label": "头管长度",
+        "note": "固定前叉肩高 · 联动 Stack / Reach",
+        "coupling": "+10 mm → +{{stack}} mm Stack，−{{reach}} mm Reach",
+        "limit": "联动范围 {{min}}–{{max}} mm"
       },
       "hta": {
         "label": "头管角"
@@ -252,15 +256,20 @@
       "torso": "躯干 {{angle}}°"
     },
     "warnings": {
-      "ariaLabel": "可及性警告",
+      "ariaLabel": "几何与可及性警告",
       "arm": "手臂够不到车把",
-      "leg": "腿够不到踏板"
+      "leg": "腿够不到踏板",
+      "crown": "前胎与前叉肩部干涉",
+      "downTube": "前胎与下管干涉",
+      "rearSeatTube": "后胎与立管干涉",
+      "rearTriangle": "后三角无效：后下叉需大于 BB 下沉"
     },
     "chips": {
       "stack": "STACK",
       "reach": "REACH",
       "wheelbase": "WHEELBASE",
       "trail": "TRAIL",
+      "a2c": "推算前叉肩高",
       "stemAngle": "STEM ANGLE"
     },
     "toolbar": {
@@ -313,6 +322,10 @@
     "stem": {
       "title": "把立使用实际仰角",
       "body": "实际仰角 =（90° − 头管角）+ 标称角。手变位置由把立与弯把共同算定。"
+    },
+    "headTube": {
+      "title": "固定前叉肩高编辑头管",
+      "body": "调整头管长度时，模型保持推算前叉肩高（A2C）不变：Stack 与 Reach 沿头管轴线联动，头管底部位置固定。推算 A2C = √(轴向叉长² + Offset²)；当前叉肩低于轮胎或轮胎侵入车架时，会显示几何干涉警告。"
     },
     "angles": {
       "title": "角度与可及性",

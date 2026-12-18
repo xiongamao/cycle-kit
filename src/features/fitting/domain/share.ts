@@ -47,6 +47,13 @@ export function parseFittingJson(rawText: string): FittingImportResult {
   }
 
   const root = isRecord(parsed) ? parsed : undefined
+  if (
+    root &&
+    Object.prototype.hasOwnProperty.call(root, 'format') &&
+    root.format !== FITTING_FORMAT
+  ) {
+    return { ok: false, errorCode: 'INVALID_JSON' }
+  }
   const candidate = root && root.configuration != null ? root.configuration : parsed
   const source = isRecord(candidate) ? candidate : undefined
 
@@ -127,6 +134,12 @@ export function decodeConfigFromQuery(encoded: string): BikeConfiguration | null
   }
 
   if (!isRecord(parsed)) return null
+  if (
+    Object.prototype.hasOwnProperty.call(parsed, 'format') &&
+    parsed.format !== FITTING_FORMAT
+  ) {
+    return null
+  }
 
   const configuration = cloneConfiguration()
   let applied = 0

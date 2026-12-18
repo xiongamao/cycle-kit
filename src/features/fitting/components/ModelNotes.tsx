@@ -10,7 +10,8 @@ import {
 const NOTES = [
   { key: 'saddle', index: '01' },
   { key: 'stem', index: '02' },
-  { key: 'angles', index: '03' },
+  { key: 'headTube', index: '03' },
+  { key: 'angles', index: '04' },
 ] as const
 
 export function ModelNotes() {
@@ -24,7 +25,7 @@ export function ModelNotes() {
         {t('notes.title')}
       </h2>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {NOTES.map(({ key, index }) => (
           <Collapsible
             key={key}
