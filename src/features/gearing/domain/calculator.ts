@@ -231,6 +231,7 @@ export function calculateGearing(rawConfig: GearingConfiguration): GearingResult
 
 function compareTargetMatches(a: TargetSpeedMatch, b: TargetSpeedMatch): number {
   if (a.inComfortBand !== b.inComfortBand) return a.inComfortBand ? -1 : 1
+  if (a.reachable !== b.reachable) return a.reachable ? -1 : 1
   if (a.gear.crossChain !== b.gear.crossChain) return a.gear.crossChain ? 1 : -1
   const deltaDiff = Math.abs(a.cadenceDeltaRpm) - Math.abs(b.cadenceDeltaRpm)
   if (deltaDiff !== 0) return deltaDiff

@@ -276,6 +276,49 @@ function cloneConfig(config: GearingConfiguration): GearingConfiguration {
   return structuredCloneSafe(config)
 }
 
+function resolveSelectedGearPair(
+  configuration: GearingConfiguration,
+  gearId: string,
+): { ringTeeth: number; cogTeeth: number } | null {
+  const match = /^(\d+)-(\d+)$/.exec(gearId)
+  if (!match) return null
+  const ringIndex = Number(match[1])
+  const cogIndex = Number(match[2])
+  const ringTeeth = configuration.chainrings[ringIndex]
+  const cogTeeth = configuration.cogs[cogIndex]
+  if (ringTeeth === undefined || cogTeeth === undefined) return null
+  return { ringTeeth, cogTeeth }
+}
+
+function remapSelectedGearId(
+  previous: GearingConfiguration,
+  next: GearingConfiguration,
+  selectedGearId: string | null,
+): string | null {
+  if (selectedGearId === null) return null
+  const pair = resolveSelectedGearPair(previous, selectedGearId)
+  if (!pair) return null
+  const nextRingIndex = next.chainrings.indexOf(pair.ringTeeth)
+  const nextCogIndex = next.cogs.indexOf(pair.cogTeeth)
+  if (nextRingIndex < 0 || nextCogIndex < 0) return null
+  return `${nextRingIndex}-${nextCogIndex}`
+}
+
+function selectionPatchForTransition(
+  previous: GearingConfiguration,
+  next: GearingConfiguration,
+  selectedGearId: string | null,
+): Partial<GearingStore> {
+  const topologyChanged =
+    !numberArraysEqual(previous.chainrings, next.chainrings) ||
+    !numberArraysEqual(previous.cogs, next.cogs)
+  if (!topologyChanged) return {}
+  return {
+    hoveredGearId: null,
+    selectedGearId: remapSelectedGearId(previous, next, selectedGearId),
+  }
+}
+
 function pushPast(
   past: readonly GearingConfiguration[],
   configuration: GearingConfiguration,
@@ -307,6 +350,7 @@ export const useGearingStore = create<GearingStore>()(
         const patch: Partial<GearingStore> = {
           configuration: candidate,
           selectedPresetId: reconciled,
+          ...selectionPatchForTransition(current, candidate, state.selectedGearId),
         }
         if (state.batchStart === null) {
           patch.past = pushPast(state.past, current)
@@ -369,6 +413,11 @@ export const useGearingStore = create<GearingStore>()(
           set({
             configuration: restored,
             selectedPresetId: reconcilePresetId(restored),
+            ...selectionPatchForTransition(
+              state.configuration,
+              restored,
+              state.selectedGearId,
+            ),
             batchStart: null,
             batchOwner: null,
           })
@@ -381,6 +430,11 @@ export const useGearingStore = create<GearingStore>()(
             set({
               configuration: restored,
               selectedPresetId: reconcilePresetId(restored),
+              ...selectionPatchForTransition(
+                state.configuration,
+                restored,
+                state.selectedGearId,
+              ),
               batchStart: null,
               batchOwner: null,
             })
@@ -396,6 +450,11 @@ export const useGearingStore = create<GearingStore>()(
           set({
             configuration: restored,
             selectedPresetId: reconcilePresetId(restored),
+            ...selectionPatchForTransition(
+              state.configuration,
+              restored,
+              state.selectedGearId,
+            ),
             batchStart: null,
             batchOwner: null,
             past: state.past.slice(0, -1),
@@ -410,6 +469,11 @@ export const useGearingStore = create<GearingStore>()(
             set({
               configuration: restored,
               selectedPresetId: reconcilePresetId(restored),
+              ...selectionPatchForTransition(
+                state.configuration,
+                restored,
+                state.selectedGearId,
+              ),
               batchStart: null,
               batchOwner: null,
             })
@@ -425,6 +489,11 @@ export const useGearingStore = create<GearingStore>()(
           set({
             configuration: restored,
             selectedPresetId: reconcilePresetId(restored),
+            ...selectionPatchForTransition(
+              state.configuration,
+              restored,
+              state.selectedGearId,
+            ),
             batchStart: null,
             batchOwner: null,
             past: pushPast(state.past, state.configuration),
@@ -675,6 +744,11 @@ export const useGearingStore = create<GearingStore>()(
           const patch: Partial<GearingStore> = {
             configuration: nextConfiguration,
             selectedPresetId: nextPresetId,
+            ...selectionPatchForTransition(
+              state.configuration,
+              nextConfiguration,
+              state.selectedGearId,
+            ),
             batchStart: null,
             batchOwner: null,
           }
@@ -721,6 +795,11 @@ export const useGearingStore = create<GearingStore>()(
           set({
             configuration: defaults,
             selectedPresetId: defaultPresetId,
+            ...selectionPatchForTransition(
+              state.configuration,
+              defaults,
+              state.selectedGearId,
+            ),
             batchStart: null,
             batchOwner: null,
             past: pushPast(state.past, state.configuration),

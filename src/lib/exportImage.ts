@@ -23,11 +23,48 @@ interface SerializedStageSvg {
   height: number
 }
 
+interface StageDimensions {
+  minX: number
+  minY: number
+  width: number
+  height: number
+}
+
+const VIEWBOX_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+
+function parseViewBoxDimensions(viewBox: string | null): StageDimensions | null {
+  if (!viewBox) return null
+  const parts = viewBox.trim().split(/[\s,]+/).filter(Boolean)
+  if (parts.length !== 4) return null
+  if (!parts.every((part) => VIEWBOX_PATTERN.test(part))) return null
+  const [minX, minY, width, height] = parts.map(Number)
+  if (
+    !Number.isFinite(minX) ||
+    !Number.isFinite(minY) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null
+  }
+  return { minX, minY, width, height }
+}
+
 function serializeStageSvg(svg: SVGSVGElement): SerializedStageSvg {
   const clone = svg.cloneNode(true) as SVGSVGElement
-  clone.setAttribute('width', String(EXPORT_WIDTH))
-  clone.setAttribute('height', String(EXPORT_HEIGHT))
-  if (!clone.getAttribute('viewBox')) {
+  const parsedViewBox = parseViewBoxDimensions(svg.getAttribute('viewBox'))
+  const dimensions: StageDimensions = parsedViewBox ?? {
+    minX: 0,
+    minY: 0,
+    width: EXPORT_WIDTH,
+    height: EXPORT_HEIGHT,
+  }
+  const { minX, minY, width, height } = dimensions
+
+  clone.setAttribute('width', String(width))
+  clone.setAttribute('height', String(height))
+  if (!parsedViewBox) {
     clone.setAttribute('viewBox', `0 0 ${EXPORT_WIDTH} ${EXPORT_HEIGHT}`)
   }
 
@@ -57,8 +94,10 @@ function serializeStageSvg(svg: SVGSVGElement): SerializedStageSvg {
 
   // Always paint an opaque stage background into the exported asset.
   const background = document.createElementNS(SVG_NAMESPACE, 'rect')
-  background.setAttribute('width', String(EXPORT_WIDTH))
-  background.setAttribute('height', String(EXPORT_HEIGHT))
+  if (minX !== 0) background.setAttribute('x', String(minX))
+  if (minY !== 0) background.setAttribute('y', String(minY))
+  background.setAttribute('width', String(width))
+  background.setAttribute('height', String(height))
   background.setAttribute('fill', STAGE_BACKGROUND)
   clone.insertBefore(background, clone.firstChild)
 
@@ -73,7 +112,7 @@ function serializeStageSvg(svg: SVGSVGElement): SerializedStageSvg {
   if (!/^<svg\b[^>]*\sxmlns=/.test(markup)) {
     markup = markup.replace(/^<svg\b/, `<svg xmlns="${SVG_NAMESPACE}"`)
   }
-  return { markup, width: EXPORT_WIDTH, height: EXPORT_HEIGHT }
+  return { markup, width, height }
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): boolean {

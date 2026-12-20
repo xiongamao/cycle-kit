@@ -443,6 +443,116 @@ describe('useGearingStore', () => {
     expect(state.hoveredGearId).toBeNull()
   })
 
+  it('preserves selected gear on non-topology edits and remaps or clears it on topology changes', () => {
+    useGearingStore.getState().setSelectedGearId('0-0')
+    useGearingStore.getState().setHoveredGearId('1-2')
+
+    useGearingStore.getState().setCadence(95)
+    useGearingStore.getState().setWheelRim('650b')
+    useGearingStore
+      .getState()
+      .setReferenceWheel({ rimId: '20-406', tireWidthMm: 35, customCircumferenceMm: null })
+    useGearingStore.getState().setSpeedUnit('mph')
+    useGearingStore.getState().setDimCrossChain(false)
+
+    let state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('0-0')
+    expect(state.hoveredGearId).toBe('1-2')
+
+    // Adding a smaller 9T cog shifts 11T from index 0 to index 1.
+    useGearingStore
+      .getState()
+      .setCogs([9, 11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34])
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('0-1')
+    expect(state.hoveredGearId).toBeNull()
+
+    useGearingStore.getState().setHoveredGearId('1-2')
+    useGearingStore
+      .getState()
+      .setCogs([12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34])
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBeNull()
+    expect(state.hoveredGearId).toBeNull()
+
+    useGearingStore.getState().setSelectedGearId('1-1')
+    useGearingStore.getState().setHoveredGearId('0-1')
+    useGearingStore.getState().removeCogAt(0)
+    state = useGearingStore.getState()
+    // Removing 11T shifts 12T on the 34T ring from index 1 to index 0.
+    expect(state.selectedGearId).toBe('1-0')
+    expect(state.hoveredGearId).toBeNull()
+  })
+
+  it('clears selected gear when bike presets or drivetrain mode changes remove its tooth pair', () => {
+    useGearingStore.getState().setSelectedGearId('0-0')
+    useGearingStore.getState().setHoveredGearId('1-0')
+    useGearingStore.getState().applyBikePreset('gravel-1x')
+    let state = useGearingStore.getState()
+    expect(state.selectedGearId).toBeNull()
+    expect(state.hoveredGearId).toBeNull()
+
+    useGearingStore.getState().applyBikePreset('road-compact-2x')
+    useGearingStore.getState().setSelectedGearId('0-0')
+    useGearingStore.getState().setHoveredGearId('1-0')
+    useGearingStore.getState().setDrivetrainMode('3x')
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBeNull()
+    expect(state.hoveredGearId).toBeNull()
+  })
+
+  it('remaps selection through undo, redo, cancelBatch, loadConfiguration and reset topology transitions', () => {
+    useGearingStore.getState().setSelectedGearId('1-1')
+    useGearingStore
+      .getState()
+      .setCogs([9, 11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34])
+    expect(useGearingStore.getState().selectedGearId).toBe('1-2')
+
+    useGearingStore.getState().undo()
+    let state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-1')
+    expect(state.hoveredGearId).toBeNull()
+
+    useGearingStore.getState().redo()
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-2')
+    expect(state.hoveredGearId).toBeNull()
+
+    useGearingStore.getState().setHoveredGearId('0-2')
+    useGearingStore.getState().beginBatch('batch')
+    useGearingStore
+      .getState()
+      .setCogs([9, 10, 11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34])
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-3')
+    expect(state.hoveredGearId).toBeNull()
+    useGearingStore.getState().cancelBatch('batch')
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-2')
+    expect(state.hoveredGearId).toBeNull()
+
+    const wheelOnly = cloneGearingConfig(useGearingStore.getState().configuration)
+    wheelOnly.wheel = { rimId: '650b', tireWidthMm: 47, customCircumferenceMm: null }
+    useGearingStore.getState().setHoveredGearId('0-2')
+    useGearingStore.getState().loadConfiguration(wheelOnly, { recordHistory: false })
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-2')
+    expect(state.hoveredGearId).toBe('0-2')
+
+    const shifted = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    shifted.cogs = [9, 10, 11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34]
+    useGearingStore.getState().loadConfiguration(shifted)
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-3')
+    expect(state.hoveredGearId).toBeNull()
+
+    useGearingStore.getState().setHoveredGearId('0-1')
+    useGearingStore.getState().reset()
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('1-1')
+    expect(state.hoveredGearId).toBeNull()
+  })
+
   it('coalesces owner-aware batches into one history entry', () => {
     useGearingStore.getState().beginBatch('slider:cadenceRpm')
     useGearingStore.getState().setCadence(95)

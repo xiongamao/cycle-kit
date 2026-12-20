@@ -210,5 +210,112 @@
       "mph": "mph"
     },
     "dimCrossChain": "Dim cross-chain gears"
+  },
+  "stage": {
+    "ariaLabel": "Gearing stage view",
+    "kicker": "GEARING / DUAL VIEW",
+    "baselineBadge": "BASELINE B",
+    "viewControls": "View and scale",
+    "views": {
+      "label": "View mode",
+      "spectrum": "Spectrum",
+      "curves": "Curves"
+    },
+    "scale": {
+      "label": "Speed scale",
+      "linear": "Linear",
+      "log": "Log"
+    },
+    "liveBadge": "LIVE",
+    "legend": {
+      "ariaLabel": "Drivetrain and baseline legend",
+      "baseline": "Baseline B"
+    },
+    "topbar": {
+      "summary": "{{mode}} {{rings}} · {{cogs}} ({{speeds}}) · {{wheel}}"
+    },
+    "axis": {
+      "speed": "Speed · {{unit}}",
+      "cadence": "Cadence (rpm)"
+    },
+    "gearAria": "{{ring}}×{{cog}}T · ratio {{ratio}} · {{speed}} {{unit}}",
+    "svg": {
+      "title": "Gear speed spectrum and cadence curves",
+      "description": "Shows speed ranges, current cadence speed nodes and pinned baseline comparison by chainring track."
+    },
+    "inspector": {
+      "ariaLabel": "Gear inspector",
+      "hint": "Hover or tap any gear to inspect ratio, rollout, speed and adjacent step.",
+      "crossChain": "Cross-chain",
+      "ratio": "Ratio",
+      "rollout": "Rollout",
+      "gearInches": "Gear inches",
+      "equivalentRatio": "Equiv. ratio",
+      "speed": "Speed",
+      "band": "Band",
+      "adjacentStep": "Adjacent step",
+      "stepHarder": "Harder +{{value}}%",
+      "stepEasier": "Easier -{{value}}%"
+    }
+  },
+  "metrics": {
+    "sectionTitle": "Gearing readouts",
+    "sectionSubtitle": "{{state}}",
+    "live": "Updated live with every adjustment",
+    "comparing": "Comparing against pinned baseline",
+    "delta": "Δ {{value}}",
+    "deltaAriaLabel": "Change relative to baseline",
+    "gearRange": {
+      "label": "Gear range",
+      "description": "Span from easiest to hardest ratio plus the tooth combinations at each end",
+      "ratio": "Ratio {{min}}–{{max}}",
+      "teeth": "{{easiest}} ↔ {{hardest}}"
+    },
+    "speedSpan": {
+      "label": "Speed span @ cadence",
+      "description": "Spread across gears at the current cadence in the selected speed unit",
+      "cadence": "@ {{cadence}} rpm"
+    },
+    "rollout": {
+      "label": "Rollout & equiv. reference",
+      "description": "Development per crank revolution, gear inches and ratio normalised to the reference wheel",
+      "gearInches": "Gear inches {{min}}\"–{{max}}\"",
+      "equivalent": "Equiv. {{reference}} · ratio {{min}}–{{max}}"
+    },
+    "effective": {
+      "label": "Effective gears & max step",
+      "description": "Distinct usable gears after deduplication plus largest and average adjacent jump",
+      "usable": "{{count}} usable gears",
+      "steps": "Max step {{max}}% · Avg {{avg}}%"
+    }
+  },
+  "matrix": {
+    "ariaLabel": "Gear matrix",
+    "title": "Interactive gear matrix",
+    "subtitle": "Inspect each chainring and cog combination; click to lock a gear and hover to sync with the stage.",
+    "metricLabel": "Matrix metric",
+    "metrics": {
+      "speed": "Speed",
+      "ratio": "Ratio",
+      "development": "Development",
+      "gearInches": "Gear inches",
+      "equivalentRatio": "Equiv. ratio",
+      "stepPct": "Step %"
+    },
+    "target": {
+      "label": "Target speed",
+      "inputLabel": "Target speed ({{unit}})",
+      "placeholder": "e.g. 30",
+      "clear": "Clear",
+      "hint": "Enter a target speed to find the closest gear and required cadence.",
+      "invalid": "Enter a valid positive target speed.",
+      "outOfRange": "Target speed is outside the reachable 40–130 rpm range.",
+      "recommendation": "{{ring}}×{{cog}}T · {{cadence}} rpm"
+    },
+    "scrollAriaLabel": "Gear matrix horizontal scroll area",
+    "headers": {
+      "ring": "Ring \\ Cog"
+    },
+    "cellAria": "{{ring}}×{{cog}}T · {{metric}} {{value}}"
   }
 }

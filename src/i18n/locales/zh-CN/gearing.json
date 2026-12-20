@@ -210,5 +210,112 @@
       "mph": "mph"
     },
     "dimCrossChain": "淡化交叉链档位"
+  },
+  "stage": {
+    "ariaLabel": "齿比舞台视图",
+    "kicker": "GEARING / DUAL VIEW",
+    "baselineBadge": "基准 B",
+    "viewControls": "视图与刻度",
+    "views": {
+      "label": "视图模式",
+      "spectrum": "速度谱",
+      "curves": "踏频曲线"
+    },
+    "scale": {
+      "label": "速度刻度",
+      "linear": "线性",
+      "log": "对数"
+    },
+    "liveBadge": "实时",
+    "legend": {
+      "ariaLabel": "传动与基准图例",
+      "baseline": "基准 B"
+    },
+    "topbar": {
+      "summary": "{{mode}} {{rings}} · {{cogs}} ({{speeds}}) · {{wheel}}"
+    },
+    "axis": {
+      "speed": "速度 · {{unit}}",
+      "cadence": "踏频（rpm）"
+    },
+    "gearAria": "{{ring}}×{{cog}}T · 齿比 {{ratio}} · {{speed}} {{unit}}",
+    "svg": {
+      "title": "齿比速度谱与踏频曲线",
+      "description": "按牙盘轨道显示各档位速度范围、当前踏频速度点以及基准对比。"
+    },
+    "inspector": {
+      "ariaLabel": "档位检视",
+      "hint": "悬停或点选任意档位，查看齿比、发展距离、速度与相邻档差。",
+      "crossChain": "交叉链",
+      "ratio": "齿比",
+      "rollout": "发展距离",
+      "gearInches": "齿轮英寸",
+      "equivalentRatio": "等效齿比",
+      "speed": "当前速度",
+      "band": "舒适区间",
+      "adjacentStep": "相邻档差",
+      "stepHarder": "加重 +{{value}}%",
+      "stepEasier": "减轻 -{{value}}%"
+    }
+  },
+  "metrics": {
+    "sectionTitle": "齿比读数",
+    "sectionSubtitle": "{{state}}",
+    "live": "随参数实时更新",
+    "comparing": "正在与基准对比",
+    "delta": "Δ {{value}}",
+    "deltaAriaLabel": "相对基准的变化",
+    "gearRange": {
+      "label": "齿比范围",
+      "description": "最大与最小齿比跨度，以及最轻/最重档位组合",
+      "ratio": "齿比 {{min}}–{{max}}",
+      "teeth": "{{easiest}} ↔ {{hardest}}"
+    },
+    "speedSpan": {
+      "label": "踏频速度范围",
+      "description": "当前踏频下各档速度跨度，单位随速度设置切换",
+      "cadence": "@ {{cadence}} rpm"
+    },
+    "rollout": {
+      "label": "发展距离与等效参考",
+      "description": "每圈行进距离、齿轮英寸及折算到参考轮组的等效齿比",
+      "gearInches": "齿轮英寸 {{min}}\"–{{max}}\"",
+      "equivalent": "等效 {{reference}} · 齿比 {{min}}–{{max}}"
+    },
+    "effective": {
+      "label": "有效档位与最大档差",
+      "description": "去除重复齿比后的有效档位数，以及相邻档位最大/平均跳变",
+      "usable": "{{count}} 个可用档位",
+      "steps": "最大档差 {{max}}% · 平均 {{avg}}%"
+    }
+  },
+  "matrix": {
+    "ariaLabel": "齿比矩阵",
+    "title": "交互式齿比矩阵",
+    "subtitle": "按牙盘与飞轮组合查看指标；点击锁定档位，悬停可与舞台联动。",
+    "metricLabel": "矩阵指标",
+    "metrics": {
+      "speed": "速度",
+      "ratio": "齿比",
+      "development": "发展距离",
+      "gearInches": "齿轮英寸",
+      "equivalentRatio": "等效齿比",
+      "stepPct": "档差 %"
+    },
+    "target": {
+      "label": "目标速度",
+      "inputLabel": "目标速度（{{unit}}）",
+      "placeholder": "例如 30",
+      "clear": "清除",
+      "hint": "输入目标速度，查找最合适的档位与所需踏频。",
+      "invalid": "请输入有效的正数目标速度。",
+      "outOfRange": "目标速度超出 40–130 rpm 可达范围。",
+      "recommendation": "{{ring}}×{{cog}}T · {{cadence}} rpm"
+    },
+    "scrollAriaLabel": "齿比矩阵横向滚动区域",
+    "headers": {
+      "ring": "牙盘 \\ 飞轮"
+    },
+    "cellAria": "{{ring}}×{{cog}}T · {{metric}} {{value}}"
   }
 }

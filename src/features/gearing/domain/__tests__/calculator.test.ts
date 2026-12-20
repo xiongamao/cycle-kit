@@ -242,7 +242,7 @@ describe('solveTargetSpeed', () => {
     expect(solveTargetSpeed(result, Number.POSITIVE_INFINITY, 'mph')).toBeNull()
   })
 
-  it('computes cadence requirements and ranks comfort, non-cross-chain and closest cadence first', () => {
+  it('computes cadence requirements and ranks comfort, reachable, non-cross-chain and closest cadence first', () => {
     const result = calculateGearing(cloneGearingConfig(DEFAULT_GEARING_CONFIG))
     const solution = solveTargetSpeed(result, 30, 'kmh')
     expect(solution).not.toBeNull()
@@ -272,6 +272,8 @@ describe('solveTargetSpeed', () => {
       const current = solution.matches[index]
       if (previous.inComfortBand !== current.inComfortBand) {
         expect(previous.inComfortBand).toBe(true)
+      } else if (previous.reachable !== current.reachable) {
+        expect(previous.reachable).toBe(true)
       } else if (previous.gear.crossChain !== current.gear.crossChain) {
         expect(previous.gear.crossChain).toBe(false)
       } else {
@@ -280,6 +282,29 @@ describe('solveTargetSpeed', () => {
         )
       }
     }
+  })
+
+  it('ranks a reachable cross-chain gear ahead of an unreachable non-cross-chain gear', () => {
+    const result = calculateGearing(cloneGearingConfig(DEFAULT_GEARING_CONFIG))
+    const solution = solveTargetSpeed(result, 26, 'kmh')
+    expect(solution).not.toBeNull()
+    if (!solution) return
+
+    const reachableCross = solution.matches.find(
+      (match) => !match.inComfortBand && match.reachable && match.gear.crossChain,
+    )
+    const unreachableNonCross = solution.matches.find(
+      (match) => !match.inComfortBand && !match.reachable && !match.gear.crossChain,
+    )
+    expect(reachableCross).toBeDefined()
+    expect(unreachableNonCross).toBeDefined()
+    if (!reachableCross || !unreachableNonCross) return
+
+    const reachableIndex = solution.matches.indexOf(reachableCross)
+    const unreachableIndex = solution.matches.indexOf(unreachableNonCross)
+    expect(reachableIndex).toBeGreaterThanOrEqual(0)
+    expect(unreachableIndex).toBeGreaterThan(reachableIndex)
+    expect(solution.matches[0].reachable).toBe(true)
   })
 
   it('converts mph targets to km/h before solving and marks unreachable cadences', () => {
@@ -302,6 +327,7 @@ describe('solveTargetSpeed', () => {
     const crawl = solveTargetSpeed(result, 0.01, 'kmh')
     expect(crawl).not.toBeNull()
     expect(crawl?.matches.every((match) => !match.reachable)).toBe(true)
+    expect(extreme?.bestMatch?.reachable).toBe(false)
   })
 })
 
