@@ -9,9 +9,10 @@ import {
   BASELINE_TRACK_COLOR,
   PLOT_RECT,
   STAGE_ACCENT_LIME,
+  STAGE_AXIS_TEXT,
   STAGE_BACKGROUND,
   STAGE_INK,
-  STAGE_MUTED,
+  STAGE_RAISED,
   computeCurveGeometry,
   generateNiceTicks,
   trackColorFor,
@@ -145,24 +146,24 @@ export function CurvesView({
       <g data-layer="curves-grid">
         <text
           x={plot.x}
-          y={plot.y - 34}
-          fill={STAGE_MUTED}
-          fontSize={11}
+          y={plot.y - 44}
+          fill={STAGE_AXIS_TEXT}
+          fontSize={16}
           fontFamily="var(--ck-mono, monospace)"
           fontWeight={600}
-          letterSpacing="0.08em"
+          letterSpacing="0.06em"
         >
           {t('stage.axis.speed', { unit: unitLabel })}
         </text>
         <text
           x={plot.x + plot.width}
-          y={zeroY + 40}
+          y={zeroY + 56}
           textAnchor="end"
-          fill={STAGE_MUTED}
-          fontSize={11}
+          fill={STAGE_AXIS_TEXT}
+          fontSize={16}
           fontFamily="var(--ck-mono, monospace)"
           fontWeight={600}
-          letterSpacing="0.08em"
+          letterSpacing="0.06em"
         >
           {t('stage.axis.cadence')}
         </text>
@@ -182,11 +183,11 @@ export function CurvesView({
                 opacity={0.8}
               />
               <text
-                x={plot.x - 12}
-                y={y + 4}
+                x={plot.x - 16}
+                y={y + 5}
                 textAnchor="end"
-                fill={STAGE_MUTED}
-                fontSize={11}
+                fill={STAGE_AXIS_TEXT}
+                fontSize={16}
                 fontFamily="var(--ck-mono, monospace)"
                 fontWeight={600}
               >
@@ -212,10 +213,10 @@ export function CurvesView({
               />
               <text
                 x={x}
-                y={zeroY + 20}
+                y={zeroY + 26}
                 textAnchor="middle"
-                fill={STAGE_MUTED}
-                fontSize={11}
+                fill={STAGE_AXIS_TEXT}
+                fontSize={16}
                 fontFamily="var(--ck-mono, monospace)"
                 fontWeight={600}
               >
@@ -277,15 +278,15 @@ export function CurvesView({
             opacity={0.65}
           />
           <text
-            x={plot.x + plot.width - 8}
-            y={plot.y + 18}
+            x={plot.x + plot.width - 10}
+            y={plot.y + 22}
             textAnchor="end"
-            fill={BASELINE_TRACK_COLOR}
-            fontSize={11}
+            fill={STAGE_AXIS_TEXT}
+            fontSize={14}
             fontFamily="var(--ck-mono, monospace)"
-            fontWeight={600}
-            letterSpacing="0.1em"
-            opacity={0.85}
+            fontWeight={700}
+            letterSpacing="0.08em"
+            opacity={0.9}
           >
             {t('stage.baselineBadge')}
           </text>
@@ -342,8 +343,8 @@ export function CurvesView({
                 x2={ray.x2}
                 y2={ray.y2}
                 stroke={color}
-                strokeOpacity={dimmed ? 0.2 : isActive ? 0.78 : 0.46}
-                strokeWidth={isActive ? 2.2 : 1.3}
+                strokeOpacity={dimmed ? 0.24 : isActive ? 0.85 : 0.52}
+                strokeWidth={isActive ? 2.6 : 1.6}
                 strokeDasharray={dimmed ? '4 3' : undefined}
               />
               <line
@@ -361,7 +362,7 @@ export function CurvesView({
                   <circle
                     cx={ray.dot.x}
                     cy={ray.dot.y}
-                    r={17}
+                    r={20}
                     fill={`url(#${ids.nodeGlow})`}
                     pointerEvents="none"
                   />
@@ -369,10 +370,10 @@ export function CurvesView({
                     data-part="curve-halo"
                     cx={ray.dot.x}
                     cy={ray.dot.y}
-                    r={10}
+                    r={12}
                     fill="none"
                     stroke={STAGE_ACCENT_LIME}
-                    strokeWidth={isSelected ? 2.4 : 1.8}
+                    strokeWidth={isSelected ? 2.6 : 2}
                     opacity={0.95}
                     pointerEvents="none"
                   />
@@ -383,10 +384,10 @@ export function CurvesView({
                   data-part="curve-focus-ring"
                   cx={ray.dot.x}
                   cy={ray.dot.y}
-                  r={12}
+                  r={14.5}
                   fill="none"
                   stroke={STAGE_INK}
-                  strokeWidth={1.8}
+                  strokeWidth={2}
                   strokeDasharray="3 2"
                   pointerEvents="none"
                 />
@@ -395,11 +396,11 @@ export function CurvesView({
                 data-part="curve-dot"
                 cx={ray.dot.x}
                 cy={ray.dot.y}
-                r={isActive ? 5.5 : 4.2}
+                r={isActive ? 6.5 : 5}
                 fill={color}
-                fillOpacity={dimmed ? 0.35 : 1}
+                fillOpacity={dimmed ? 0.42 : 1}
                 stroke={STAGE_BACKGROUND}
-                strokeWidth={1.5}
+                strokeWidth={1.6}
                 pointerEvents="none"
               />
             </g>
@@ -415,18 +416,29 @@ export function CurvesView({
           x2={geometry.cadenceMarkerX}
           y2={zeroY}
           stroke={STAGE_ACCENT_LIME}
-          strokeWidth={1.2}
-          opacity={0.55}
+          strokeWidth={1.6}
+          opacity={0.68}
+        />
+        <rect
+          x={geometry.cadenceMarkerX - 44}
+          y={plot.y - 36}
+          width={88}
+          height={26}
+          rx={13}
+          fill={STAGE_RAISED}
+          stroke={STAGE_ACCENT_LIME}
+          strokeOpacity={0.5}
+          strokeWidth={1}
         />
         <text
           data-part="cadence-marker-label"
           x={geometry.cadenceMarkerX}
-          y={plot.y - 16}
+          y={plot.y - 18}
           textAnchor="middle"
           fill={STAGE_ACCENT_LIME}
-          fontSize={11}
+          fontSize={15}
           fontFamily="var(--ck-mono, monospace)"
-          fontWeight={600}
+          fontWeight={700}
         >
           {result.config.cadenceRpm} rpm
         </text>

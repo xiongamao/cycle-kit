@@ -30,8 +30,8 @@ describe('gearing stage layout constants and colors', () => {
   it('exposes the 1160 x 540 stage geometry and track palette', () => {
     expect(STAGE_WIDTH).toBe(1160)
     expect(STAGE_HEIGHT).toBe(540)
-    expect(PLOT_MARGINS).toEqual({ top: 64, right: 48, bottom: 54, left: 100 })
-    expect(PLOT_RECT).toEqual({ x: 100, y: 64, width: 1012, height: 422 })
+    expect(PLOT_MARGINS).toEqual({ top: 76, right: 48, bottom: 72, left: 112 })
+    expect(PLOT_RECT).toEqual({ x: 112, y: 76, width: 1000, height: 392 })
     expect(TRACK_PALETTE).toEqual(['#338ced', '#c9f56a', '#e76624'])
     expect(BASELINE_TRACK_COLOR).toBe('#93a89f')
   })

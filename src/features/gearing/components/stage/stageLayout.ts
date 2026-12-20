@@ -15,10 +15,10 @@ export const STAGE_WIDTH = 1160
 export const STAGE_HEIGHT = 540
 
 export const PLOT_MARGINS = {
-  top: 64,
+  top: 76,
   right: 48,
-  bottom: 54,
-  left: 100,
+  bottom: 72,
+  left: 112,
 } as const
 
 export interface PlotRect {
@@ -40,6 +40,7 @@ export const BASELINE_TRACK_COLOR = '#93a89f'
 export const STAGE_BACKGROUND = '#111916'
 export const STAGE_RAISED = '#18221e'
 export const STAGE_INK = '#edf4f0'
+export const STAGE_AXIS_TEXT = '#c5d7ce'
 export const STAGE_MUTED = '#93a89f'
 export const STAGE_ACCENT_LIME = '#c9f56a'
 

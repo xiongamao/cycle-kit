@@ -283,14 +283,14 @@ describe('GearingStage', () => {
     const hit01 = container.querySelector(
       '[data-layer="spectrum-gear"][data-gear-id="0-1"] [data-part="gear-hit"]',
     )
-    expect(hit00?.getAttribute('r')).toBe('11')
-    expect(hit01?.getAttribute('r')).toBe('11')
+    expect(hit00?.getAttribute('r')).toBe('13')
+    expect(hit01?.getAttribute('r')).toBe('13')
     if (!hit00 || !hit01) return
     const distance = Math.hypot(
       Number(hit00.getAttribute('cx')) - Number(hit01.getAttribute('cx')),
       Number(hit00.getAttribute('cy')) - Number(hit01.getAttribute('cy')),
     )
-    expect(distance).toBeGreaterThan(22)
+    expect(distance).toBeGreaterThan(26)
 
     fireEvent.click(hit00)
     expect(useGearingStore.getState().selectedGearId).toBe('0-0')

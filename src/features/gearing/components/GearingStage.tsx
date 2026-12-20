@@ -39,7 +39,7 @@ function formatCadenceValue(value: number): string {
 
 function toggleClass(active: boolean): string {
   return cn(
-    'inline-flex h-7 items-center justify-center rounded-lg px-2.5 font-mono text-[11px] font-semibold leading-none transition-colors duration-150',
+    'inline-flex h-8 items-center justify-center rounded-lg px-3 font-mono text-xs font-semibold leading-none transition-colors duration-150',
     active
       ? 'bg-stage-raised text-stage-ink shadow-[0_2px_8px_-4px_rgba(0,0,0,0.8)]'
       : 'text-stage-muted hover:text-stage-ink',
@@ -57,10 +57,10 @@ function InspectorStat({
 }) {
   return (
     <div data-stat={stat} className="flex items-baseline gap-1.5">
-      <dt className="font-mono text-[11px] font-medium tracking-[0.08em] text-stage-muted">
+      <dt className="font-mono text-xs font-medium tracking-[0.06em] text-stage-muted">
         {label}
       </dt>
-      <dd className="tabular-nums font-mono text-[12px] font-semibold text-stage-ink">
+      <dd className="tabular-nums font-mono text-[13px] font-semibold text-stage-ink">
         {value}
       </dd>
     </div>

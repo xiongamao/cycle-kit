@@ -13,9 +13,9 @@ import {
   BASELINE_TRACK_COLOR,
   PLOT_RECT,
   STAGE_ACCENT_LIME,
+  STAGE_AXIS_TEXT,
   STAGE_BACKGROUND,
   STAGE_INK,
-  STAGE_MUTED,
   STAGE_RAISED,
   computeLabelRows,
   computeSpeedAxisBounds,
@@ -76,9 +76,9 @@ export function SpectrumView({
 
   const hasBaseline = Boolean(baseline)
   const baselineBandHeight = baseline
-    ? Math.max(78, baseline.tracks.length * 24 + 34)
+    ? Math.max(96, baseline.tracks.length * 30 + 40)
     : 0
-  const baselineGap = hasBaseline ? 16 : 0
+  const baselineGap = hasBaseline ? 18 : 0
   const mainHeight = Math.max(
     120,
     PLOT_RECT.height - (hasBaseline ? baselineBandHeight + baselineGap : 0),
@@ -98,7 +98,7 @@ export function SpectrumView({
       id: gear.id,
       x: xForSpeed(kmhToUnit(gear.speedKmh, unit)),
     }))
-    const labelRows = computeLabelRows(points, 16)
+    const labelRows = computeLabelRows(points, 24)
     const gears = track.gears.map((gear) => {
       const speedMinUnit = kmhToUnit(gear.speedMinKmh, unit)
       const speedMaxUnit = kmhToUnit(gear.speedMaxKmh, unit)
@@ -119,7 +119,7 @@ export function SpectrumView({
         labelRow !== null || isSelected || isHovered || isFocused || isTarget
       const effectiveRow = labelRow ?? (showLabel ? 0 : null)
       const labelY =
-        effectiveRow === 0 ? railY + 25 : effectiveRow === 1 ? railY - 18 : null
+        effectiveRow === 0 ? railY + 34 : effectiveRow === 1 ? railY - 22 : null
 
       return {
         gear,
@@ -134,7 +134,7 @@ export function SpectrumView({
         isTarget,
         isActive,
         labelY,
-        hitRadius: 11,
+        hitRadius: 13,
       }
     })
     for (let index = 0; index < gears.length; index += 1) {
@@ -144,8 +144,8 @@ export function SpectrumView({
         nearest = Math.min(nearest, Math.abs(gears[other].nodeX - gears[index].nodeX))
       }
       gears[index].hitRadius = Number.isFinite(nearest)
-        ? Math.max(3, Math.min(11, nearest / 2 - 0.25))
-        : 11
+        ? Math.max(3.5, Math.min(13, nearest / 2 - 0.25))
+        : 13
     }
     return { track, trackIndex, color, railY, gears }
   })
@@ -175,9 +175,9 @@ export function SpectrumView({
     <g data-layer="spectrum">
       {hasBaseline ? (
         <rect
-          x={PLOT_RECT.x - 78}
+          x={PLOT_RECT.x - 96}
           y={baselineTop - 10}
-          width={PLOT_RECT.width + 88}
+          width={PLOT_RECT.width + 106}
           height={baselineBandHeight + 10}
           rx={12}
           fill={STAGE_RAISED}
@@ -190,12 +190,12 @@ export function SpectrumView({
       <g data-layer="spectrum-grid">
         <text
           x={PLOT_RECT.x}
-          y={PLOT_RECT.y - 34}
-          fill={STAGE_MUTED}
-          fontSize={11}
+          y={PLOT_RECT.y - 44}
+          fill={STAGE_AXIS_TEXT}
+          fontSize={16}
           fontFamily="var(--ck-mono, monospace)"
           fontWeight={600}
-          letterSpacing="0.08em"
+          letterSpacing="0.06em"
         >
           {t('stage.axis.speed', { unit: unitLabel })}
         </text>
@@ -216,12 +216,12 @@ export function SpectrumView({
               />
               <text
                 x={x}
-                y={PLOT_RECT.y - 12}
+                y={PLOT_RECT.y - 16}
                 textAnchor="middle"
-                fill={STAGE_MUTED}
-                fontSize={11}
+                fill={STAGE_AXIS_TEXT}
+                fontSize={16}
                 fontFamily="var(--ck-mono, monospace)"
-                fontWeight={600}
+                fontWeight={700}
               >
                 {formatTick(tick)}
               </text>
@@ -265,23 +265,23 @@ export function SpectrumView({
             />
             <g data-part="track-badge" pointerEvents="none">
               <rect
-                x={PLOT_RECT.x - 76}
-                y={railY - 11}
-                width={62}
-                height={22}
-                rx={11}
+                x={PLOT_RECT.x - 92}
+                y={railY - 16}
+                width={76}
+                height={32}
+                rx={16}
                 fill={color}
-                fillOpacity={0.16}
+                fillOpacity={0.18}
                 stroke={color}
-                strokeOpacity={0.45}
+                strokeOpacity={0.55}
                 pointerEvents="none"
               />
               <text
-                x={PLOT_RECT.x - 45}
-                y={railY + 4}
+                x={PLOT_RECT.x - 54}
+                y={railY + 6}
                 textAnchor="middle"
                 fill={color}
-                fontSize={11}
+                fontSize={16}
                 fontFamily="var(--ck-mono, monospace)"
                 fontWeight={700}
                 pointerEvents="none"
@@ -296,14 +296,14 @@ export function SpectrumView({
                 data-part="gear-range"
                 data-range-id={gear.id}
                 x={x1}
-                y={railY - 8}
+                y={railY - 10}
                 width={barWidth}
-                height={16}
-                rx={8}
+                height={20}
+                rx={10}
                 fill={color}
-                fillOpacity={dimmed ? 0.13 : 0.28}
+                fillOpacity={dimmed ? 0.14 : 0.3}
                 stroke={color}
-                strokeOpacity={dimmed ? 0.2 : 0.45}
+                strokeOpacity={dimmed ? 0.24 : 0.5}
                 strokeDasharray={dimmed ? '3 3' : undefined}
                 pointerEvents="none"
               />
@@ -319,10 +319,10 @@ export function SpectrumView({
                   y={labelY}
                   textAnchor="middle"
                   fill={STAGE_INK}
-                  fillOpacity={dimmed ? 0.35 : 0.78}
-                  fontSize={11}
+                  fillOpacity={dimmed ? 0.45 : 0.92}
+                  fontSize={15}
                   fontFamily="var(--ck-mono, monospace)"
-                  fontWeight={600}
+                  fontWeight={700}
                   pointerEvents="none"
                 >
                   {gear.cogTeeth}
@@ -384,7 +384,7 @@ export function SpectrumView({
                       data-part="gear-halo-glow"
                       cx={nodeX}
                       cy={railY}
-                      r={17}
+                      r={20}
                       fill={`url(#${ids.nodeGlow})`}
                       pointerEvents="none"
                     />
@@ -392,10 +392,10 @@ export function SpectrumView({
                       data-part="gear-halo"
                       cx={nodeX}
                       cy={railY}
-                      r={10}
+                      r={12}
                       fill="none"
                       stroke={STAGE_ACCENT_LIME}
-                      strokeWidth={isSelected ? 2.4 : 1.8}
+                      strokeWidth={isSelected ? 2.6 : 2}
                       opacity={0.95}
                       pointerEvents="none"
                     />
@@ -406,10 +406,10 @@ export function SpectrumView({
                     data-part="gear-focus-ring"
                     cx={nodeX}
                     cy={railY}
-                    r={13}
+                    r={15}
                     fill="none"
                     stroke={STAGE_INK}
-                    strokeWidth={1.8}
+                    strokeWidth={2}
                     strokeDasharray="3 2"
                     pointerEvents="none"
                   />
@@ -418,11 +418,11 @@ export function SpectrumView({
                   data-part="gear-node"
                   cx={nodeX}
                   cy={railY}
-                  r={isActive ? 6 : 5}
+                  r={isActive ? 7.5 : 6.2}
                   fill={color}
-                  fillOpacity={dimmed ? 0.38 : 1}
+                  fillOpacity={dimmed ? 0.42 : 1}
                   stroke={STAGE_BACKGROUND}
-                  strokeWidth={1.5}
+                  strokeWidth={1.6}
                   pointerEvents="none"
                 />
                 <circle
@@ -443,19 +443,19 @@ export function SpectrumView({
       {baseline ? (
         <g data-layer="baseline-spectrum">
           <text
-            x={PLOT_RECT.x - 70}
-            y={baselineTop + 6}
-            fill={BASELINE_TRACK_COLOR}
-            fontSize={11}
+            x={PLOT_RECT.x - 88}
+            y={baselineTop + 10}
+            fill={STAGE_AXIS_TEXT}
+            fontSize={14}
             fontFamily="var(--ck-mono, monospace)"
-            fontWeight={600}
-            letterSpacing="0.1em"
+            fontWeight={700}
+            letterSpacing="0.08em"
           >
             {t('stage.baselineBadge')}
           </text>
           {baseline.tracks.map((track, trackIndex) => {
-            const rowStep = (baselineBandHeight - 28) / Math.max(1, baseline.tracks.length)
-            const railY = baselineTop + 24 + rowStep * (trackIndex + 0.5)
+            const rowStep = (baselineBandHeight - 32) / Math.max(1, baseline.tracks.length)
+            const railY = baselineTop + 28 + rowStep * (trackIndex + 0.5)
             return (
               <g
                 key={track.ringIndex}
@@ -468,31 +468,31 @@ export function SpectrumView({
                   x2={PLOT_RECT.x + PLOT_RECT.width}
                   y2={railY}
                   stroke={BASELINE_TRACK_COLOR}
-                  strokeOpacity={0.28}
+                  strokeOpacity={0.32}
                   strokeWidth={1}
                   strokeDasharray="5 5"
                 />
                 <g data-part="baseline-badge">
                   <rect
-                    x={PLOT_RECT.x - 76}
-                    y={railY - 9}
-                    width={62}
-                    height={18}
-                    rx={9}
+                    x={PLOT_RECT.x - 92}
+                    y={railY - 12}
+                    width={76}
+                    height={24}
+                    rx={12}
                     fill={BASELINE_TRACK_COLOR}
-                    fillOpacity={0.1}
+                    fillOpacity={0.14}
                     stroke={BASELINE_TRACK_COLOR}
-                    strokeOpacity={0.35}
+                    strokeOpacity={0.42}
                     strokeDasharray="3 3"
                   />
                   <text
-                    x={PLOT_RECT.x - 45}
-                    y={railY + 4}
+                    x={PLOT_RECT.x - 54}
+                    y={railY + 5}
                     textAnchor="middle"
-                    fill={BASELINE_TRACK_COLOR}
-                    fontSize={11}
+                    fill={STAGE_AXIS_TEXT}
+                    fontSize={14}
                     fontFamily="var(--ck-mono, monospace)"
-                    fontWeight={600}
+                    fontWeight={700}
                   >
                     B {track.ringTeeth}T
                   </text>
@@ -505,23 +505,23 @@ export function SpectrumView({
                     <g key={gear.id} data-baseline-gear={gear.id}>
                       <rect
                         x={x1}
-                        y={railY - 5}
+                        y={railY - 6}
                         width={Math.max(2, x2 - x1)}
-                        height={10}
-                        rx={5}
+                        height={12}
+                        rx={6}
                         fill={BASELINE_TRACK_COLOR}
-                        fillOpacity={0.13}
+                        fillOpacity={0.16}
                         stroke={BASELINE_TRACK_COLOR}
-                        strokeOpacity={0.38}
-                        strokeWidth={0.8}
+                        strokeOpacity={0.44}
+                        strokeWidth={0.9}
                         strokeDasharray="4 3"
                       />
                       <circle
                         cx={nodeX}
                         cy={railY}
-                        r={3.2}
-                        fill={BASELINE_TRACK_COLOR}
-                        fillOpacity={0.7}
+                        r={4}
+                        fill={STAGE_AXIS_TEXT}
+                        fillOpacity={0.8}
                       />
                     </g>
                   )
