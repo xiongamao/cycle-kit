@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/Badge'
 import type { LiveToolDefinition } from '@/tools/registry'
 import { MiniBikePreview } from './MiniBikePreview'
+import { MiniGearingPreview } from './MiniGearingPreview'
 
-const CAPABILITY_KEYS = ['live', 'posture', 'drag', 'baseline'] as const
+const FITTING_CAPABILITY_KEYS = ['live', 'posture', 'drag', 'baseline'] as const
+const GEARING_CAPABILITY_KEYS = ['ratio', 'cassette', 'speed', 'baseline'] as const
 
 export interface FeaturedToolCardProps {
   tool: LiveToolDefinition
@@ -14,6 +16,11 @@ export interface FeaturedToolCardProps {
 export function FeaturedToolCard({ tool }: FeaturedToolCardProps) {
   const { t } = useTranslation('hub')
   const { t: tCommon } = useTranslation('common')
+  const isGearing = tool.id === 'gearing'
+  const copyPrefix = isGearing ? 'featuredGearing' : 'featured'
+  const capabilityLabels = isGearing
+    ? GEARING_CAPABILITY_KEYS.map((key) => t(`featuredGearing.tags.${key}`))
+    : FITTING_CAPABILITY_KEYS.map((key) => t(`featured.tags.${key}`))
 
   return (
     <article className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm transition hover:border-line-strong">
@@ -32,23 +39,23 @@ export function FeaturedToolCard({ tool }: FeaturedToolCardProps) {
             {t(`${tool.i18nKey}.title`)}
           </h2>
           <p className="mt-2 text-sm font-semibold text-ink-soft sm:text-base">
-            {t('featured.subtitle')}
+            {t(`${copyPrefix}.subtitle`)}
           </p>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-[15px]">
-            {t('featured.description')}
+            {t(`${copyPrefix}.description`)}
           </p>
 
           <ul
-            aria-label={t('featured.capabilitiesAriaLabel')}
+            aria-label={t(`${copyPrefix}.capabilitiesAriaLabel`)}
             className="mt-6 flex flex-wrap gap-2"
           >
-            {CAPABILITY_KEYS.map((key) => (
+            {capabilityLabels.map((label) => (
               <li
-                key={key}
+                key={label}
                 className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-soft px-3 py-1.5 text-xs font-medium text-ink-soft"
               >
                 <span className="size-1.5 rounded-full bg-accent-ink/80" aria-hidden="true" />
-                {t(`featured.tags.${key}`)}
+                {label}
               </li>
             ))}
           </ul>
@@ -58,13 +65,17 @@ export function FeaturedToolCard({ tool }: FeaturedToolCardProps) {
               to={tool.to}
               className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-surface shadow-[0_10px_24px_-14px_rgba(17,25,22,0.7)] transition-colors hover:bg-stage-raised"
             >
-              {t('featured.cta')}
+              {t(`${copyPrefix}.cta`)}
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
 
-        <MiniBikePreview className="lg:self-center" />
+        {isGearing ? (
+          <MiniGearingPreview className="lg:self-center" />
+        ) : (
+          <MiniBikePreview className="lg:self-center" />
+        )}
       </div>
     </article>
   )

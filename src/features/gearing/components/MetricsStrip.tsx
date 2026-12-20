@@ -47,9 +47,15 @@ export interface MetricsStripProps {
   result: GearingResult
   baseline?: GearingResult | null
   comparison?: GearingComparison | null
+  variant?: 'quick' | 'detail'
 }
 
-export function MetricsStrip({ result, baseline, comparison }: MetricsStripProps) {
+export function MetricsStrip({
+  result,
+  baseline,
+  comparison,
+  variant = 'detail',
+}: MetricsStripProps) {
   const { t } = useTranslation('gearing')
   const headingId = `gearing-metrics-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const summary = result.summary
@@ -172,7 +178,11 @@ export function MetricsStrip({ result, baseline, comparison }: MetricsStripProps
   ]
 
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
+    <section
+      aria-labelledby={headingId}
+      data-variant={variant}
+      className="flex min-w-0 flex-col gap-3"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id={headingId} className="text-lg font-bold tracking-tight text-ink">
           {t('metrics.sectionTitle')}

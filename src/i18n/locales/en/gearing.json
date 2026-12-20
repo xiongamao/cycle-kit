@@ -317,5 +317,70 @@
       "ring": "Ring \\ Cog"
     },
     "cellAria": "{{ring}}×{{cog}}T · {{metric}} {{value}}"
+  },
+  "page": {
+    "title": "Cycle Kit — Gear Ratio & Speed",
+    "eyebrow": "GEARING STUDIO / LIVE MODEL",
+    "heroTitle": "Turn every gear into ",
+    "heroHighlight": "a speed you can compare.",
+    "heroSubtitle": "Combine chainrings, cassettes and wheel sizes to inspect gear range, cadence speed, baseline deltas and target-speed recommendations in real time.",
+    "setupLabel": "Current setup"
+  },
+  "mode": {
+    "label": "View mode",
+    "quick": "Quick",
+    "detail": "Detail"
+  },
+  "quick": {
+    "actionsAriaLabel": "Quick actions",
+    "share": "Share link",
+    "reset": "Reset",
+    "openDetail": "Open detail analysis"
+  },
+  "toolbar": {
+    "ariaLabel": "Gearing toolbar",
+    "undo": "Undo",
+    "redo": "Redo",
+    "pinCompare": "Pin baseline",
+    "clearCompare": "Clear compare",
+    "shareLink": "Share link",
+    "importJson": "Import JSON",
+    "exportJson": "Export JSON",
+    "exportPng": "Export PNG",
+    "exportSvg": "Export SVG",
+    "reset": "Reset",
+    "tooltips": {
+      "undo": "Undo the last adjustment (Ctrl/Cmd + Z)",
+      "redo": "Redo an adjustment (Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y)",
+      "pinCompare": "Pin the current setup as Baseline B for stage and KPI comparisons",
+      "clearCompare": "Clear the Baseline B comparison",
+      "shareLink": "Copy a share link containing the current configuration",
+      "importJson": "Import a cycle-kit/gearing@1 JSON configuration",
+      "exportJson": "Export the current configuration as JSON",
+      "exportPng": "Export the current stage as a 2x PNG image",
+      "exportSvg": "Export the current stage as an SVG vector",
+      "reset": "Restore all default gearing parameters (undoable)"
+    },
+    "errors": {
+      "INVALID_JSON": "The JSON file is malformed.",
+      "UNSUPPORTED_FORMAT": "Unsupported configuration format; only cycle-kit/gearing@1 is accepted.",
+      "NO_VALID_PARAMETERS": "No recognised gearing parameters were found in the file.",
+      "shareFailed": "Could not copy the share link. Please copy the address bar URL manually.",
+      "exportJsonFailed": "Could not export the JSON file. Please try again.",
+      "exportSvgFailed": "Could not export the SVG stage.",
+      "exportPngFailed": "Could not export the PNG stage. Please try again."
+    }
+  },
+  "toasts": {
+    "baselinePinned": "Current setup pinned as Baseline B",
+    "baselineCleared": "Baseline comparison cleared",
+    "shareLinkCopied": "Share link copied to clipboard",
+    "imported": "Gearing configuration imported",
+    "exportedJson": "Gearing JSON exported",
+    "exportedSvg": "SVG stage exported",
+    "exportedPng": "2× PNG stage exported",
+    "resetDone": "Default gearing setup restored (undoable)",
+    "sharedLoaded": "Shared configuration loaded",
+    "invalidShare": "Invalid share link — current configuration kept"
   }
 }

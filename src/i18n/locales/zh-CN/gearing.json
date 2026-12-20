@@ -317,5 +317,70 @@
       "ring": "牙盘 \\ 飞轮"
     },
     "cellAria": "{{ring}}×{{cog}}T · {{metric}} {{value}}"
+  },
+  "page": {
+    "title": "Cycle Kit — 齿比与速度",
+    "eyebrow": "GEARING STUDIO / LIVE MODEL",
+    "heroTitle": "把每一档齿比，",
+    "heroHighlight": "变成可比较的速度。",
+    "heroSubtitle": "组合牙盘、飞轮与轮径，实时查看齿比范围、踏频速度、基准差异与目标速度推荐。",
+    "setupLabel": "当前配置"
+  },
+  "mode": {
+    "label": "视图模式",
+    "quick": "简洁 Quick",
+    "detail": "详情 Detail"
+  },
+  "quick": {
+    "actionsAriaLabel": "快捷操作",
+    "share": "分享链接",
+    "reset": "重置",
+    "openDetail": "进入详细分析"
+  },
+  "toolbar": {
+    "ariaLabel": "齿比工具栏",
+    "undo": "撤销",
+    "redo": "重做",
+    "pinCompare": "固定对比",
+    "clearCompare": "清除对比",
+    "shareLink": "分享链接",
+    "importJson": "导入 JSON",
+    "exportJson": "导出 JSON",
+    "exportPng": "导出 PNG",
+    "exportSvg": "导出 SVG",
+    "reset": "重置",
+    "tooltips": {
+      "undo": "撤销上一步调整（Ctrl/Cmd + Z）",
+      "redo": "重做调整（Ctrl/Cmd + Shift + Z 或 Ctrl/Cmd + Y）",
+      "pinCompare": "固定当前配置为基准 B，用于舞台与 KPI 对比",
+      "clearCompare": "清除基准 B 对比",
+      "shareLink": "复制包含当前配置的分享链接",
+      "importJson": "导入 cycle-kit/gearing@1 JSON 配置",
+      "exportJson": "导出当前配置为 JSON 文件",
+      "exportPng": "导出当前舞台为 2x PNG 图像",
+      "exportSvg": "导出当前舞台为 SVG 矢量图",
+      "reset": "恢复全部默认齿比参数（可撤销）"
+    },
+    "errors": {
+      "INVALID_JSON": "JSON 文件格式无效。",
+      "UNSUPPORTED_FORMAT": "不支持的配置文件格式，仅支持 cycle-kit/gearing@1。",
+      "NO_VALID_PARAMETERS": "文件中没有可识别的齿比参数。",
+      "shareFailed": "复制分享链接失败，请手动复制地址栏链接。",
+      "exportJsonFailed": "导出 JSON 失败，请重试。",
+      "exportSvgFailed": "导出 SVG 失败，请确认舞台已加载。",
+      "exportPngFailed": "导出 PNG 失败，请重试。"
+    }
+  },
+  "toasts": {
+    "baselinePinned": "已固定当前配置为基准 B",
+    "baselineCleared": "已清除基准对比",
+    "shareLinkCopied": "分享链接已复制到剪贴板",
+    "imported": "已导入齿比配置",
+    "exportedJson": "已导出齿比配置 JSON",
+    "exportedSvg": "已导出 SVG 舞台图",
+    "exportedPng": "已导出 2× PNG 舞台图",
+    "resetDone": "已恢复默认齿比配置（可撤销）",
+    "sharedLoaded": "已载入分享链接中的配置",
+    "invalidShare": "分享链接无效，已保持当前配置"
   }
 }

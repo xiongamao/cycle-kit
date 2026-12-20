@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as FittingRouteImport } from './routes/fitting'
+import { Route as GearingRouteImport } from './routes/gearing'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +23,40 @@ const FittingRoute = FittingRouteImport.update({
   path: '/fitting',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GearingRoute = GearingRouteImport.update({
+  id: '/gearing',
+  path: '/gearing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/fitting': typeof FittingRoute
+  '/gearing': typeof GearingRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/fitting': typeof FittingRoute
+  '/gearing': typeof GearingRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/fitting': typeof FittingRoute
+  '/gearing': typeof GearingRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/fitting'
+  fullPaths: '/' | '/fitting' | '/gearing'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/fitting'
-  id: '__root__' | '/' | '/fitting'
+  to: '/' | '/fitting' | '/gearing'
+  id: '__root__' | '/' | '/fitting' | '/gearing'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   FittingRoute: typeof FittingRoute
+  GearingRoute: typeof GearingRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +75,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FittingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/gearing': {
+      id: '/gearing'
+      path: '/gearing'
+      fullPath: '/gearing'
+      preLoaderRoute: typeof GearingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   FittingRoute: FittingRoute,
+  GearingRoute: GearingRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

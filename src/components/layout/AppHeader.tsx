@@ -16,7 +16,7 @@ export function AppHeader() {
     <header className="sticky top-0 z-40 border-b border-line/80 bg-page/80 backdrop-blur-xl supports-[backdrop-filter]:bg-page/70">
       <div className="mx-auto flex h-16 min-w-0 w-full max-w-[1720px] items-center justify-between gap-2 px-3 sm:h-[68px] sm:gap-4 sm:px-6 lg:px-8">
         <Link to="/" aria-label={t('brand.homeLabel')} className="min-w-0 shrink-0 rounded-2xl">
-          <BrandMark wordmarkClassName="hidden min-[480px]:flex" />
+          <BrandMark wordmarkClassName="hidden min-[640px]:flex" />
         </Link>
 
         <nav
@@ -27,8 +27,14 @@ export function AppHeader() {
             {t('nav.hub')}
           </Link>
           {LIVE_TOOLS.map((tool) => (
-            <Link key={tool.id} to={tool.to} className={NAV_PILL_CLASS}>
-              {t(`${tool.i18nKey}.title`)}
+            <Link
+              key={tool.id}
+              to={tool.to}
+              aria-label={t(`${tool.i18nKey}.title`)}
+              className={NAV_PILL_CLASS}
+            >
+              <span className="md:hidden">{t(`${tool.i18nKey}.shortTitle`)}</span>
+              <span className="hidden md:inline">{t(`${tool.i18nKey}.title`)}</span>
             </Link>
           ))}
         </nav>

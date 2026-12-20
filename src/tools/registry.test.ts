@@ -12,11 +12,12 @@ describe('tool registry', () => {
     expect(TOOL_REGISTRY.map((tool) => tool.index)).toEqual(['01', '02', '03', '04'])
 
     const live = TOOL_REGISTRY.filter(isLiveTool)
-    expect(live.map((tool) => tool.id)).toEqual(['fitting'])
+    expect(live.map((tool) => tool.id)).toEqual(['fitting', 'gearing'])
     expect(live[0].to).toBe('/fitting')
+    expect(live[1].to).toBe('/gearing')
 
     const planned = TOOL_REGISTRY.filter((tool) => tool.status === 'planned')
-    expect(planned.map((tool) => tool.id)).toEqual(['compare', 'gearing', 'tire-pressure'])
+    expect(planned.map((tool) => tool.id)).toEqual(['compare', 'tire-pressure'])
     for (const tool of planned) {
       expect('to' in tool).toBe(false)
     }
@@ -26,7 +27,9 @@ describe('tool registry', () => {
     for (const tool of TOOL_REGISTRY) {
       expect(tool.i18nKey).toBe(`tools.${tool.id}`)
     }
-    expect(getTool('gearing')?.i18nKey).toBe('tools.gearing')
-    expect(getTool('gearing')?.status).toBe('planned')
+    const gearing = getTool('gearing')
+    expect(gearing?.i18nKey).toBe('tools.gearing')
+    expect(gearing?.status).toBe('live')
+    if (gearing?.status === 'live') expect(gearing.to).toBe('/gearing')
   })
 })
