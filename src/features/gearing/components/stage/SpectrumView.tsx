@@ -1,7 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { kmhToUnit } from '@/features/gearing/domain'
+import { kmhToUnit, speedAtCadenceKmh } from '@/features/gearing/domain'
 import type {
   GearingComparison,
   GearingResult,
@@ -11,13 +11,14 @@ import { useGearingStore } from '@/features/gearing/store/useGearingStore'
 import type { GearingStageDefsIds } from './GearingStageDefs'
 import {
   BASELINE_TRACK_COLOR,
-  PLOT_RECT,
   STAGE_ACCENT_LIME,
   STAGE_AXIS_TEXT,
   STAGE_BACKGROUND,
   STAGE_INK,
   STAGE_RAISED,
+  compareCadenceColorFor,
   computeLabelRows,
+  computeSpectrumLayout,
   computeSpeedAxisBounds,
   generateNiceTicks,
   projectSpeedX,
@@ -64,28 +65,28 @@ export function SpectrumView({
     () => generateNiceTicks(bounds.min, bounds.max, 7, scaleMode),
     [bounds, scaleMode],
   )
+  const layout = computeSpectrumLayout(
+    result.tracks.length,
+    baseline?.tracks.length ?? 0,
+  )
+  const plotLeft = layout.plotLeft
+  const plotTop = layout.plotTop
+  const plotWidth = layout.plotWidth
+  const railHeight = layout.rowHeight
+  const baselineTop = layout.baselineTop
+  const baselineBandHeight = layout.baselineBandHeight
+  const gridBottom = layout.gridBottom
   const xForSpeed = (speed: number) =>
     projectSpeedX(
       speed,
       bounds.min,
       bounds.max,
-      PLOT_RECT.x,
-      PLOT_RECT.width,
+      plotLeft,
+      plotWidth,
       scaleMode,
     )
 
   const hasBaseline = Boolean(baseline)
-  const baselineBandHeight = baseline
-    ? Math.max(96, baseline.tracks.length * 30 + 40)
-    : 0
-  const baselineGap = hasBaseline ? 18 : 0
-  const mainHeight = Math.max(
-    120,
-    PLOT_RECT.height - (hasBaseline ? baselineBandHeight + baselineGap : 0),
-  )
-  const mainTop = PLOT_RECT.y
-  const baselineTop = mainTop + mainHeight + baselineGap
-  const railHeight = mainHeight / Math.max(1, result.tracks.length)
   const targetBestId = targetSpeedSolution?.bestMatch?.reachable
     ? targetSpeedSolution.bestMatch.gear.id
     : null
@@ -93,7 +94,7 @@ export function SpectrumView({
 
   const trackLayouts = result.tracks.map((track, trackIndex) => {
     const color = trackColorFor(result.config.drivetrainMode, trackIndex)
-    const railY = mainTop + railHeight * (trackIndex + 0.5)
+    const railY = plotTop + railHeight * (trackIndex + 0.5)
     const points = track.gears.map((gear) => ({
       id: gear.id,
       x: xForSpeed(kmhToUnit(gear.speedKmh, unit)),
@@ -150,6 +151,88 @@ export function SpectrumView({
     return { track, trackIndex, color, railY, gears }
   })
 
+  const compareSpans = result.compareCadences.map((scenario, resultIndex) => {
+    const slotIndexRaw = result.config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+    const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+    const xMin = xForSpeed(kmhToUnit(scenario.minSpeedKmh, unit))
+    const xMax = xForSpeed(kmhToUnit(scenario.maxSpeedKmh, unit))
+    return {
+      scenario,
+      color: compareCadenceColorFor(slotIndex),
+      xMin,
+      width: Math.max(4, xMax - xMin),
+    }
+  })
+
+  const activeGearId = hoveredGearId ?? focusedGearId ?? selectedGearId
+  let activeGearMarker: {
+    gear: (typeof result.gears)[number]
+    nodeX: number
+    railY: number
+    color: string
+  } | null = null
+  for (const trackLayout of trackLayouts) {
+    const found = trackLayout.gears.find(
+      (entry) => entry.gear.id === activeGearId,
+    )
+    if (!found) continue
+    activeGearMarker = {
+      gear: found.gear,
+      nodeX: found.nodeX,
+      railY: trackLayout.railY,
+      color: trackLayout.color,
+    }
+    break
+  }
+
+  const CALLOUT_PILL_WIDTH = 82
+  const activeCompareMarkers = activeGearMarker
+    ? (() => {
+        const markerY = activeGearMarker.railY - 14
+        const laneBoxes: Array<Array<{ left: number; right: number }>> = [[], []]
+        return result.compareCadences.map((scenario, resultIndex) => {
+          const slotIndexRaw = result.config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+          const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+          const color = compareCadenceColorFor(slotIndex)
+          const speed = kmhToUnit(
+            speedAtCadenceKmh(activeGearMarker.gear.developmentM, scenario.cadenceRpm),
+            unit,
+          )
+          const x = xForSpeed(speed)
+          const centerX = Math.min(
+            Math.max(x, plotLeft + CALLOUT_PILL_WIDTH / 2),
+            plotLeft + plotWidth - CALLOUT_PILL_WIDTH / 2,
+          )
+          const left = centerX - CALLOUT_PILL_WIDTH / 2
+          const right = centerX + CALLOUT_PILL_WIDTH / 2
+          let lane = 0
+          while (
+            lane < laneBoxes.length &&
+            laneBoxes[lane].some(
+              (box) => left < box.right + 4 && right > box.left - 4,
+            )
+          ) {
+            lane += 1
+          }
+          if (lane >= laneBoxes.length) lane = laneBoxes.length - 1
+          laneBoxes[lane].push({ left, right })
+          return {
+            scenario,
+            color,
+            x,
+            markerY,
+            centerX,
+            lane,
+            calloutY: activeGearMarker.railY + (lane === 0 ? -44 : 54),
+            label: t('stage.compareCallout', {
+              cadence: scenario.cadenceRpm,
+              speed: speed.toFixed(1),
+            }),
+          }
+        })
+      })()
+    : []
+
   const handleHoverEnter = (gearId: string) => {
     setHoveredGearId(gearId)
   }
@@ -175,9 +258,9 @@ export function SpectrumView({
     <g data-layer="spectrum">
       {hasBaseline ? (
         <rect
-          x={PLOT_RECT.x - 96}
+          x={plotLeft - 96}
           y={baselineTop - 10}
-          width={PLOT_RECT.width + 106}
+          width={plotWidth + 106}
           height={baselineBandHeight + 10}
           rx={12}
           fill={STAGE_RAISED}
@@ -189,8 +272,8 @@ export function SpectrumView({
 
       <g data-layer="spectrum-grid">
         <text
-          x={PLOT_RECT.x}
-          y={PLOT_RECT.y - 44}
+          x={plotLeft}
+          y={plotTop - 44}
           fill={STAGE_AXIS_TEXT}
           fontSize={16}
           fontFamily="var(--ck-mono, monospace)"
@@ -206,9 +289,9 @@ export function SpectrumView({
               <line
                 data-part="spectrum-gridline"
                 x1={x}
-                y1={PLOT_RECT.y}
+                y1={plotTop}
                 x2={x}
-                y2={PLOT_RECT.y + PLOT_RECT.height}
+                y2={gridBottom}
                 stroke="#2b3b34"
                 strokeWidth={1}
                 strokeDasharray="2 6"
@@ -216,7 +299,7 @@ export function SpectrumView({
               />
               <text
                 x={x}
-                y={PLOT_RECT.y - 16}
+                y={plotTop - 16}
                 textAnchor="middle"
                 fill={STAGE_AXIS_TEXT}
                 fontSize={16}
@@ -229,22 +312,42 @@ export function SpectrumView({
           )
         })}
         <line
-          x1={PLOT_RECT.x}
-          y1={PLOT_RECT.y}
-          x2={PLOT_RECT.x}
-          y2={PLOT_RECT.y + PLOT_RECT.height}
+          x1={plotLeft}
+          y1={plotTop}
+          x2={plotLeft}
+          y2={gridBottom}
           stroke="#31433b"
           strokeWidth={1}
         />
         <line
-          x1={PLOT_RECT.x + PLOT_RECT.width}
-          y1={PLOT_RECT.y}
-          x2={PLOT_RECT.x + PLOT_RECT.width}
-          y2={PLOT_RECT.y + PLOT_RECT.height}
+          x1={plotLeft + plotWidth}
+          y1={plotTop}
+          x2={plotLeft + plotWidth}
+          y2={gridBottom}
           stroke="#31433b"
           strokeWidth={1}
         />
       </g>
+
+      {compareSpans.length > 0 ? (
+        <g data-layer="spectrum-compare-spans" pointerEvents="none">
+          {compareSpans.map(({ scenario, color, xMin, width }) => (
+            <rect
+              key={scenario.cadenceRpm}
+              data-part="compare-speed-span"
+              data-compare-cadence={scenario.cadenceRpm}
+              x={xMin}
+              y={plotTop - 8}
+              width={width}
+              height={4}
+              rx={2}
+              fill={color}
+              fillOpacity={0.62}
+              pointerEvents="none"
+            />
+          ))}
+        </g>
+      ) : null}
 
       <g data-layer="spectrum-decor" pointerEvents="none">
         {trackLayouts.map(({ track, trackIndex, color, railY, gears }) => (
@@ -254,9 +357,9 @@ export function SpectrumView({
             data-ring-index={trackIndex}
           >
             <line
-              x1={PLOT_RECT.x}
+              x1={plotLeft}
               y1={railY}
-              x2={PLOT_RECT.x + PLOT_RECT.width}
+              x2={plotLeft + plotWidth}
               y2={railY}
               stroke={color}
               strokeOpacity={0.22}
@@ -265,7 +368,7 @@ export function SpectrumView({
             />
             <g data-part="track-badge" pointerEvents="none">
               <rect
-                x={PLOT_RECT.x - 92}
+                x={plotLeft - 92}
                 y={railY - 16}
                 width={76}
                 height={32}
@@ -277,7 +380,7 @@ export function SpectrumView({
                 pointerEvents="none"
               />
               <text
-                x={PLOT_RECT.x - 54}
+                x={plotLeft - 54}
                 y={railY + 6}
                 textAnchor="middle"
                 fill={color}
@@ -440,10 +543,60 @@ export function SpectrumView({
         )}
       </g>
 
+      {activeGearMarker && activeCompareMarkers.length > 0 ? (
+        <g data-layer="spectrum-compare-markers" pointerEvents="none">
+          {activeCompareMarkers.map((marker) => (
+            <g
+              key={marker.scenario.cadenceRpm}
+              data-part="compare-cadence-marker"
+              data-compare-cadence={marker.scenario.cadenceRpm}
+              data-gear-id={activeGearMarker.gear.id}
+              data-lane={marker.lane}
+            >
+              <line
+                data-part="compare-cadence-stem"
+                x1={activeGearMarker.nodeX}
+                y1={marker.markerY}
+                x2={marker.x}
+                y2={marker.markerY}
+                stroke={marker.color}
+                strokeWidth={1.2}
+                strokeDasharray="3 3"
+                opacity={0.72}
+                pointerEvents="none"
+              />
+              <circle
+                data-part="compare-cadence-node"
+                cx={marker.x}
+                cy={marker.markerY}
+                r={4.2}
+                fill={STAGE_BACKGROUND}
+                stroke={marker.color}
+                strokeWidth={1.6}
+                pointerEvents="none"
+              />
+              <text
+                data-part="compare-cadence-callout"
+                x={marker.centerX}
+                y={marker.calloutY}
+                textAnchor="middle"
+                fill={marker.color}
+                fontSize={14}
+                fontFamily="var(--ck-mono, monospace)"
+                fontWeight={700}
+                pointerEvents="none"
+              >
+                {marker.label}
+              </text>
+            </g>
+          ))}
+        </g>
+      ) : null}
+
       {baseline ? (
         <g data-layer="baseline-spectrum">
           <text
-            x={PLOT_RECT.x - 88}
+            x={plotLeft - 88}
             y={baselineTop + 10}
             fill={STAGE_AXIS_TEXT}
             fontSize={14}
@@ -463,9 +616,9 @@ export function SpectrumView({
                 data-ring-index={track.ringIndex}
               >
                 <line
-                  x1={PLOT_RECT.x}
+                  x1={plotLeft}
                   y1={railY}
-                  x2={PLOT_RECT.x + PLOT_RECT.width}
+                  x2={plotLeft + plotWidth}
                   y2={railY}
                   stroke={BASELINE_TRACK_COLOR}
                   strokeOpacity={0.32}
@@ -474,7 +627,7 @@ export function SpectrumView({
                 />
                 <g data-part="baseline-badge">
                   <rect
-                    x={PLOT_RECT.x - 92}
+                    x={plotLeft - 92}
                     y={railY - 12}
                     width={76}
                     height={24}
@@ -486,7 +639,7 @@ export function SpectrumView({
                     strokeDasharray="3 3"
                   />
                   <text
-                    x={PLOT_RECT.x - 54}
+                    x={plotLeft - 54}
                     y={railY + 5}
                     textAnchor="middle"
                     fill={STAGE_AXIS_TEXT}

@@ -14,6 +14,7 @@ import {
   normalizeGearingConfig,
   resolveWheelMetrics,
   solveTargetSpeed,
+  speedAtCadenceKmh,
   unitToKmh,
 } from '@/features/gearing/domain'
 
@@ -70,6 +71,11 @@ describe('speed unit conversion helpers', () => {
     expect(unitToKmh(100, 'kmh')).toBe(100)
     closeTo(unitToKmh(100, 'mph'), 160.9344)
     closeTo(unitToKmh(kmhToUnit(37.5, 'mph'), 'mph'), 37.5)
+  })
+
+  it('computes speed at a given cadence from development', () => {
+    expect(speedAtCadenceKmh(5, 90)).toBeCloseTo(27, 10)
+    expect(speedAtCadenceKmh(9.68, 60)).toBeCloseTo(9.68 * 60 * 0.06, 10)
   })
 
   it('formats speeds with one decimal place', () => {
@@ -230,6 +236,45 @@ describe('calculateGearing', () => {
     closeTo(custom.matrix[0][0].developmentM, (50 / 11) * 2.2)
     closeTo(custom.wheel.circumferenceMm, 2200)
     expect(custom.wheel.etrtoLabel).toBe('28-622')
+  })
+
+  it('computes comparison cadence scenarios and deduplicates them against the main cadence', () => {
+    const result = calculateGearing(cloneGearingConfig(DEFAULT_GEARING_CONFIG))
+    expect(result.compareCadences.map((scenario) => scenario.cadenceRpm)).toEqual([60, 110])
+    for (const scenario of result.compareCadences) {
+      closeTo(
+        scenario.minSpeedKmh,
+        speedAtCadenceKmh(result.summary.minDevelopmentM, scenario.cadenceRpm),
+      )
+      closeTo(
+        scenario.maxSpeedKmh,
+        speedAtCadenceKmh(result.summary.maxDevelopmentM, scenario.cadenceRpm),
+      )
+      closeTo(scenario.minSpeedMph, scenario.minSpeedKmh / KMH_PER_MPH)
+      closeTo(scenario.maxSpeedMph, scenario.maxSpeedKmh / KMH_PER_MPH)
+    }
+
+    const mainAtSixty = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    mainAtSixty.cadenceRpm = 60
+    expect(
+      calculateGearing(mainAtSixty).compareCadences.map((scenario) => scenario.cadenceRpm),
+    ).toEqual([110])
+
+    const mainAtOneTen = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    mainAtOneTen.cadenceRpm = 110
+    expect(
+      calculateGearing(mainAtOneTen).compareCadences.map((scenario) => scenario.cadenceRpm),
+    ).toEqual([60])
+
+    const emptyCompare = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    emptyCompare.compareCadencesRpm = []
+    expect(calculateGearing(emptyCompare).compareCadences).toEqual([])
+
+    const customCompare = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    customCompare.compareCadencesRpm = [105, 65]
+    expect(
+      calculateGearing(customCompare).compareCadences.map((scenario) => scenario.cadenceRpm),
+    ).toEqual([105, 65])
   })
 })
 

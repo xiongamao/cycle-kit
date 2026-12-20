@@ -322,6 +322,99 @@ describe('useGearingStore', () => {
     expect(useGearingStore.getState().selectedPresetId).toBe('road-compact-2x')
   })
 
+  it('manages up to two comparison cadences with slots, clamping, deduplication and selection preservation', () => {
+    useGearingStore.getState().setSelectedGearId('0-0')
+    useGearingStore.getState().setHoveredGearId('1-0')
+
+    useGearingStore.getState().setCompareCadences([105.4, 65.4, 65.4, 200])
+    let state = useGearingStore.getState()
+    expect(state.configuration.compareCadencesRpm).toEqual([105, 65])
+    expect(state.selectedGearId).toBe('0-0')
+    expect(state.hoveredGearId).toBe('1-0')
+    expect(state.past).toHaveLength(1)
+    expect(state.past[0].compareCadencesRpm).toEqual([60, 110])
+
+    const historyBeforeNoop = state.past.length
+    useGearingStore.getState().setCompareCadences([105, 65])
+    expect(useGearingStore.getState().past).toHaveLength(historyBeforeNoop)
+
+    useGearingStore.getState().setCompareCadences([])
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([])
+
+    useGearingStore.getState().toggleCompareCadence(60)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60])
+    useGearingStore.getState().toggleCompareCadence(110)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60, 110])
+    const historyAtMax = useGearingStore.getState().past.length
+    useGearingStore.getState().toggleCompareCadence(75)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60, 110])
+    expect(useGearingStore.getState().past).toHaveLength(historyAtMax)
+    useGearingStore.getState().toggleCompareCadence(60)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([110])
+    useGearingStore.getState().toggleCompareCadence(110)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([])
+    useGearingStore.getState().toggleCompareCadence(20)
+    useGearingStore.getState().toggleCompareCadence(200)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([40, 130])
+    useGearingStore.getState().toggleCompareCadence(Number.NaN)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([40, 130])
+
+    useGearingStore.getState().setCompareCadences([60, 110])
+    useGearingStore.getState().setCompareCadenceSlot(0, 95)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95, 110])
+    useGearingStore.getState().setCompareCadenceSlot(0, 120)
+    // Explicit slot order is preserved instead of sorting after edits.
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([120, 110])
+
+    const historyBeforeDuplicate = useGearingStore.getState().past.length
+    useGearingStore.getState().setCompareCadenceSlot(0, 110)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([120, 110])
+    expect(useGearingStore.getState().past).toHaveLength(historyBeforeDuplicate)
+
+    useGearingStore.getState().setCompareCadenceSlot(1, null)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([120])
+    useGearingStore.getState().setCompareCadenceSlot(0, 95)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95])
+
+    // Enabling slot 0 from [] keeps the value in slot 0 (no 85 rpm heuristic).
+    useGearingStore.getState().setCompareCadences([])
+    useGearingStore.getState().setCompareCadenceSlot(0, 95)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95])
+    useGearingStore.getState().setCompareCadenceSlot(1, 110)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95, 110])
+    useGearingStore.getState().setCompareCadenceSlot(1, null)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95])
+    useGearingStore.getState().setCompareCadenceSlot(0, null)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([])
+    state = useGearingStore.getState()
+    expect(state.selectedGearId).toBe('0-0')
+    expect(state.hoveredGearId).toBe('1-0')
+  })
+
+  it('preserves comparison cadences across presets and supports undo/redo', () => {
+    useGearingStore.getState().setCompareCadences([65, 105])
+    let state = useGearingStore.getState()
+    expect(state.configuration.compareCadencesRpm).toEqual([65, 105])
+
+    useGearingStore.getState().applyBikePreset('gravel-1x')
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([65, 105])
+
+    useGearingStore.getState().setDrivetrainMode('3x')
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([65, 105])
+
+    useGearingStore.getState().undo()
+    useGearingStore.getState().undo()
+    state = useGearingStore.getState()
+    expect(state.configuration.compareCadencesRpm).toEqual([65, 105])
+    expect(state.selectedPresetId).toBe('road-compact-2x')
+
+    useGearingStore.getState().undo()
+    state = useGearingStore.getState()
+    expect(state.configuration.compareCadencesRpm).toEqual([60, 110])
+    useGearingStore.getState().redo()
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([65, 105])
+  })
+
   it('loads normalized configurations, reconciles preset ids and manages history/future', () => {
     const imported = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
     imported.drivetrainMode = '1x'
@@ -786,6 +879,7 @@ describe('useGearingStore', () => {
     expect(state.configuration.cadenceRpm).toBe(130)
     expect(state.configuration.cadenceMinRpm).toBe(40)
     expect(state.configuration.cadenceMaxRpm).toBe(130)
+    expect(state.configuration.compareCadencesRpm).toEqual([60, 110])
     expect(state.configuration.speedUnit).toBe('kmh')
     expect(state.configuration.dimCrossChain).toBe(true)
     expect(state.selectedPresetId).toBe('custom')
@@ -799,6 +893,7 @@ describe('useGearingStore', () => {
     expect(state.baseline).not.toBeNull()
     expect(state.baseline?.configuration.cadenceRpm).toBe(95)
     expect(state.baseline?.configuration.drivetrainMode).toBe('2x')
+    expect(state.baseline?.configuration.compareCadencesRpm).toEqual([60, 110])
     expect(state.baseline?.presetId).toBe('road-compact-2x')
     expect(state.baseline?.pinnedAt).toBe('2026-01-01T00:00:00.000Z')
   })
@@ -862,6 +957,70 @@ describe('useGearingStore', () => {
     )
     await useGearingStore.persist.rehydrate()
     expect(useGearingStore.getState().baseline).toBeNull()
+  })
+
+  it('persists custom comparison cadences and defaults older persisted configs on rehydration', async () => {
+    const custom = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    custom.compareCadencesRpm = [65, 105]
+    localStorage.setItem(
+      GEARING_STORE_KEY,
+      JSON.stringify({
+        state: { configuration: custom, selectedPresetId: 'custom', baseline: null },
+        version: 1,
+      }),
+    )
+    await useGearingStore.persist.rehydrate()
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([65, 105])
+
+    const older = cloneGearingConfig(DEFAULT_GEARING_CONFIG) as unknown as Record<string, unknown>
+    delete older.compareCadencesRpm
+    localStorage.setItem(
+      GEARING_STORE_KEY,
+      JSON.stringify({
+        state: { configuration: older, selectedPresetId: 'custom', baseline: null },
+        version: 1,
+      }),
+    )
+    await useGearingStore.persist.rehydrate()
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60, 110])
+  })
+
+  it('drops persisted baselines with only an invalid compareCadencesRpm array and accepts empty arrays', async () => {
+    localStorage.setItem(
+      GEARING_STORE_KEY,
+      JSON.stringify({
+        state: {
+          configuration: DEFAULT_GEARING_CONFIG,
+          selectedPresetId: 'road-compact-2x',
+          baseline: {
+            configuration: { compareCadencesRpm: [null] },
+            presetId: 'road-compact-2x',
+          },
+        },
+        version: 1,
+      }),
+    )
+    await useGearingStore.persist.rehydrate()
+    expect(useGearingStore.getState().baseline).toBeNull()
+
+    localStorage.setItem(
+      GEARING_STORE_KEY,
+      JSON.stringify({
+        state: {
+          configuration: DEFAULT_GEARING_CONFIG,
+          selectedPresetId: 'road-compact-2x',
+          baseline: {
+            configuration: { compareCadencesRpm: [] },
+            presetId: 'road-compact-2x',
+          },
+        },
+        version: 1,
+      }),
+    )
+    await useGearingStore.persist.rehydrate()
+    const baseline = useGearingStore.getState().baseline
+    expect(baseline).not.toBeNull()
+    expect(baseline?.configuration.compareCadencesRpm).toEqual([])
   })
 
   it('does not throw when persisted JSON is malformed', async () => {

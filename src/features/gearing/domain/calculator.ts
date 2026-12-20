@@ -1,6 +1,7 @@
 import { normalizeGearingConfig } from './drivetrains'
 import type {
   GearEntry,
+  GearingCadenceScenario,
   GearingComparison,
   GearingConfiguration,
   GearingResult,
@@ -49,7 +50,7 @@ export function formatSpeedValue(kmh: number, unit: SpeedUnit): string {
   return Number.isFinite(value) ? value.toFixed(1) : '0.0'
 }
 
-function speedKmhAtCadence(developmentM: number, cadenceRpm: number): number {
+export function speedAtCadenceKmh(developmentM: number, cadenceRpm: number): number {
   return developmentM * cadenceRpm * 0.06
 }
 
@@ -77,9 +78,9 @@ export function calculateGearing(rawConfig: GearingConfiguration): GearingResult
       const developmentM = ratio * circumferenceM
       const gearInches = ratio * wheelDiameterInch
       const equivalentRatio = ratio * (wheel.circumferenceMm / referenceCircumferenceMm)
-      const speedKmh = speedKmhAtCadence(developmentM, config.cadenceRpm)
-      const speedMinKmh = speedKmhAtCadence(developmentM, config.cadenceMinRpm)
-      const speedMaxKmh = speedKmhAtCadence(developmentM, config.cadenceMaxRpm)
+      const speedKmh = speedAtCadenceKmh(developmentM, config.cadenceRpm)
+      const speedMinKmh = speedAtCadenceKmh(developmentM, config.cadenceMinRpm)
+      const speedMaxKmh = speedAtCadenceKmh(developmentM, config.cadenceMaxRpm)
 
       row.push({
         id: `${ringIndex}-${cogIndex}`,
@@ -195,6 +196,20 @@ export function calculateGearing(rawConfig: GearingConfiguration): GearingResult
 
   const rangePct = minRatio > 0 ? ((maxRatio - minRatio) / minRatio) * 100 : 0
 
+  const compareCadences: GearingCadenceScenario[] = config.compareCadencesRpm
+    .filter((cadenceRpm) => cadenceRpm !== config.cadenceRpm)
+    .map((cadenceRpm) => {
+      const scenarioMinSpeedKmh = speedAtCadenceKmh(minDevelopmentM, cadenceRpm)
+      const scenarioMaxSpeedKmh = speedAtCadenceKmh(maxDevelopmentM, cadenceRpm)
+      return {
+        cadenceRpm,
+        minSpeedKmh: scenarioMinSpeedKmh,
+        maxSpeedKmh: scenarioMaxSpeedKmh,
+        minSpeedMph: kmhToUnit(scenarioMinSpeedKmh, 'mph'),
+        maxSpeedMph: kmhToUnit(scenarioMaxSpeedKmh, 'mph'),
+      }
+    })
+
   const summary: GearingSummary = {
     totalGears,
     usableGearCount,
@@ -226,6 +241,7 @@ export function calculateGearing(rawConfig: GearingConfiguration): GearingResult
     gears,
     matrix,
     summary,
+    compareCadences,
   }
 }
 

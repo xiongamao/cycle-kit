@@ -82,7 +82,7 @@ describe('GearingPage', () => {
       within(actions).getByRole('button', { name: g('quick.openDetail') }),
     ).toBeInTheDocument()
 
-    expect(container.querySelector('svg[viewBox="0 0 1160 540"]')).not.toBeNull()
+    expect(container.querySelector('svg[viewBox="0 0 1160 288"]')).not.toBeNull()
     expect(container.querySelectorAll('[data-metric]')).toHaveLength(4)
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
 

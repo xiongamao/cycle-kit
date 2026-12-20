@@ -93,6 +93,7 @@ export interface GearingConfiguration {
   cadenceRpm: number
   cadenceMinRpm: number
   cadenceMaxRpm: number
+  compareCadencesRpm: number[]
   speedUnit: SpeedUnit
   dimCrossChain: boolean
 }
@@ -147,6 +148,14 @@ export interface GearingSummary {
   hardestGear: GearEntry
 }
 
+export interface GearingCadenceScenario {
+  cadenceRpm: number
+  minSpeedKmh: number
+  maxSpeedKmh: number
+  minSpeedMph: number
+  maxSpeedMph: number
+}
+
 export interface GearingResult {
   config: GearingConfiguration
   wheel: WheelMetrics
@@ -155,6 +164,7 @@ export interface GearingResult {
   gears: GearEntry[]
   matrix: GearEntry[][]
   summary: GearingSummary
+  compareCadences: GearingCadenceScenario[]
 }
 
 export interface TargetSpeedMatch {

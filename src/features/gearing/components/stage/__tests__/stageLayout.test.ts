@@ -7,13 +7,21 @@ import {
 } from '@/features/gearing/domain'
 import {
   BASELINE_TRACK_COLOR,
+  COMPARE_CADENCE_COLORS,
+  CURVES_PLOT_MARGINS,
+  CURVES_STAGE_HEIGHT,
   PLOT_MARGINS,
   PLOT_RECT,
+  SPECTRUM_MARGINS,
+  SPECTRUM_MIN_HEIGHT,
   STAGE_HEIGHT,
   STAGE_WIDTH,
   TRACK_PALETTE,
+  compareCadenceColorFor,
   computeCurveGeometry,
   computeLabelRows,
+  computeSpectrumHeight,
+  computeSpectrumLayout,
   computeSpeedAxisBounds,
   formatCompactWheel,
   generateNiceTicks,
@@ -27,13 +35,42 @@ const closeTo = (actual: number, expected: number, epsilon = 1e-6) => {
 }
 
 describe('gearing stage layout constants and colors', () => {
-  it('exposes the 1160 x 540 stage geometry and track palette', () => {
+  it('exposes curve plot margins, compact spectrum layout metrics and comparison palettes', () => {
     expect(STAGE_WIDTH).toBe(1160)
     expect(STAGE_HEIGHT).toBe(540)
-    expect(PLOT_MARGINS).toEqual({ top: 76, right: 48, bottom: 72, left: 112 })
-    expect(PLOT_RECT).toEqual({ x: 112, y: 76, width: 1000, height: 392 })
+    expect(CURVES_STAGE_HEIGHT).toBe(480)
+    expect(SPECTRUM_MIN_HEIGHT).toBe(240)
+    expect(CURVES_PLOT_MARGINS).toEqual({ top: 72, right: 32, bottom: 64, left: 104 })
+    expect(PLOT_MARGINS).toEqual(CURVES_PLOT_MARGINS)
+    expect(PLOT_RECT).toEqual({ x: 104, y: 72, width: 1024, height: 344 })
+    expect(SPECTRUM_MARGINS).toEqual({ top: 70, right: 32, bottom: 26, left: 104 })
     expect(TRACK_PALETTE).toEqual(['#338ced', '#c9f56a', '#e76624'])
+    expect(COMPARE_CADENCE_COLORS).toEqual(['#f5b942', '#56d4ff'])
     expect(BASELINE_TRACK_COLOR).toBe('#93a89f')
+  })
+
+  it('computes compact spectrum stage heights dynamically for 1x/2x/3x and baseline bands', () => {
+    expect(computeSpectrumHeight(1, 0)).toBe(240)
+    expect(computeSpectrumHeight(2, 0)).toBe(288)
+    expect(computeSpectrumHeight(3, 0)).toBe(366)
+    expect(computeSpectrumHeight(2, 2)).toBe(398)
+    expect(computeSpectrumHeight(2, 3)).toBe(428)
+
+    const layout = computeSpectrumLayout(2, 2)
+    expect(layout.stageHeight).toBe(398)
+    expect(layout.plotLeft).toBe(104)
+    expect(layout.plotTop).toBe(70)
+    expect(layout.plotWidth).toBe(1024)
+    expect(layout.rowHeight).toBe(96)
+    expect(layout.mainHeight).toBe(192)
+    expect(layout.baselineGap).toBe(16)
+    expect(layout.baselineBandHeight).toBe(94)
+    expect(layout.baselineTop).toBe(278)
+    expect(layout.gridBottom).toBe(372)
+
+    expect(compareCadenceColorFor(0)).toBe('#f5b942')
+    expect(compareCadenceColorFor(1)).toBe('#56d4ff')
+    expect(compareCadenceColorFor(2)).toBe('#56d4ff')
   })
 
   it('maps ring roles to cobalt outer, lime middle, terracotta inner and cobalt single', () => {
@@ -66,6 +103,14 @@ describe('speed axis bounds and ticks', () => {
     expect(bounds.min).toBeGreaterThan(0)
     expect(bounds.min).toBeLessThan(result.summary.minSpeedKmh)
     expect(bounds.max).toBeGreaterThan(result.summary.maxSpeedKmh)
+    const compareMin = Math.min(
+      ...result.compareCadences.map((scenario) => scenario.minSpeedKmh),
+    )
+    const compareMax = Math.max(
+      ...result.compareCadences.map((scenario) => scenario.maxSpeedKmh),
+    )
+    expect(bounds.min).toBeLessThanOrEqual(compareMin)
+    expect(bounds.max).toBeGreaterThanOrEqual(compareMax)
 
     const fastConfig = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
     fastConfig.chainrings = [54]

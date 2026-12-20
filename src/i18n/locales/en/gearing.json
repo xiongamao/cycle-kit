@@ -209,7 +209,19 @@
       "kmh": "km/h",
       "mph": "mph"
     },
-    "dimCrossChain": "Dim cross-chain gears"
+    "dimCrossChain": "Dim cross-chain gears",
+    "compare": {
+      "title": "Multi-cadence comparison",
+      "description": "Keep up to 2 extra reference cadences alongside the main cadence for spectrum markers, curve cursors and speed-span comparison.",
+      "quickLabel": "Compare cadences",
+      "maxTwo": "Max 2 compare cadences — turn one off to switch.",
+      "pill": "{{cadence}} rpm",
+      "slotOne": "Scenario 1 · Climb",
+      "slotTwo": "Scenario 2 · Sprint",
+      "slotInputAria": "Scenario {{slot}} cadence (rpm)",
+      "slotToggleAria": "Enable scenario {{slot}}",
+      "slotPresetsAria": "Scenario {{slot}} cadence presets"
+    }
   },
   "stage": {
     "ariaLabel": "Gearing stage view",
@@ -256,7 +268,9 @@
       "adjacentStep": "Adjacent step",
       "stepHarder": "Harder +{{value}}%",
       "stepEasier": "Easier -{{value}}%"
-    }
+    },
+    "compareCallout": "{{cadence}}r·{{speed}}",
+    "compareCadences": "Compare cadences"
   },
   "metrics": {
     "sectionTitle": "Gearing readouts",
@@ -274,7 +288,8 @@
     "speedSpan": {
       "label": "Speed span @ cadence",
       "description": "Spread across gears at the current cadence in the selected speed unit",
-      "cadence": "@ {{cadence}} rpm"
+      "cadence": "@ {{cadence}} rpm",
+      "compare": "{{cadence}} rpm · {{min}}–{{max}} {{unit}}"
     },
     "rollout": {
       "label": "Rollout & equiv. reference",

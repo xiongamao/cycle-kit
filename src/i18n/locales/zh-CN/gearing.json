@@ -209,7 +209,19 @@
       "kmh": "km/h",
       "mph": "mph"
     },
-    "dimCrossChain": "淡化交叉链档位"
+    "dimCrossChain": "淡化交叉链档位",
+    "compare": {
+      "title": "多踏频对比",
+      "description": "在主要踏频之外保留最多 2 个对比踏频，用于速度谱、踏频曲线与速度区间对照。",
+      "quickLabel": "对比踏频",
+      "maxTwo": "最多 2 个对比踏频，关闭一个后再切换。",
+      "pill": "{{cadence}} rpm",
+      "slotOne": "场景 1 · 爬坡",
+      "slotTwo": "场景 2 · 冲刺",
+      "slotInputAria": "场景 {{slot}} 踏频（rpm）",
+      "slotToggleAria": "启用场景 {{slot}}",
+      "slotPresetsAria": "场景 {{slot}} 快捷踏频"
+    }
   },
   "stage": {
     "ariaLabel": "齿比舞台视图",
@@ -256,7 +268,9 @@
       "adjacentStep": "相邻档差",
       "stepHarder": "加重 +{{value}}%",
       "stepEasier": "减轻 -{{value}}%"
-    }
+    },
+    "compareCallout": "{{cadence}}r·{{speed}}",
+    "compareCadences": "对比踏频"
   },
   "metrics": {
     "sectionTitle": "齿比读数",
@@ -274,7 +288,8 @@
     "speedSpan": {
       "label": "踏频速度范围",
       "description": "当前踏频下各档速度跨度，单位随速度设置切换",
-      "cadence": "@ {{cadence}} rpm"
+      "cadence": "@ {{cadence}} rpm",
+      "compare": "{{cadence}} rpm · {{min}}–{{max}} {{unit}}"
     },
     "rollout": {
       "label": "发展距离与等效参考",

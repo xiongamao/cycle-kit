@@ -13,12 +13,23 @@ import type {
 
 export const STAGE_WIDTH = 1160
 export const STAGE_HEIGHT = 540
+export const CURVES_STAGE_HEIGHT = 480
+export const SPECTRUM_MIN_HEIGHT = 240
 
-export const PLOT_MARGINS = {
-  top: 76,
-  right: 48,
-  bottom: 72,
-  left: 112,
+export const CURVES_PLOT_MARGINS = {
+  top: 72,
+  right: 32,
+  bottom: 64,
+  left: 104,
+} as const
+
+export const PLOT_MARGINS = CURVES_PLOT_MARGINS
+
+export const SPECTRUM_MARGINS = {
+  top: 70,
+  right: 32,
+  bottom: 26,
+  left: 104,
 } as const
 
 export interface PlotRect {
@@ -29,13 +40,14 @@ export interface PlotRect {
 }
 
 export const PLOT_RECT: PlotRect = {
-  x: PLOT_MARGINS.left,
-  y: PLOT_MARGINS.top,
-  width: STAGE_WIDTH - PLOT_MARGINS.left - PLOT_MARGINS.right,
-  height: STAGE_HEIGHT - PLOT_MARGINS.top - PLOT_MARGINS.bottom,
+  x: CURVES_PLOT_MARGINS.left,
+  y: CURVES_PLOT_MARGINS.top,
+  width: STAGE_WIDTH - CURVES_PLOT_MARGINS.left - CURVES_PLOT_MARGINS.right,
+  height: CURVES_STAGE_HEIGHT - CURVES_PLOT_MARGINS.top - CURVES_PLOT_MARGINS.bottom,
 }
 
 export const TRACK_PALETTE = ['#338ced', '#c9f56a', '#e76624'] as const
+export const COMPARE_CADENCE_COLORS = ['#f5b942', '#56d4ff'] as const
 export const BASELINE_TRACK_COLOR = '#93a89f'
 export const STAGE_BACKGROUND = '#111916'
 export const STAGE_RAISED = '#18221e'
@@ -59,6 +71,70 @@ export function trackColorFor(mode: DrivetrainMode, ringIndex: number): string {
   if (role === 'single' || role === 'outer') return TRACK_PALETTE[0]
   if (role === 'middle') return TRACK_PALETTE[1]
   return TRACK_PALETTE[2]
+}
+
+export function compareCadenceColorFor(slotIndex: number): string {
+  return slotIndex === 0 ? '#f5b942' : '#56d4ff'
+}
+
+export interface SpectrumLayout {
+  stageHeight: number
+  plotLeft: number
+  plotTop: number
+  plotWidth: number
+  rowHeight: number
+  mainHeight: number
+  baselineGap: number
+  baselineBandHeight: number
+  baselineTop: number
+  gridBottom: number
+}
+
+export function computeSpectrumLayout(
+  trackCount: number,
+  baselineTrackCount = 0,
+): SpectrumLayout {
+  const safeTracks = Math.max(1, Math.round(Number.isFinite(trackCount) ? trackCount : 1))
+  const rowHeight = safeTracks <= 1 ? 104 : safeTracks === 2 ? 96 : 90
+  const mainHeight = rowHeight * safeTracks
+  const safeBaselineTracks = Math.max(
+    0,
+    Math.round(Number.isFinite(baselineTrackCount) ? baselineTrackCount : 0),
+  )
+  const baselineGap = safeBaselineTracks > 0 ? 16 : 0
+  const baselineBandHeight =
+    safeBaselineTracks > 0 ? Math.max(88, safeBaselineTracks * 30 + 34) : 0
+  const stageHeight = Math.max(
+    SPECTRUM_MIN_HEIGHT,
+    SPECTRUM_MARGINS.top +
+      SPECTRUM_MARGINS.bottom +
+      mainHeight +
+      baselineGap +
+      baselineBandHeight,
+  )
+  const plotLeft = SPECTRUM_MARGINS.left
+  const plotTop = SPECTRUM_MARGINS.top
+  const plotWidth = STAGE_WIDTH - SPECTRUM_MARGINS.left - SPECTRUM_MARGINS.right
+  const baselineTop = plotTop + mainHeight + baselineGap
+  return {
+    stageHeight,
+    plotLeft,
+    plotTop,
+    plotWidth,
+    rowHeight,
+    mainHeight,
+    baselineGap,
+    baselineBandHeight,
+    baselineTop,
+    gridBottom: baselineTrackCount > 0 ? baselineTop + baselineBandHeight : plotTop + mainHeight,
+  }
+}
+
+export function computeSpectrumHeight(
+  trackCount: number,
+  baselineTrackCount = 0,
+): number {
+  return computeSpectrumLayout(trackCount, baselineTrackCount).stageHeight
 }
 
 const RIM_COMPACT_PREFIX: Record<RimStandardId, string> = {
@@ -133,6 +209,14 @@ function collectSpeedExtremesKmh(
   }
   if (isFiniteNumber(result.summary.maxSpeedKmh)) {
     values.max = Math.max(values.max, result.summary.maxSpeedKmh)
+  }
+  for (const scenario of result.compareCadences ?? []) {
+    if (isFiniteNumber(scenario.minSpeedKmh)) {
+      values.min = Math.min(values.min, scenario.minSpeedKmh)
+    }
+    if (isFiniteNumber(scenario.maxSpeedKmh)) {
+      values.max = Math.max(values.max, scenario.maxSpeedKmh)
+    }
   }
 }
 

@@ -24,6 +24,7 @@ const GEARING_CONFIG_KEYS = [
   'cadenceRpm',
   'cadenceMinRpm',
   'cadenceMaxRpm',
+  'compareCadencesRpm',
   'speedUnit',
   'dimCrossChain',
 ] as const
@@ -42,6 +43,11 @@ function isFiniteNumber(value: unknown): value is number {
 
 function hasValidToothEntry(value: unknown): boolean {
   return Array.isArray(value) && value.some(isFiniteNumber)
+}
+
+function hasValidCompareCadencesField(value: unknown): boolean {
+  if (!Array.isArray(value)) return false
+  return value.length === 0 || value.some(isFiniteNumber)
 }
 
 function hasValidWheelField(value: unknown): boolean {
@@ -63,6 +69,7 @@ function hasValidConfigurationField(source: Record<string, unknown>): boolean {
     isFiniteNumber(source.cadenceRpm) ||
     isFiniteNumber(source.cadenceMinRpm) ||
     isFiniteNumber(source.cadenceMaxRpm) ||
+    hasValidCompareCadencesField(source.compareCadencesRpm) ||
     source.speedUnit === 'kmh' ||
     source.speedUnit === 'mph' ||
     typeof source.dimCrossChain === 'boolean'
@@ -181,6 +188,9 @@ export function encodeGearingToQuery(config: GearingConfiguration): string {
   }
   if (normalized.cadenceMaxRpm !== DEFAULT_GEARING_CONFIG.cadenceMaxRpm) {
     payload.cadenceMaxRpm = normalized.cadenceMaxRpm
+  }
+  if (!sameNumberArray(normalized.compareCadencesRpm, DEFAULT_GEARING_CONFIG.compareCadencesRpm)) {
+    payload.compareCadencesRpm = [...normalized.compareCadencesRpm]
   }
   if (normalized.speedUnit !== DEFAULT_GEARING_CONFIG.speedUnit) {
     payload.speedUnit = normalized.speedUnit

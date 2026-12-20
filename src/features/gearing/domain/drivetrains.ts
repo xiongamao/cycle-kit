@@ -14,6 +14,8 @@ import { DEFAULT_REFERENCE_WHEEL, sanitizeWheelConfig } from './wheels'
 export const CHAINRING_BOUNDS = { min: 20, max: 70 } as const
 export const COG_BOUNDS = { min: 9, max: 60 } as const
 export const CASSETTE_SPEED_BOUNDS = { min: 1, max: 15 } as const
+export const MAX_COMPARE_CADENCES = 2
+const DEFAULT_COMPARE_CADENCES: readonly number[] = [60, 110]
 
 const MIN_CADENCE_RPM = 40
 const MAX_CADENCE_RPM = 130
@@ -176,6 +178,7 @@ export const DEFAULT_GEARING_CONFIG: GearingConfiguration = {
   cadenceRpm: 90,
   cadenceMinRpm: 80,
   cadenceMaxRpm: 100,
+  compareCadencesRpm: [...DEFAULT_COMPARE_CADENCES],
   speedUnit: 'kmh',
   dimCrossChain: true,
 }
@@ -304,6 +307,28 @@ export function generateGeometricCassette(speeds: number, minCog: number, maxCog
   return result
 }
 
+export function sanitizeCompareCadences(
+  input: unknown,
+  fallback: readonly number[] = DEFAULT_GEARING_CONFIG.compareCadencesRpm,
+): number[] {
+  const source = Array.isArray(input) ? input : Array.isArray(fallback) ? fallback : []
+  const normalized = source
+    .filter(isFiniteNumber)
+    .map((value) => clamp(Math.round(value), MIN_CADENCE_RPM, MAX_CADENCE_RPM))
+  const unique: number[] = []
+  for (const value of normalized) {
+    if (!unique.includes(value)) unique.push(value)
+  }
+  return unique.slice(0, MAX_COMPARE_CADENCES)
+}
+
+export function splitCompareCadenceSlots(
+  cadences: readonly number[],
+): [number | null, number | null] {
+  const sanitized = sanitizeCompareCadences(cadences)
+  return [sanitized[0] ?? null, sanitized[1] ?? null]
+}
+
 export function cloneGearingConfig(config: GearingConfiguration): GearingConfiguration {
   return {
     drivetrainMode: config.drivetrainMode,
@@ -314,6 +339,7 @@ export function cloneGearingConfig(config: GearingConfiguration): GearingConfigu
     cadenceRpm: config.cadenceRpm,
     cadenceMinRpm: config.cadenceMinRpm,
     cadenceMaxRpm: config.cadenceMaxRpm,
+    compareCadencesRpm: [...config.compareCadencesRpm],
     speedUnit: config.speedUnit,
     dimCrossChain: config.dimCrossChain,
   }
@@ -363,6 +389,14 @@ export function normalizeGearingConfig(
     cadenceMaxRpm = swapped
   }
 
+  const compareCadencesSource = Array.isArray(source.compareCadencesRpm)
+    ? source.compareCadencesRpm
+    : base.compareCadencesRpm
+  const compareCadencesRpm = sanitizeCompareCadences(
+    compareCadencesSource,
+    base.compareCadencesRpm,
+  )
+
   const speedUnit = isSpeedUnit(source.speedUnit) ? source.speedUnit : base.speedUnit
   const dimCrossChain =
     typeof source.dimCrossChain === 'boolean' ? source.dimCrossChain : base.dimCrossChain
@@ -376,6 +410,7 @@ export function normalizeGearingConfig(
     cadenceRpm,
     cadenceMinRpm,
     cadenceMaxRpm,
+    compareCadencesRpm,
     speedUnit,
     dimCrossChain,
   }

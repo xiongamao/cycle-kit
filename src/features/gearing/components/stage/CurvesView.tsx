@@ -1,7 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { kmhToUnit } from '@/features/gearing/domain'
+import { kmhToUnit, speedAtCadenceKmh } from '@/features/gearing/domain'
 import type { GearingResult, TargetSpeedSolution } from '@/features/gearing/domain'
 import { useGearingStore } from '@/features/gearing/store/useGearingStore'
 import type { GearingStageDefsIds } from './GearingStageDefs'
@@ -13,6 +13,7 @@ import {
   STAGE_BACKGROUND,
   STAGE_INK,
   STAGE_RAISED,
+  compareCadenceColorFor,
   computeCurveGeometry,
   generateNiceTicks,
   trackColorFor,
@@ -112,6 +113,53 @@ export function CurvesView({
     Math.abs(geometry.comfortBandX.x2 - geometry.comfortBandX.x1),
   )
   const comfortLeft = Math.min(geometry.comfortBandX.x1, geometry.comfortBandX.x2)
+
+  const CADENCE_PILL_WIDTH = 88
+  const CADENCE_PILL_LANE_STEP = 30
+  const clampPillCenter = (rawX: number) =>
+    Math.min(
+      Math.max(rawX, plot.x + CADENCE_PILL_WIDTH / 2),
+      plot.x + plot.width - CADENCE_PILL_WIDTH / 2,
+    )
+  const mainPillCenterX = clampPillCenter(geometry.cadenceMarkerX)
+  const comparePillPlacements: Array<{
+    cadenceRpm: number
+    color: string
+    rawX: number
+    centerX: number
+    lane: number
+  }> = []
+  {
+    const occupied: Array<{ x: number; lane: number }> = [
+      { x: mainPillCenterX, lane: 0 },
+    ]
+    result.compareCadences.forEach((scenario, resultIndex) => {
+      const slotIndexRaw = result.config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+      const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+      const rawX = xForCadence(scenario.cadenceRpm)
+      const centerX = clampPillCenter(rawX)
+      let lane = 0
+      while (
+        lane <= 2 &&
+        occupied.some(
+          (pill) =>
+            pill.lane === lane &&
+            Math.abs(pill.x - centerX) < CADENCE_PILL_WIDTH + 8,
+        )
+      ) {
+        lane += 1
+      }
+      if (lane > 2) lane = 2
+      occupied.push({ x: centerX, lane })
+      comparePillPlacements.push({
+        cadenceRpm: scenario.cadenceRpm,
+        color: compareCadenceColorFor(slotIndex),
+        rawX,
+        centerX,
+        lane,
+      })
+    })
+  }
 
   return (
     <g data-layer="curves">
@@ -243,6 +291,26 @@ export function CurvesView({
           strokeWidth={1}
         />
       </g>
+
+      {comparePillPlacements.length > 0 ? (
+        <g data-layer="compare-cadence-lines" pointerEvents="none">
+          {comparePillPlacements.map((placement) => (
+            <line
+              key={placement.cadenceRpm}
+              data-part="compare-cadence-line"
+              data-compare-cadence={placement.cadenceRpm}
+              x1={placement.rawX}
+              y1={plot.y}
+              x2={placement.rawX}
+              y2={zeroY}
+              stroke={placement.color}
+              strokeWidth={1.6}
+              strokeDasharray="6 4"
+              opacity={0.85}
+            />
+          ))}
+        </g>
+      ) : null}
 
       {geometry.baselineEnvelope ? (
         <g data-layer="baseline-envelope">
@@ -403,6 +471,32 @@ export function CurvesView({
                 strokeWidth={1.6}
                 pointerEvents="none"
               />
+              {!dimmed
+                ? result.compareCadences.map((scenario, resultIndex) => {
+                    const slotIndexRaw =
+                      result.config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+                    const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+                    const speed = kmhToUnit(
+                      speedAtCadenceKmh(gear.developmentM, scenario.cadenceRpm),
+                      unit,
+                    )
+                    const emphasized = isActive || isFocused
+                    return (
+                      <circle
+                        key={scenario.cadenceRpm}
+                        data-part="curve-compare-dot"
+                        data-compare-cadence={scenario.cadenceRpm}
+                        cx={xForCadence(scenario.cadenceRpm)}
+                        cy={yForSpeed(speed)}
+                        r={emphasized ? 5.5 : 3.5}
+                        fill={STAGE_BACKGROUND}
+                        stroke={compareCadenceColorFor(slotIndex)}
+                        strokeWidth={emphasized ? 2 : 1.3}
+                        pointerEvents="none"
+                      />
+                    )
+                  })
+                : null}
             </g>
           )
         })}
@@ -420,9 +514,11 @@ export function CurvesView({
           opacity={0.68}
         />
         <rect
-          x={geometry.cadenceMarkerX - 44}
+          data-part="cadence-marker-pill"
+          data-lane={0}
+          x={mainPillCenterX - CADENCE_PILL_WIDTH / 2}
           y={plot.y - 36}
-          width={88}
+          width={CADENCE_PILL_WIDTH}
           height={26}
           rx={13}
           fill={STAGE_RAISED}
@@ -432,7 +528,7 @@ export function CurvesView({
         />
         <text
           data-part="cadence-marker-label"
-          x={geometry.cadenceMarkerX}
+          x={mainPillCenterX}
           y={plot.y - 18}
           textAnchor="middle"
           fill={STAGE_ACCENT_LIME}
@@ -443,6 +539,45 @@ export function CurvesView({
           {result.config.cadenceRpm} rpm
         </text>
       </g>
+
+      {comparePillPlacements.length > 0 ? (
+        <g data-layer="compare-cadence-pills" pointerEvents="none">
+          {comparePillPlacements.map((placement) => {
+            const y = plot.y - 36 + placement.lane * CADENCE_PILL_LANE_STEP
+            return (
+              <g
+                key={placement.cadenceRpm}
+                data-part="compare-cadence-pill"
+                data-compare-cadence={placement.cadenceRpm}
+                data-lane={placement.lane}
+              >
+                <rect
+                  x={placement.centerX - CADENCE_PILL_WIDTH / 2}
+                  y={y}
+                  width={CADENCE_PILL_WIDTH}
+                  height={26}
+                  rx={13}
+                  fill={STAGE_RAISED}
+                  stroke={placement.color}
+                  strokeOpacity={0.85}
+                  strokeWidth={1.2}
+                />
+                <text
+                  x={placement.centerX}
+                  y={y + 18}
+                  textAnchor="middle"
+                  fill={placement.color}
+                  fontSize={14}
+                  fontFamily="var(--ck-mono, monospace)"
+                  fontWeight={700}
+                >
+                  {placement.cadenceRpm} rpm
+                </text>
+              </g>
+            )
+          })}
+        </g>
+      ) : null}
     </g>
   )
 }

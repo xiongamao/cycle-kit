@@ -119,6 +119,14 @@ export function MetricsStrip({
         t('metrics.speedSpan.cadence', {
           cadence: formatCadenceValue(result.config.cadenceRpm),
         }),
+        ...result.compareCadences.map((scenario) =>
+          t('metrics.speedSpan.compare', {
+            cadence: formatCadenceValue(scenario.cadenceRpm),
+            min: kmhToUnit(scenario.minSpeedKmh, unit).toFixed(1),
+            max: kmhToUnit(scenario.maxSpeedKmh, unit).toFixed(1),
+            unit: unitLabel,
+          }),
+        ),
       ],
       deltaText:
         speedDelta !== null

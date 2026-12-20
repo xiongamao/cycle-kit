@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { kmhToUnit } from '@/features/gearing/domain'
+import { kmhToUnit, speedAtCadenceKmh } from '@/features/gearing/domain'
 import type {
   GearingComparison,
   GearingResult,
@@ -13,9 +13,11 @@ import { CurvesView } from './stage/CurvesView'
 import { GearingStageDefs, gearingStageDefsIds } from './stage/GearingStageDefs'
 import { SpectrumView } from './stage/SpectrumView'
 import {
+  CURVES_STAGE_HEIGHT,
   STAGE_BACKGROUND,
-  STAGE_HEIGHT,
   STAGE_WIDTH,
+  compareCadenceColorFor,
+  computeSpectrumHeight,
   formatCompactWheel,
   trackColorFor,
 } from './stage/stageLayout'
@@ -101,6 +103,10 @@ export function GearingStage({
   })
 
   const activeView: StageView = variant === 'quick' ? 'spectrum' : view
+  const activeStageHeight =
+    activeView === 'curves'
+      ? CURVES_STAGE_HEIGHT
+      : computeSpectrumHeight(result.tracks.length, baseline?.tracks.length ?? 0)
   const activeId = hoveredGearId ?? selectedGearId
   const activeGear = activeId
     ? result.gears.find((gear) => gear.id === activeId) ?? null
@@ -126,6 +132,27 @@ export function GearingStage({
   const activeSpeedUnit = activeGear ? kmhToUnit(activeGear.speedKmh, unit) : 0
   const activeBandMin = activeGear ? kmhToUnit(activeGear.speedMinKmh, unit) : 0
   const activeBandMax = activeGear ? kmhToUnit(activeGear.speedMaxKmh, unit) : 0
+  const activeSpeedSummaryValues = activeGear
+    ? [
+        ...result.compareCadences.map((scenario) => ({
+          cadenceRpm: scenario.cadenceRpm,
+          speed: kmhToUnit(
+            speedAtCadenceKmh(activeGear.developmentM, scenario.cadenceRpm),
+            unit,
+          ),
+        })),
+        { cadenceRpm: config.cadenceRpm, speed: activeSpeedUnit },
+      ].sort((a, b) => a.cadenceRpm - b.cadenceRpm)
+    : []
+  const activeSpeedSummary =
+    activeSpeedSummaryValues.length > 0
+      ? `${activeSpeedSummaryValues
+          .map(
+            (entry) =>
+              `${formatCadenceValue(entry.cadenceRpm)} rpm: ${entry.speed.toFixed(1)}`,
+          )
+          .join(' · ')} ${unitLabel}`
+      : ''
 
   return (
     <section
@@ -227,6 +254,41 @@ export function GearingStage({
               {formatCadenceValue(config.cadenceMaxRpm)} rpm
             </span>
           </span>
+          {result.compareCadences.length > 0 ? (
+            <>
+              <span
+                className="hidden h-3.5 w-px bg-stage-muted/25 sm:block"
+                aria-hidden="true"
+              />
+              <span
+                role="group"
+                aria-label={t('stage.compareCadences')}
+                data-part="stage-compare-cadences"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {result.compareCadences.map((scenario, resultIndex) => {
+                  const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+                  const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+                  const color = compareCadenceColorFor(slotIndex)
+                  return (
+                    <span
+                      key={scenario.cadenceRpm}
+                      data-part="stage-compare-cadence"
+                      data-compare-cadence={scenario.cadenceRpm}
+                      style={{
+                        borderColor: color,
+                        color,
+                        backgroundColor: `${color}1a`,
+                      }}
+                      className="tabular-nums inline-flex h-5 items-center rounded-full border px-2 font-mono text-[11px] font-semibold leading-none"
+                    >
+                      {t('cadence.compare.pill', { cadence: scenario.cadenceRpm })}
+                    </span>
+                  )
+                })}
+              </span>
+            </>
+          ) : null}
         </div>
 
         <div
@@ -266,7 +328,7 @@ export function GearingStage({
       <div className="relative">
         <svg
           ref={svgRef}
-          viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
+          viewBox={`0 0 ${STAGE_WIDTH} ${activeStageHeight}`}
           role="group"
           aria-labelledby={titleId}
           className="block h-auto w-full select-none"
@@ -274,11 +336,11 @@ export function GearingStage({
           <title id={titleId}>{t('stage.svg.title')}</title>
           <desc>{t('stage.svg.description')}</desc>
           <GearingStageDefs ids={ids} />
-          <rect width={STAGE_WIDTH} height={STAGE_HEIGHT} fill={STAGE_BACKGROUND} />
-          <rect width={STAGE_WIDTH} height={STAGE_HEIGHT} fill={`url(#${ids.halo})`} />
+          <rect width={STAGE_WIDTH} height={activeStageHeight} fill={STAGE_BACKGROUND} />
+          <rect width={STAGE_WIDTH} height={activeStageHeight} fill={`url(#${ids.halo})`} />
           <rect
             width={STAGE_WIDTH}
-            height={STAGE_HEIGHT}
+            height={activeStageHeight}
             fill={`url(#${ids.grid})`}
             opacity={0.45}
           />
@@ -350,9 +412,7 @@ export function GearingStage({
               <InspectorStat
                 stat="speed"
                 label={t('stage.inspector.speed')}
-                value={`${activeSpeedUnit.toFixed(1)} ${unitLabel} @ ${formatCadenceValue(
-                  config.cadenceRpm,
-                )} rpm`}
+                value={activeSpeedSummary}
               />
               <InspectorStat
                 stat="band"

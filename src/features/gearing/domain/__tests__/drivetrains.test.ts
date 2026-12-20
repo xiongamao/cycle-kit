@@ -8,6 +8,7 @@ import {
   COG_BOUNDS,
   DEFAULT_GEARING_CONFIG,
   DEFAULT_REFERENCE_WHEEL,
+  MAX_COMPARE_CADENCES,
   cloneGearingConfig,
   generateGeometricCassette,
   matchBikePresetId,
@@ -16,6 +17,8 @@ import {
   parseCassetteText,
   sanitizeChainrings,
   sanitizeCogs,
+  sanitizeCompareCadences,
+  splitCompareCadenceSlots,
 } from '@/features/gearing/domain'
 import type { BikePresetId, DrivetrainMode, GearingConfiguration } from '@/features/gearing/domain'
 
@@ -66,6 +69,26 @@ describe('drivetrain bounds and sanitizers', () => {
     for (let index = 1; index < capped.length; index += 1) {
       expect(capped[index]).toBeGreaterThan(capped[index - 1])
     }
+  })
+
+  it('sanitizes up to two comparison cadences, preserving empty arrays and falling back for non-arrays', () => {
+    expect(MAX_COMPARE_CADENCES).toBe(2)
+    expect(sanitizeCompareCadences([110, 60, 60])).toEqual([110, 60])
+    expect(sanitizeCompareCadences([110.4, 60.6, 60.6])).toEqual([110, 61])
+    expect(sanitizeCompareCadences([10, 60, 75, 200])).toEqual([40, 60])
+    expect(sanitizeCompareCadences([200, 10])).toEqual([130, 40])
+    expect(sanitizeCompareCadences([])).toEqual([])
+    expect(sanitizeCompareCadences(['bad', Number.NaN])).toEqual([])
+    expect(sanitizeCompareCadences('not-an-array')).toEqual([60, 110])
+    expect(sanitizeCompareCadences(null, [70, 95, 110])).toEqual([70, 95])
+    expect(sanitizeCompareCadences(undefined, [])).toEqual([])
+
+    expect(splitCompareCadenceSlots([60, 110])).toEqual([60, 110])
+    expect(splitCompareCadenceSlots([60])).toEqual([60, null])
+    expect(splitCompareCadenceSlots([110])).toEqual([110, null])
+    expect(splitCompareCadenceSlots([95])).toEqual([95, null])
+    expect(splitCompareCadenceSlots([110, 60])).toEqual([110, 60])
+    expect(splitCompareCadenceSlots([])).toEqual([null, null])
   })
 
   it('parses cassette text with mixed separators and reports structured errors', () => {
@@ -355,6 +378,7 @@ describe('configuration defaults, normalization, cloning and matching', () => {
     expect(DEFAULT_GEARING_CONFIG.cadenceRpm).toBe(90)
     expect(DEFAULT_GEARING_CONFIG.cadenceMinRpm).toBe(80)
     expect(DEFAULT_GEARING_CONFIG.cadenceMaxRpm).toBe(100)
+    expect(DEFAULT_GEARING_CONFIG.compareCadencesRpm).toEqual([60, 110])
     expect(DEFAULT_GEARING_CONFIG.speedUnit).toBe('kmh')
     expect(DEFAULT_GEARING_CONFIG.dimCrossChain).toBe(true)
     expect(matchBikePresetId(DEFAULT_GEARING_CONFIG)).toBe('road-compact-2x')
@@ -369,15 +393,18 @@ describe('configuration defaults, normalization, cloning and matching', () => {
     expect(clone.cogs).not.toBe(DEFAULT_GEARING_CONFIG.cogs)
     expect(clone.wheel).not.toBe(DEFAULT_GEARING_CONFIG.wheel)
     expect(clone.referenceWheel).not.toBe(DEFAULT_GEARING_CONFIG.referenceWheel)
+    expect(clone.compareCadencesRpm).not.toBe(DEFAULT_GEARING_CONFIG.compareCadencesRpm)
 
     clone.chainrings[0] = 54
     clone.cogs.push(36)
     clone.wheel.tireWidthMm = 40
     clone.referenceWheel.rimId = '650b'
+    clone.compareCadencesRpm.push(75)
     expect(DEFAULT_GEARING_CONFIG.chainrings[0]).toBe(50)
     expect(DEFAULT_GEARING_CONFIG.cogs).not.toContain(36)
     expect(DEFAULT_GEARING_CONFIG.wheel.tireWidthMm).toBe(28)
     expect(DEFAULT_GEARING_CONFIG.referenceWheel.rimId).toBe('700c')
+    expect(DEFAULT_GEARING_CONFIG.compareCadencesRpm).toEqual([60, 110])
   })
 
   it('normalizes partial and invalid configurations deterministically', () => {
@@ -403,6 +430,7 @@ describe('configuration defaults, normalization, cloning and matching', () => {
       cadenceRpm: 130,
       cadenceMinRpm: 40,
       cadenceMaxRpm: 60,
+      compareCadencesRpm: [60, 110],
       speedUnit: 'mph',
       dimCrossChain: false,
     })
@@ -421,6 +449,15 @@ describe('configuration defaults, normalization, cloning and matching', () => {
     expect(normalizeGearingConfig({ chainrings: ['bad', Number.NaN] }).chainrings).toEqual([
       50, 34,
     ])
+    expect(normalizeGearingConfig({ compareCadencesRpm: [] }).compareCadencesRpm).toEqual([])
+    expect(
+      normalizeGearingConfig({ compareCadencesRpm: [105.4, 65.4, 65.4] }).compareCadencesRpm,
+    ).toEqual([105, 65])
+    const fallbackCompare = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    fallbackCompare.compareCadencesRpm = [70]
+    expect(
+      normalizeGearingConfig({ cadenceRpm: 95 }, fallbackCompare).compareCadencesRpm,
+    ).toEqual([70])
     expect(normalizeGearingConfig(null)).toEqual(cloneGearingConfig(DEFAULT_GEARING_CONFIG))
   })
 
@@ -432,6 +469,7 @@ describe('configuration defaults, normalization, cloning and matching', () => {
     config.speedUnit = 'mph'
     config.dimCrossChain = false
     config.referenceWheel = { rimId: '20-406', tireWidthMm: 35, customCircumferenceMm: 1900 }
+    config.compareCadencesRpm = [65, 105]
     expect(matchBikePresetId(config)).toBe('road-compact-2x')
 
     config.wheel = { rimId: '700c', tireWidthMm: 32, customCircumferenceMm: null }

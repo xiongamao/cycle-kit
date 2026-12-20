@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createRef } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_GEARING_CONFIG,
   calculateGearing,
@@ -15,6 +15,7 @@ import {
   useGearingStore,
 } from '@/features/gearing/store/useGearingStore'
 import i18n from '@/i18n'
+import { exportSvgFile } from '@/lib/exportImage'
 import { GearingStage } from '../GearingStage'
 
 function resetStore() {
@@ -44,7 +45,7 @@ describe('GearingStage', () => {
     await i18n.changeLanguage('zh-CN')
   })
 
-  it('renders unique useId-prefixed defs, the 1160 x 540 canvas, topbar and telemetry sub-bar', () => {
+  it('renders unique useId-prefixed defs, the compact dynamic canvas, topbar and telemetry sub-bar', () => {
     const result = makeResult()
     const svgRef = createRef<SVGSVGElement>()
     const { container } = render(
@@ -54,8 +55,8 @@ describe('GearingStage', () => {
       </>,
     )
 
-    expect(svgRef.current?.getAttribute('viewBox')).toBe('0 0 1160 540')
-    const svgs = [...container.querySelectorAll('svg[viewBox="0 0 1160 540"]')]
+    expect(svgRef.current?.getAttribute('viewBox')).toBe('0 0 1160 288')
+    const svgs = [...container.querySelectorAll('svg[viewBox="0 0 1160 288"]')]
     expect(svgs).toHaveLength(2)
 
     const firstDefIds = new Set<string>()
@@ -90,6 +91,17 @@ describe('GearingStage', () => {
     expect(etrto).toContain('2130 mm')
     const band = container.querySelector('[data-part="stage-cadence-band"]')?.textContent ?? ''
     expect(band).toContain('80–100 rpm')
+    const comparePills = [
+      ...container.querySelectorAll('[data-part="stage-compare-cadence"]'),
+    ].slice(0, 2)
+    expect(comparePills.map((pill) => pill.textContent?.trim())).toEqual([
+      '60 rpm',
+      '110 rpm',
+    ])
+    expect(comparePills.map((pill) => pill.getAttribute('data-compare-cadence'))).toEqual([
+      '60',
+      '110',
+    ])
 
     const legendTracks = [...container.querySelectorAll('[data-part="stage-legend-track"]')].slice(0, 2)
     expect(legendTracks.map((item) => item.textContent?.trim())).toEqual(['50T', '34T'])
@@ -148,7 +160,11 @@ describe('GearingStage', () => {
     expect(useGearingStore.getState().hoveredGearId).toBe('0-0')
     expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
     expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain('4.55')
-    expect(container.querySelector('[data-stat="speed"]')?.textContent).toContain('km/h @ 90 rpm')
+    const speedStat = container.querySelector('[data-stat="speed"]')?.textContent ?? ''
+    expect(speedStat).toContain('60 rpm: 34.9')
+    expect(speedStat).toContain('90 rpm: 52.3')
+    expect(speedStat).toContain('110 rpm: 63.9')
+    expect(speedStat).toContain('km/h')
     expect(container.querySelector('[data-part="gear-halo"]')).not.toBeNull()
 
     fireEvent.mouseLeave(gear)
@@ -430,6 +446,324 @@ describe('GearingStage', () => {
     expect(useGearingStore.getState().selectedGearId).toBe('0-0')
     fireEvent.mouseLeave(firstRay)
     expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+  })
+
+  it('computes compact dynamic SVG heights for spectrum topologies and curves view', () => {
+    const twoX = makeResult()
+    const spectrumTwoX = render(<GearingStage result={twoX} />)
+    expect(spectrumTwoX.container.querySelector('svg')?.getAttribute('viewBox')).toBe(
+      '0 0 1160 288',
+    )
+    expect(
+      spectrumTwoX.container.querySelector('svg > rect[fill="#111916"]')?.getAttribute('height'),
+    ).toBe('288')
+    spectrumTwoX.unmount()
+
+    const oneX = makeResult((config) => {
+      config.drivetrainMode = '1x'
+      config.chainrings = [48]
+    })
+    const spectrumOneX = render(<GearingStage result={oneX} />)
+    expect(spectrumOneX.container.querySelector('svg')?.getAttribute('viewBox')).toBe(
+      '0 0 1160 240',
+    )
+    spectrumOneX.unmount()
+
+    const threeX = makeResult((config) => {
+      config.drivetrainMode = '3x'
+      config.chainrings = [48, 36, 26]
+    })
+    const spectrumThreeX = render(<GearingStage result={threeX} />)
+    expect(spectrumThreeX.container.querySelector('svg')?.getAttribute('viewBox')).toBe(
+      '0 0 1160 366',
+    )
+    spectrumThreeX.unmount()
+
+    const baseline = makeResult()
+    const comparison = compareGearingResults(twoX, baseline)
+    const withBaseline = render(
+      <GearingStage result={twoX} baseline={baseline} comparison={comparison} />,
+    )
+    expect(withBaseline.container.querySelector('svg')?.getAttribute('viewBox')).toBe(
+      '0 0 1160 398',
+    )
+    withBaseline.unmount()
+
+    const curved = render(<GearingStage result={twoX} />)
+    fireEvent.click(
+      within(curved.container).getByRole('button', { name: g('stage.views.curves') }),
+    )
+    expect(curved.container.querySelector('svg')?.getAttribute('viewBox')).toBe(
+      '0 0 1160 480',
+    )
+    expect(
+      curved.container.querySelector('svg > rect[fill="#111916"]')?.getAttribute('height'),
+    ).toBe('480')
+  })
+
+  it('exports the compact spectrum viewBox through exportImage without blank-margin distortion', async () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    const blobs: Blob[] = []
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((blob: Blob) => {
+        blobs.push(blob)
+        return 'blob:gearing-stage-export'
+      }),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    })
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+
+    try {
+      const result = makeResult()
+      const { container } = render(<GearingStage result={result} />)
+      const svg = container.querySelector('svg') as SVGSVGElement | null
+      expect(svg).not.toBeNull()
+      if (!svg) return
+      expect(exportSvgFile(svg, 'cycle-kit-gearing.svg')).toBe(true)
+      expect(blobs).toHaveLength(1)
+      const doc = new DOMParser().parseFromString(await blobs[0].text(), 'image/svg+xml')
+      expect(doc.querySelector('parsererror')).toBeNull()
+      const exportedRoot = doc.querySelector('svg')
+      expect(exportedRoot?.getAttribute('width')).toBe('1160')
+      expect(exportedRoot?.getAttribute('height')).toBe('288')
+      expect(exportedRoot?.getAttribute('viewBox')).toBe('0 0 1160 288')
+      expect(doc.querySelector('rect[fill="#111916"]')?.getAttribute('height')).toBe('288')
+    } finally {
+      clickSpy.mockRestore()
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      })
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      })
+    }
+  })
+
+  it('renders comparison cadence markers on the spectrum for hovered, focused and selected gears', () => {
+    const result = makeResult()
+    const { container } = render(<GearingStage result={result} />)
+    const spans = [...container.querySelectorAll('[data-part="compare-speed-span"]')]
+    expect(spans).toHaveLength(2)
+    expect(spans.map((span) => span.getAttribute('data-compare-cadence'))).toEqual(['60', '110'])
+    expect(container.querySelectorAll('[data-part="compare-cadence-marker"]')).toHaveLength(0)
+
+    const gear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(gear).not.toBeNull()
+    if (!gear) return
+
+    fireEvent.mouseEnter(gear)
+    const mainNode = gear.querySelector('[data-part="gear-node"]')
+    const mainNodeY = Number(mainNode?.getAttribute('cy'))
+    let markers = [...container.querySelectorAll('[data-part="compare-cadence-marker"]')]
+    expect(markers).toHaveLength(2)
+    expect(markers.every((marker) => marker.getAttribute('data-gear-id') === '0-0')).toBe(true)
+    for (const marker of markers) {
+      const node = marker.querySelector('[data-part="compare-cadence-node"]')
+      expect(Number(node?.getAttribute('cy'))).toBe(mainNodeY - 14)
+      expect(Number(node?.getAttribute('cy'))).not.toBe(mainNodeY)
+    }
+    expect(markers.map((marker) => marker.getAttribute('data-compare-cadence'))).toEqual([
+      '60',
+      '110',
+    ])
+    const callouts = markers.map(
+      (marker) => marker.querySelector('[data-part="compare-cadence-callout"]')?.textContent,
+    )
+    expect(callouts).toEqual([
+      g('stage.compareCallout', { cadence: 60, speed: '34.9' }),
+      g('stage.compareCallout', { cadence: 110, speed: '63.9' }),
+    ])
+    for (const marker of markers) {
+      const stem = marker.querySelector('[data-part="compare-cadence-stem"]')
+      expect(stem?.getAttribute('stroke-dasharray')).toBe('3 3')
+      expect(marker.querySelector('[data-part="compare-cadence-callout"]')?.getAttribute('font-size')).toBe('14')
+    }
+    fireEvent.mouseLeave(gear)
+    expect(container.querySelectorAll('[data-part="compare-cadence-marker"]')).toHaveLength(0)
+
+    fireEvent.focus(gear)
+    expect(container.querySelectorAll('[data-part="compare-cadence-marker"]')).toHaveLength(2)
+    fireEvent.blur(gear)
+    expect(container.querySelectorAll('[data-part="compare-cadence-marker"]')).toHaveLength(0)
+
+    fireEvent.click(gear)
+    markers = [...container.querySelectorAll('[data-part="compare-cadence-marker"]')]
+    expect(markers).toHaveLength(2)
+    fireEvent.click(gear)
+    expect(container.querySelectorAll('[data-part="compare-cadence-marker"]')).toHaveLength(0)
+  })
+
+  it('renders curves comparison cursors, intersection dots and staggered pills near the main cadence', () => {
+    const result = makeResult()
+    const initial = render(<GearingStage result={result} />)
+    fireEvent.click(
+      within(initial.container).getByRole('button', { name: g('stage.views.curves') }),
+    )
+    const lines = [...initial.container.querySelectorAll('[data-part="compare-cadence-line"]')]
+    expect(lines).toHaveLength(2)
+    expect(lines.map((line) => line.getAttribute('data-compare-cadence'))).toEqual(['60', '110'])
+    expect(lines[0].getAttribute('stroke')).toBe('#f5b942')
+    expect(lines[1].getAttribute('stroke')).toBe('#56d4ff')
+    for (const line of lines) {
+      expect(line.getAttribute('stroke-width')).toBe('1.6')
+      expect(line.getAttribute('stroke-dasharray')).toBe('6 4')
+    }
+
+    const pills = [...initial.container.querySelectorAll('[data-part="compare-cadence-pill"]')]
+    expect(pills).toHaveLength(2)
+    for (const pill of pills) {
+      expect(pill.querySelector('rect')?.getAttribute('fill')).toBe('#18221e')
+      expect(pill.querySelector('text')?.getAttribute('font-size')).toBe('14')
+    }
+
+    const dots = [...initial.container.querySelectorAll('[data-part="curve-compare-dot"]')]
+    expect(dots).toHaveLength(40)
+    expect(dots.every((dot) => dot.getAttribute('r') === '3.5')).toBe(true)
+    expect(dots.every((dot) => dot.getAttribute('fill') === '#111916')).toBe(true)
+
+    const firstRay = initial.container.querySelector(
+      '[data-layer="curve-ray"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(firstRay).not.toBeNull()
+    if (!firstRay) return
+    fireEvent.mouseEnter(firstRay)
+    const emphasizedDots = [...firstRay.querySelectorAll('[data-part="curve-compare-dot"]')]
+    expect(emphasizedDots).toHaveLength(2)
+    expect(emphasizedDots.every((dot) => dot.getAttribute('r') === '5.5')).toBe(true)
+    const otherRayDot = initial.container.querySelector(
+      '[data-layer="curve-ray"][data-gear-id="0-1"] [data-part="curve-compare-dot"]',
+    )
+    expect(otherRayDot?.getAttribute('r')).toBe('3.5')
+    initial.unmount()
+
+    const closeResult = makeResult((config) => {
+      config.compareCadencesRpm = [85, 110]
+    })
+    const close = render(<GearingStage result={closeResult} />)
+    fireEvent.click(
+      within(close.container).getByRole('button', { name: g('stage.views.curves') }),
+    )
+    const mainPillRect = close.container.querySelector(
+      '[data-layer="cadence-marker"] rect',
+    )
+    const pill85 = close.container.querySelector(
+      '[data-part="compare-cadence-pill"][data-compare-cadence="85"]',
+    )
+    const pill110 = close.container.querySelector(
+      '[data-part="compare-cadence-pill"][data-compare-cadence="110"]',
+    )
+    expect(pill85?.getAttribute('data-lane')).toBe('1')
+    expect(pill110?.getAttribute('data-lane')).toBe('0')
+    const mainY = Number(mainPillRect?.getAttribute('y'))
+    expect(Number(pill85?.querySelector('rect')?.getAttribute('y'))).toBe(mainY + 30)
+    expect(Number(pill110?.querySelector('rect')?.getAttribute('y'))).toBe(mainY)
+  })
+
+  it('packs overlapping spectrum compare callouts into distinct vertical lanes', () => {
+    const result = makeResult((config) => {
+      config.compareCadencesRpm = [60, 61]
+    })
+    const { container } = render(<GearingStage result={result} />)
+    const gear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(gear).not.toBeNull()
+    if (!gear) return
+    fireEvent.mouseEnter(gear)
+
+    const markers = [...container.querySelectorAll('[data-part="compare-cadence-marker"]')]
+    expect(markers).toHaveLength(2)
+    const lanes = markers.map((marker) => marker.getAttribute('data-lane'))
+    expect(lanes).toEqual(['0', '1'])
+    const calloutY = markers.map((marker) =>
+      Number(
+        marker.querySelector('[data-part="compare-cadence-callout"]')?.getAttribute('y'),
+      ),
+    )
+    expect(calloutY[0]).not.toBe(calloutY[1])
+    expect(Math.abs(calloutY[0] - calloutY[1])).toBeGreaterThanOrEqual(26)
+  })
+
+  it('assigns distinct clamped pill lanes for main 49 rpm and compare 40 rpm in curves view', () => {
+    const result = makeResult((config) => {
+      config.cadenceRpm = 49
+      config.compareCadencesRpm = [40]
+    })
+    const { container } = render(<GearingStage result={result} />)
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.curves') }))
+
+    const mainPill = container.querySelector('[data-part="cadence-marker-pill"]')
+    const comparePill = container.querySelector('[data-part="compare-cadence-pill"]')
+    expect(mainPill).not.toBeNull()
+    expect(comparePill).not.toBeNull()
+    if (!mainPill || !comparePill) return
+    expect(mainPill.getAttribute('data-lane')).toBe('0')
+    expect(comparePill.getAttribute('data-lane')).toBe('1')
+    const mainRect = mainPill as SVGRectElement
+    const compareRect = comparePill.querySelector('rect') as SVGRectElement
+    expect(Number(mainRect.getAttribute('x'))).toBeGreaterThanOrEqual(104)
+    expect(Number(compareRect.getAttribute('x'))).toBeGreaterThanOrEqual(104)
+    expect(Number(compareRect.getAttribute('x')) + Number(compareRect.getAttribute('width'))).toBeLessThanOrEqual(
+      1128,
+    )
+    const mainY = Number(mainPill.getAttribute('y'))
+    const compareY = Number(compareRect.getAttribute('y'))
+    expect(compareY).toBeGreaterThan(mainY + 26)
+  })
+
+  it('renders a lone 110 rpm comparison cadence with slot-0 amber across telemetry and plots', () => {
+    const result = makeResult((config) => {
+      config.compareCadencesRpm = [110]
+    })
+    const { container } = render(<GearingStage result={result} />)
+    const telemetryPill = container.querySelector('[data-part="stage-compare-cadence"]')
+    expect(telemetryPill?.getAttribute('data-compare-cadence')).toBe('110')
+    expect((telemetryPill as HTMLElement | null)?.style.color).toBe('rgb(245, 185, 66)')
+    const span = container.querySelector('[data-part="compare-speed-span"]')
+    expect(span?.getAttribute('fill')).toBe('#f5b942')
+
+    const gear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(gear).not.toBeNull()
+    if (!gear) return
+    fireEvent.mouseEnter(gear)
+    expect(
+      container
+        .querySelector('[data-part="compare-cadence-node"]')
+        ?.getAttribute('stroke'),
+    ).toBe('#f5b942')
+    fireEvent.mouseLeave(gear)
+
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.curves') }))
+    expect(
+      container.querySelector('[data-part="compare-cadence-line"]')?.getAttribute('stroke'),
+    ).toBe('#f5b942')
+    expect(
+      container
+        .querySelector('[data-part="compare-cadence-pill"] rect')
+        ?.getAttribute('stroke'),
+    ).toBe('#f5b942')
+    expect(
+      container
+        .querySelector('[data-part="curve-compare-dot"]')
+        ?.getAttribute('stroke'),
+    ).toBe('#f5b942')
   })
 
   it('shows the inspector hint again when selection is cleared', () => {

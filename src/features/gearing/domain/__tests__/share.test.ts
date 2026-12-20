@@ -88,6 +88,74 @@ describe('gearing JSON share codec', () => {
     })
   })
 
+  it('round-trips compareCadencesRpm in JSON and hydrates older payloads with defaults', () => {
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.compareCadencesRpm = [65, 105]
+    const raw = serializeGearingJson(config, '2026-01-02T03:04:05.000Z')
+    expect(
+      (JSON.parse(raw) as { configuration: { compareCadencesRpm: number[] } }).configuration
+        .compareCadencesRpm,
+    ).toEqual([65, 105])
+    expect(parseGearingJson(raw)).toEqual({
+      ok: true,
+      configuration: normalizeGearingConfig(config),
+    })
+
+    const emptyConfig = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    emptyConfig.compareCadencesRpm = []
+    expect(parseGearingJson(serializeGearingJson(emptyConfig))).toEqual({
+      ok: true,
+      configuration: normalizeGearingConfig(emptyConfig),
+    })
+
+    const older = cloneGearingConfig(DEFAULT_GEARING_CONFIG) as unknown as Record<string, unknown>
+    delete older.compareCadencesRpm
+    const hydrated = parseGearingJson(
+      JSON.stringify({ format: GEARING_SHARE_FORMAT, configuration: older }),
+    )
+    expect(hydrated.ok).toBe(true)
+    if (hydrated.ok) {
+      expect(hydrated.configuration.compareCadencesRpm).toEqual([60, 110])
+    }
+
+    const onlyCompare = parseGearingJson(JSON.stringify({ compareCadencesRpm: [] }))
+    expect(onlyCompare.ok).toBe(true)
+    if (onlyCompare.ok) {
+      expect(onlyCompare.configuration.compareCadencesRpm).toEqual([])
+    }
+  })
+
+  it('accepts an empty compareCadencesRpm array but rejects invalid-only non-empty arrays', () => {
+    expect(parseGearingJson('{"compareCadencesRpm":[null]}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+    expect(parseGearingJson('{"compareCadencesRpm":["bad"]}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+    expect(parseGearingJson('{"compareCadencesRpm":[null,"bad"]}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+
+    const empty = parseGearingJson('{"compareCadencesRpm":[]}')
+    expect(empty.ok).toBe(true)
+    if (empty.ok) {
+      expect(empty.configuration.compareCadencesRpm).toEqual([])
+      expect(empty.configuration.cadenceRpm).toBe(DEFAULT_GEARING_CONFIG.cadenceRpm)
+    }
+
+    const mixed = parseGearingJson(
+      JSON.stringify({ speedUnit: 'mph', compareCadencesRpm: [null, 95] }),
+    )
+    expect(mixed.ok).toBe(true)
+    if (mixed.ok) {
+      expect(mixed.configuration.compareCadencesRpm).toEqual([95])
+      expect(mixed.configuration.speedUnit).toBe('mph')
+    }
+  })
+
   it('rejects malformed JSON and foreign formats', () => {
     expect(parseGearingJson('{not json')).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
     expect(parseGearingJson('')).toEqual({ ok: false, errorCode: 'INVALID_JSON' })
@@ -229,6 +297,27 @@ describe('gearing query codec', () => {
       dimCrossChain: false,
     })
     expect(decodeGearingFromQuery(encoded)).toEqual(config)
+  })
+
+  it('round-trips compareCadencesRpm query diffs and omits the default array', () => {
+    const defaultPayload = JSON.parse(
+      decodeBase64Url(encodeGearingToQuery(cloneGearingConfig(DEFAULT_GEARING_CONFIG))),
+    ) as Record<string, unknown>
+    expect(defaultPayload).not.toHaveProperty('compareCadencesRpm')
+
+    for (const compareCadencesRpm of [[], [60], [65, 105]]) {
+      const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+      config.compareCadencesRpm = compareCadencesRpm
+      const encoded = encodeGearingToQuery(config)
+      const payload = JSON.parse(decodeBase64Url(encoded)) as Record<string, unknown>
+      expect(payload.compareCadencesRpm).toEqual(compareCadencesRpm)
+      expect(decodeGearingFromQuery(encoded)?.compareCadencesRpm).toEqual(compareCadencesRpm)
+    }
+
+    const olderDecoded = decodeGearingFromQuery(
+      toBase64Url(JSON.stringify({ v: 1, cadenceRpm: 95 })),
+    )
+    expect(olderDecoded?.compareCadencesRpm).toEqual([60, 110])
   })
 
   it('rejects malformed, non-object, unknown-version and foreign-format payloads', () => {

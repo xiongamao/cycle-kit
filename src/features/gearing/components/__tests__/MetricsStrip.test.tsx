@@ -141,6 +141,37 @@ describe('MetricsStrip', () => {
     )
   })
 
+  it('shows compact comparison cadence speed sub-lines in the speed span card', () => {
+    const result = makeResult()
+    const { container, rerender } = render(<MetricsStrip result={result} />)
+    const cardText = () =>
+      container.querySelector('[data-metric="speedSpan"]')?.textContent ?? ''
+
+    expect(cardText()).toContain('60 rpm · 7.7–34.9 km/h')
+    expect(cardText()).toContain('110 rpm · 14.1–63.9 km/h')
+
+    rerender(
+      <MetricsStrip
+        result={makeResult((config) => {
+          config.compareCadencesRpm = []
+        })}
+      />,
+    )
+    expect(cardText()).not.toContain('60 rpm ·')
+
+    rerender(
+      <MetricsStrip
+        result={makeResult((config) => {
+          config.speedUnit = 'mph'
+          config.compareCadencesRpm = [60]
+        })}
+      />,
+    )
+    expect(cardText()).toContain('60 rpm ·')
+    expect(cardText()).toContain('mph')
+    expect(cardText()).not.toContain('110 rpm ·')
+  })
+
   it('converts the speed span card to mph when configured', () => {
     const result = makeResult((config) => {
       config.speedUnit = 'mph'

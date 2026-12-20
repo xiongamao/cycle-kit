@@ -5,6 +5,7 @@ import {
   CASSETTE_PRESETS,
   COG_BOUNDS,
   DEFAULT_GEARING_CONFIG,
+  MAX_COMPARE_CADENCES,
   generateGeometricCassette,
   getRimStandard,
   isRimStandardId,
@@ -12,6 +13,7 @@ import {
   normalizeGearingConfig,
   sanitizeChainrings,
   sanitizeCogs,
+  sanitizeCompareCadences,
   sanitizeWheelConfig,
 } from '@/features/gearing/domain'
 import type {
@@ -77,6 +79,9 @@ export interface GearingStore extends PersistedGearingState {
   setReferenceWheel: (wheel: WheelConfig) => void
   setCadence: (rpm: number) => void
   setCadenceRange: (minRpm: number, maxRpm: number) => void
+  setCompareCadences: (cadences: number[]) => void
+  toggleCompareCadence: (rpm: number) => void
+  setCompareCadenceSlot: (slotIndex: 0 | 1, rpm: number | null) => void
   setSpeedUnit: (unit: SpeedUnit) => void
   setDimCrossChain: (dim: boolean) => void
   loadConfiguration: (
@@ -113,6 +118,9 @@ type GearingActions = Pick<
   | 'setReferenceWheel'
   | 'setCadence'
   | 'setCadenceRange'
+  | 'setCompareCadences'
+  | 'toggleCompareCadence'
+  | 'setCompareCadenceSlot'
   | 'setSpeedUnit'
   | 'setDimCrossChain'
   | 'loadConfiguration'
@@ -175,6 +183,7 @@ export function areGearingConfigsEqual(
     a.cadenceRpm === b.cadenceRpm &&
     a.cadenceMinRpm === b.cadenceMinRpm &&
     a.cadenceMaxRpm === b.cadenceMaxRpm &&
+    numberArraysEqual(a.compareCadencesRpm, b.compareCadencesRpm) &&
     a.speedUnit === b.speedUnit &&
     a.dimCrossChain === b.dimCrossChain
   )
@@ -182,6 +191,11 @@ export function areGearingConfigsEqual(
 
 function hasValidToothEntry(value: unknown): boolean {
   return Array.isArray(value) && value.some(isFiniteNumber)
+}
+
+function hasValidCompareCadencesField(value: unknown): boolean {
+  if (!Array.isArray(value)) return false
+  return value.length === 0 || value.some(isFiniteNumber)
 }
 
 function hasValidWheelField(value: unknown): boolean {
@@ -203,6 +217,7 @@ function hasRecognizedGearingField(source: Record<string, unknown>): boolean {
     isFiniteNumber(source.cadenceRpm) ||
     isFiniteNumber(source.cadenceMinRpm) ||
     isFiniteNumber(source.cadenceMaxRpm) ||
+    hasValidCompareCadencesField(source.compareCadencesRpm) ||
     source.speedUnit === 'kmh' ||
     source.speedUnit === 'mph' ||
     typeof source.dimCrossChain === 'boolean'
@@ -269,6 +284,7 @@ function structuredCloneSafe(config: GearingConfiguration): GearingConfiguration
     cogs: [...config.cogs],
     wheel: { ...config.wheel },
     referenceWheel: { ...config.referenceWheel },
+    compareCadencesRpm: [...config.compareCadencesRpm],
   }
 }
 
@@ -701,6 +717,66 @@ export const useGearingStore = create<GearingStore>()(
             cadenceMinRpm: nextMin,
             cadenceMaxRpm: nextMax,
           }))
+        },
+
+        setCompareCadences: (cadences) => {
+          applyUpdate((current) => ({
+            ...current,
+            compareCadencesRpm: sanitizeCompareCadences(
+              cadences,
+              current.compareCadencesRpm,
+            ),
+          }))
+        },
+
+        toggleCompareCadence: (rpm) => {
+          if (!Number.isFinite(rpm)) return
+          const target = clamp(Math.round(rpm), CADENCE_MIN, CADENCE_MAX)
+          applyUpdate((current) => {
+            const existing = current.compareCadencesRpm
+            if (existing.includes(target)) {
+              return {
+                ...current,
+                compareCadencesRpm: existing.filter((value) => value !== target),
+              }
+            }
+            if (existing.length >= MAX_COMPARE_CADENCES) return current
+            return {
+              ...current,
+              compareCadencesRpm: sanitizeCompareCadences(
+                [...existing, target],
+                existing,
+              ),
+            }
+          })
+        },
+
+        setCompareCadenceSlot: (slotIndex, rpm) => {
+          if (slotIndex !== 0 && slotIndex !== 1) return
+          if (rpm !== null && !Number.isFinite(rpm)) return
+          applyUpdate((current) => {
+            const existing = current.compareCadencesRpm
+            if (rpm === null) {
+              if (slotIndex >= existing.length) return current
+              return {
+                ...current,
+                compareCadencesRpm: existing.filter((_, index) => index !== slotIndex),
+              }
+            }
+
+            const target = clamp(Math.round(rpm), CADENCE_MIN, CADENCE_MAX)
+            const otherIndex = slotIndex === 0 ? 1 : 0
+            if (existing[otherIndex] === target) return current
+
+            const next = [...existing]
+            if (slotIndex < next.length) next[slotIndex] = target
+            else if (slotIndex === next.length) next.push(target)
+            else return current
+            return {
+              ...current,
+              compareCadencesRpm: next,
+            }
+          })
         },
 
         setSpeedUnit: (unit) => {
