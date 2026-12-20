@@ -16,7 +16,7 @@ import {
 } from '@/features/gearing/store/useGearingStore'
 import i18n from '@/i18n'
 import { exportSvgFile } from '@/lib/exportImage'
-import { GearingStage } from '../GearingStage'
+import { GearingStage, pickPreviewGear } from '../GearingStage'
 import { compareCadenceColorFor, trackColorFor } from '../stage/stageLayout'
 
 function resetStore() {
@@ -199,7 +199,13 @@ describe('GearingStage', () => {
     expect(gear).not.toBeNull()
     if (!gear) return
     expect(gear.getAttribute('aria-label')).toContain('50×11T')
-    expect(container.querySelector('[data-part="inspector-hint"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'preview',
+    )
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
 
     fireEvent.mouseEnter(gear)
     expect(useGearingStore.getState().hoveredGearId).toBe('0-0')
@@ -213,7 +219,12 @@ describe('GearingStage', () => {
 
     fireEvent.mouseLeave(gear)
     expect(useGearingStore.getState().hoveredGearId).toBeNull()
-    expect(container.querySelector('[data-part="inspector-hint"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'preview',
+    )
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
 
     fireEvent.click(gear)
     expect(useGearingStore.getState().selectedGearId).toBe('0-0')
@@ -323,6 +334,103 @@ describe('GearingStage', () => {
     }
   })
 
+  it('shows a live median preview gear in the inspector and switches cleanly on hover and selection', () => {
+    const result = makeResult()
+    const { container } = render(<GearingStage result={result} />)
+    const inspector = () => container.querySelector('[data-part="gear-inspector"]') as HTMLElement
+    const previewGear = result.gears.find(
+      (gear) => gear.ringTeeth === 50 && gear.cogTeeth === 17,
+    )
+    expect(previewGear).toBeDefined()
+    if (!previewGear) return
+    expect(pickPreviewGear(result)).toBe(previewGear)
+    const oneX = makeResult((config) => {
+      config.drivetrainMode = '1x'
+      config.chainrings = [46]
+      config.cogs = [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30]
+    })
+    expect(pickPreviewGear(oneX)?.ringTeeth).toBe(46)
+    expect(pickPreviewGear(oneX)?.cogTeeth).toBe(17)
+
+    expect(inspector()).toHaveAttribute('data-inspector-mode', 'preview')
+    const previewBadge = container.querySelector('[data-part="inspector-preview-badge"]')
+    expect(previewBadge).not.toBeNull()
+    expect(previewBadge?.textContent).toBe(g('stage.inspector.preview'))
+    expect(previewBadge).toHaveClass(
+      'border-stage-muted/25',
+      'bg-stage-raised/70',
+      'text-stage-muted',
+      'text-[11px]',
+    )
+    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+    expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain(
+      previewGear.ratio.toFixed(2),
+    )
+    expect(container.querySelector('[data-stat="development"]')?.textContent).toContain(
+      `${previewGear.developmentM.toFixed(2)} m`,
+    )
+    expect(container.querySelector('[data-stat="gearInches"]')?.textContent).toContain(
+      `${previewGear.gearInches.toFixed(1)}"`,
+    )
+    expect(container.querySelector('[data-stat="equivalentRatio"]')?.textContent).toContain(
+      previewGear.equivalentRatio.toFixed(2),
+    )
+    expect(container.querySelector('[data-stat="band"]')?.textContent).toContain(
+      previewGear.speedMinKmh.toFixed(1),
+    )
+    expect(container.querySelector('[data-stat="step"]')?.textContent).toBeTruthy()
+    const previewSpeed = container.querySelector('[data-stat="speed"]')?.textContent ?? ''
+    expect(previewSpeed).toContain(
+      `60 rpm · ${(previewGear.developmentM * 60 * 0.06).toFixed(1)} km/h`,
+    )
+    expect(previewSpeed).toContain(`90 rpm · ${previewGear.speedKmh.toFixed(1)} km/h`)
+    expect(previewSpeed).toContain(
+      `110 rpm · ${(previewGear.developmentM * 110 * 0.06).toFixed(1)} km/h`,
+    )
+    expect(container.querySelectorAll('[data-part="inspector-speed-pill"]')).toHaveLength(3)
+    expect(container.querySelectorAll('[data-part="inspector-stat-dot"]')).toHaveLength(6)
+    expect(container.querySelectorAll('[data-part="inspector-height-sizer"] [data-stat]')).toHaveLength(
+      0,
+    )
+    const previewSvgGear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-5"]',
+    )
+    expect(previewSvgGear).not.toBeNull()
+    expect(previewSvgGear?.getAttribute('data-hovered')).toBeNull()
+    expect(previewSvgGear?.getAttribute('data-selected')).toBeNull()
+    expect(previewSvgGear?.querySelector('[data-part="gear-halo"]')).toBeNull()
+
+    const hoverGear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(hoverGear).not.toBeNull()
+    if (!hoverGear) return
+    fireEvent.mouseEnter(hoverGear)
+    expect(inspector()).toHaveAttribute('data-inspector-mode', 'active')
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+    expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain('4.55')
+    expect(container.querySelector('[data-stat="speed"]')?.textContent).toContain(
+      '90 rpm · 52.3 km/h',
+    )
+    fireEvent.mouseLeave(hoverGear)
+    expect(inspector()).toHaveAttribute('data-inspector-mode', 'preview')
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+
+    fireEvent.click(hoverGear)
+    expect(inspector()).toHaveAttribute('data-inspector-mode', 'active')
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
+    expect(useGearingStore.getState().selectedGearId).toBe('0-0')
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+    fireEvent.click(hoverGear)
+    expect(useGearingStore.getState().selectedGearId).toBeNull()
+    expect(inspector()).toHaveAttribute('data-inspector-mode', 'preview')
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+  })
+
   it('keeps the gear inspector height invariant with an invisible grid sizer in idle and active states', () => {
     const result = makeResult()
     const { container } = render(<GearingStage result={result} />)
@@ -359,6 +467,7 @@ describe('GearingStage', () => {
       expect(node.querySelectorAll('[data-cadence-role], [role]')).toHaveLength(0)
       const text = node.textContent ?? ''
       expect(text).toContain('88×88M')
+      expect(text).toContain('宽宽 · 宽宽宽宽宽宽宽')
       expect(text).toContain('88 MMM · 88.8 MM/M')
       expect(text).toContain('888 MMM · 88.8 MM/M')
       expect(text).not.toMatch(/[0-79]/)
@@ -385,9 +494,23 @@ describe('GearingStage', () => {
 
     validateSizer()
     const idleSizerHtml = sizer.innerHTML
-    expect(container.querySelector('[data-part="inspector-hint"]')).not.toBeNull()
-    expect(screen.queryByText(g('stage.inspector.ratio'))).toBeNull()
-    expect(screen.queryByText(g('stage.inspector.speed'))).toBeNull()
+    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'preview',
+    )
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
+    for (const key of [
+      'ratio',
+      'rollout',
+      'gearInches',
+      'equivalentRatio',
+      'band',
+      'adjacentStep',
+      'speed',
+    ]) {
+      expect(screen.getAllByText(g(`stage.inspector.${key}`))).toHaveLength(1)
+    }
 
     const gear = container.querySelector(
       '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
@@ -397,6 +520,11 @@ describe('GearingStage', () => {
     fireEvent.mouseEnter(gear)
     const activeSizer = validateSizer()
     expect(activeSizer?.innerHTML).toBe(idleSizerHtml)
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'active',
+    )
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
     for (const key of [
       'ratio',
       'rollout',
@@ -459,7 +587,9 @@ describe('GearingStage', () => {
       expect(text).toContain('888.8–888.8 MM/M')
       expect(text).toContain('+888.8%')
       expect(text).toContain('-88.8%')
-      expect(text).toContain(locale === 'zh-CN' ? '宽宽宽' : 'MMMMM-MMMMM')
+      expect(text).toContain(
+        locale === 'zh-CN' ? '宽宽 · 宽宽宽宽宽宽宽' : 'MMMMMMM · MMMMM MM MMMMM',
+      )
       expect(text).not.toContain('70×9T')
       expect(text).not.toContain('152.3')
       expect(text).not.toContain('233.3')
@@ -1064,16 +1194,26 @@ describe('GearingStage', () => {
     ).toBe('#f5b942')
   })
 
-  it('shows the inspector hint again when selection is cleared', () => {
+  it('returns to the preview gear when selection is cleared', () => {
     const result = makeResult()
     const { container } = render(<GearingStage result={result} />)
     act(() => {
       useGearingStore.getState().setSelectedGearId('1-11')
     })
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'active',
+    )
     expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('34×34T')
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
     act(() => {
       useGearingStore.getState().setSelectedGearId(null)
     })
-    expect(container.querySelector('[data-part="inspector-hint"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'preview',
+    )
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
   })
 })

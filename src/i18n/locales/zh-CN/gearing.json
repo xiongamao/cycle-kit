@@ -287,6 +287,7 @@
     "inspector": {
       "ariaLabel": "档位检视",
       "hint": "悬停或点选任意档位，查看齿比、发展距离、速度与相邻档差。",
+      "preview": "示例 · 悬停或点选切换",
       "crossChain": "交叉链",
       "ratio": "齿比",
       "rollout": "发展距离",

@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { kmhToUnit, speedAtCadenceKmh } from '@/features/gearing/domain'
 import type {
+  GearEntry,
   GearingComparison,
   GearingResult,
   TargetSpeedSolution,
@@ -44,6 +45,20 @@ function maskSizerText(text: string): string {
     .replace(/[0-9]/g, '8')
     .replace(/[\u4e00-\u9fff]/g, '宽')
     .replace(/[A-Za-z]/g, 'M')
+}
+
+export function pickPreviewGear(result: GearingResult): GearEntry | null {
+  const primaryCruising = result.gears.filter(
+    (gear) => gear.ringIndex === 0 && !gear.crossChain,
+  )
+  const nonCrossChain = result.gears.filter((gear) => !gear.crossChain)
+  const candidates =
+    primaryCruising.length > 0
+      ? primaryCruising
+      : nonCrossChain.length > 0
+        ? nonCrossChain
+        : result.gears
+  return candidates[Math.floor(candidates.length / 2)] ?? null
 }
 
 function toggleClass(active: boolean): string {
@@ -154,6 +169,9 @@ export function GearingStage({
   const activeGear = activeId
     ? result.gears.find((gear) => gear.id === activeId) ?? null
     : null
+  const previewGear = useMemo(() => pickPreviewGear(result), [result])
+  const displayedGear = activeGear ?? previewGear
+  const isPreview = activeGear === null && previewGear !== null
 
   const worstCaseSizer = useMemo(() => {
     const gears = result.gears
@@ -213,12 +231,17 @@ export function GearingStage({
           .join(' · ') || '—',
     )
 
+    const previewLabel = maskSizerText(t('stage.inspector.preview'))
+    const crossChainLabel = maskSizerText(t('stage.inspector.crossChain'))
+    const badgeLabel =
+      previewLabel.length > crossChainLabel.length ? previewLabel : crossChainLabel
+
     return {
       gearLabel: maskSizerText(
         longest(gears.map((gear) => `${gear.ringTeeth}×${gear.cogTeeth}T`)),
       ),
       hasAnyCrossChain: gears.some((gear) => gear.crossChain),
-      crossChainLabel: maskSizerText(t('stage.inspector.crossChain')),
+      badgeLabel,
       speedLabel: maskSizerText(t('stage.inspector.speed')),
       speedPills,
       chips: [
@@ -274,16 +297,16 @@ export function GearingStage({
     unitLabel,
   ])
 
-  const stepText = activeGear
+  const stepText = displayedGear
     ? [
-        activeGear.stepPctToNextHarder !== null
+        displayedGear.stepPctToNextHarder !== null
           ? t('stage.inspector.stepHarder', {
-              value: activeGear.stepPctToNextHarder.toFixed(1),
+              value: displayedGear.stepPctToNextHarder.toFixed(1),
             })
           : null,
-        activeGear.stepPctToNextEasier !== null
+        displayedGear.stepPctToNextEasier !== null
           ? t('stage.inspector.stepEasier', {
-              value: activeGear.stepPctToNextEasier.toFixed(1),
+              value: displayedGear.stepPctToNextEasier.toFixed(1),
             })
           : null,
       ]
@@ -291,13 +314,13 @@ export function GearingStage({
         .join(' · ') || '—'
     : '—'
 
-  const activeSpeedUnit = activeGear ? kmhToUnit(activeGear.speedKmh, unit) : 0
-  const activeBandMin = activeGear ? kmhToUnit(activeGear.speedMinKmh, unit) : 0
-  const activeBandMax = activeGear ? kmhToUnit(activeGear.speedMaxKmh, unit) : 0
-  const activeGearColor = activeGear
-    ? trackColorFor(config.drivetrainMode, activeGear.ringIndex)
+  const displayedSpeedUnit = displayedGear ? kmhToUnit(displayedGear.speedKmh, unit) : 0
+  const displayedBandMin = displayedGear ? kmhToUnit(displayedGear.speedMinKmh, unit) : 0
+  const displayedBandMax = displayedGear ? kmhToUnit(displayedGear.speedMaxKmh, unit) : 0
+  const displayedGearColor = displayedGear
+    ? trackColorFor(config.drivetrainMode, displayedGear.ringIndex)
     : '#c5d7ce'
-  const activeSpeedPills: InspectorSpeedPill[] = activeGear
+  const displayedSpeedPills: InspectorSpeedPill[] = displayedGear
     ? [
         ...result.compareCadences.map((scenario, resultIndex) => {
           const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
@@ -308,7 +331,7 @@ export function GearingStage({
             slotIndex,
             cadenceRpm: scenario.cadenceRpm,
             speed: kmhToUnit(
-              speedAtCadenceKmh(activeGear.developmentM, scenario.cadenceRpm),
+              speedAtCadenceKmh(displayedGear.developmentM, scenario.cadenceRpm),
               unit,
             ),
             color: compareCadenceColorFor(slotIndex),
@@ -319,7 +342,7 @@ export function GearingStage({
           role: 'target' as const,
           slotIndex: null,
           cadenceRpm: config.cadenceRpm,
-          speed: activeSpeedUnit,
+          speed: displayedSpeedUnit,
           color: '#c9f56a',
         },
       ].sort((a, b) => a.cadenceRpm - b.cadenceRpm)
@@ -539,6 +562,7 @@ export function GearingStage({
         role="region"
         aria-label={t('stage.inspector.ariaLabel')}
         data-part="gear-inspector"
+        data-inspector-mode={isPreview ? 'preview' : activeGear ? 'active' : 'empty'}
         className="grid min-w-0 border-t border-stage-muted/15 bg-stage-raised/30 px-4 py-3 sm:px-5"
       >
         <div
@@ -551,9 +575,11 @@ export function GearingStage({
               <span className="tabular-nums inline-flex h-7 items-center rounded-full border px-2.5 font-mono text-sm font-bold leading-none">
                 {worstCaseSizer.gearLabel}
               </span>
-              {config.drivetrainMode !== '1x' || worstCaseSizer.hasAnyCrossChain ? (
-                <span className="inline-flex h-5 items-center rounded-full border border-[#e76624]/35 bg-[#e76624]/10 px-2 font-mono text-[11px] font-semibold leading-none text-[#ffb48a]">
-                  {worstCaseSizer.crossChainLabel}
+              {previewGear !== null ||
+              config.drivetrainMode !== '1x' ||
+              worstCaseSizer.hasAnyCrossChain ? (
+                <span className="inline-flex h-5 items-center rounded-full border border-stage-muted/25 bg-stage-raised/70 px-2 font-mono text-[11px] font-semibold leading-none text-stage-muted">
+                  {worstCaseSizer.badgeLabel}
                 </span>
               ) : null}
             </div>
@@ -616,7 +642,7 @@ export function GearingStage({
         </div>
 
         <div className="col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-2.5">
-        {activeGear ? (
+        {displayedGear ? (
           <>
             <div
               data-part="inspector-row-main"
@@ -627,14 +653,21 @@ export function GearingStage({
                   data-part="inspector-gear"
                   className="tabular-nums inline-flex h-7 items-center rounded-full border px-2.5 font-mono text-sm font-bold leading-none"
                   style={{
-                    borderColor: activeGearColor,
-                    color: activeGearColor,
-                    backgroundColor: `${activeGearColor}24`,
+                    borderColor: displayedGearColor,
+                    color: displayedGearColor,
+                    backgroundColor: `${displayedGearColor}24`,
                   }}
                 >
-                  {activeGear.ringTeeth}×{activeGear.cogTeeth}T
+                  {displayedGear.ringTeeth}×{displayedGear.cogTeeth}T
                 </span>
-                {activeGear.crossChain ? (
+                {isPreview ? (
+                  <span
+                    data-part="inspector-preview-badge"
+                    className="inline-flex h-5 items-center rounded-full border border-stage-muted/25 bg-stage-raised/70 px-2 font-mono text-[11px] font-semibold leading-none text-stage-muted"
+                  >
+                    {t('stage.inspector.preview')}
+                  </span>
+                ) : displayedGear.crossChain ? (
                   <span
                     data-part="inspector-cross-chain"
                     className="inline-flex h-5 items-center rounded-full border border-[#e76624]/35 bg-[#e76624]/10 px-2 font-mono text-[11px] font-semibold leading-none text-[#ffb48a]"
@@ -655,7 +688,7 @@ export function GearingStage({
                 >
                   {t('stage.inspector.speed')}
                 </span>
-                {activeSpeedPills.map((pill) => {
+                {displayedSpeedPills.map((pill) => {
                   const isTarget = pill.role === 'target'
                   const cadenceColor = isTarget ? '#c9f56a' : pill.color
                   return (
@@ -718,31 +751,31 @@ export function GearingStage({
                 stat="ratio"
                 accent="cobalt"
                 label={t('stage.inspector.ratio')}
-                value={activeGear.ratio.toFixed(2)}
+                value={displayedGear.ratio.toFixed(2)}
               />
               <InspectorStat
                 stat="development"
                 accent="neutral"
                 label={t('stage.inspector.rollout')}
-                value={`${activeGear.developmentM.toFixed(2)} m`}
+                value={`${displayedGear.developmentM.toFixed(2)} m`}
               />
               <InspectorStat
                 stat="gearInches"
                 accent="neutral"
                 label={t('stage.inspector.gearInches')}
-                value={`${activeGear.gearInches.toFixed(1)}"`}
+                value={`${displayedGear.gearInches.toFixed(1)}"`}
               />
               <InspectorStat
                 stat="equivalentRatio"
                 accent="cobalt"
                 label={t('stage.inspector.equivalentRatio')}
-                value={activeGear.equivalentRatio.toFixed(2)}
+                value={displayedGear.equivalentRatio.toFixed(2)}
               />
               <InspectorStat
                 stat="band"
                 accent="lime"
                 label={t('stage.inspector.band')}
-                value={`${activeBandMin.toFixed(1)}–${activeBandMax.toFixed(1)} ${unitLabel}`}
+                value={`${displayedBandMin.toFixed(1)}–${displayedBandMax.toFixed(1)} ${unitLabel}`}
               />
               <InspectorStat
                 stat="step"
