@@ -207,14 +207,34 @@ describe('presets', () => {
   it('defines all required cassette presets with valid sorted cog arrays', () => {
     const expected: Record<string, number[]> = {
       '11-28-7s': [11, 13, 15, 18, 21, 24, 28],
+      '11-28-8s': [11, 13, 15, 17, 19, 21, 24, 28],
+      '11-32-8s': [11, 13, 15, 18, 21, 24, 28, 32],
+      '11-34-8s': [11, 13, 15, 18, 21, 24, 28, 34],
+      '11-28-9s': [11, 12, 13, 14, 16, 18, 21, 24, 28],
+      '11-32-9s': [11, 12, 14, 16, 18, 21, 24, 28, 32],
       '11-34-9s': [11, 13, 15, 17, 20, 23, 26, 30, 34],
+      '11-36-9s': [11, 13, 15, 17, 20, 23, 26, 30, 36],
+      '11-25-10s': [11, 12, 13, 14, 15, 17, 19, 21, 23, 25],
       '11-28-10s': [11, 12, 13, 14, 15, 17, 19, 21, 24, 28],
+      '11-32-10s': [11, 12, 14, 16, 18, 20, 22, 25, 28, 32],
+      '11-34-10s': [11, 13, 15, 17, 19, 21, 23, 26, 30, 34],
+      '11-36-10s': [11, 13, 15, 17, 19, 21, 24, 28, 32, 36],
+      '11-42-10s': [11, 13, 15, 18, 21, 24, 28, 32, 37, 42],
+      '11-25-11s': [11, 12, 13, 14, 15, 16, 17, 19, 21, 23, 25],
       '11-28-11s': [11, 12, 13, 14, 15, 17, 19, 21, 23, 25, 28],
+      '11-30-11s': [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30],
+      '11-32-11s': [11, 12, 13, 14, 16, 18, 20, 22, 25, 28, 32],
+      '11-34-11s': [11, 13, 15, 17, 19, 21, 23, 25, 27, 30, 34],
       '11-36-11s': [11, 12, 13, 15, 17, 19, 21, 24, 28, 32, 36],
+      '11-42-11s': [11, 13, 15, 17, 19, 21, 24, 28, 32, 37, 42],
+      '10-28-12s': [10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 24, 28],
       '11-30-12s': [11, 12, 13, 14, 15, 16, 17, 19, 21, 24, 27, 30],
-      '11-34-12s': [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34],
+      '11-32-12s': [11, 12, 13, 14, 15, 16, 18, 20, 22, 25, 28, 32],
       '10-33-12s': [10, 11, 12, 13, 14, 15, 17, 19, 21, 24, 28, 33],
+      '11-34-12s': [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34],
       '10-36-12s': [10, 11, 12, 13, 15, 17, 19, 21, 24, 28, 32, 36],
+      '11-36-12s': [11, 12, 13, 14, 15, 17, 19, 21, 24, 28, 32, 36],
+      '10-44-12s': [10, 11, 13, 15, 17, 19, 21, 24, 28, 32, 38, 44],
       '10-45-12s': [10, 12, 14, 16, 18, 21, 24, 28, 32, 36, 40, 45],
       '10-51-12s': [10, 12, 14, 16, 18, 21, 24, 28, 33, 39, 45, 51],
       '10-52-12s': [10, 12, 14, 16, 18, 21, 24, 28, 32, 36, 42, 52],
@@ -225,16 +245,19 @@ describe('presets', () => {
       '10-52-14s': [10, 11, 12, 13, 14, 16, 18, 20, 23, 27, 31, 36, 43, 52],
     }
 
-    expect(CASSETTE_PRESETS).toHaveLength(17)
+    expect(CASSETTE_PRESETS).toHaveLength(37)
     expect(CASSETTE_PRESETS.map((preset) => preset.id)).toEqual(Object.keys(expected))
     for (const preset of CASSETTE_PRESETS) {
       const cogs = [...preset.cogs]
       expect(cogs).toEqual(expected[preset.id])
+      const speedFromId = Number(preset.id.split('-').at(-1)?.replace('s', ''))
+      expect(cogs).toHaveLength(speedFromId)
       expect(cogs[0]).toBeGreaterThanOrEqual(COG_BOUNDS.min)
       expect(cogs[cogs.length - 1]).toBeLessThanOrEqual(COG_BOUNDS.max)
       expect(cogs.length).toBeLessThanOrEqual(CASSETTE_SPEED_BOUNDS.max)
-      for (let index = 1; index < cogs.length; index += 1) {
-        expect(cogs[index]).toBeGreaterThan(cogs[index - 1])
+      for (let index = 0; index < cogs.length; index += 1) {
+        expect(Number.isInteger(cogs[index])).toBe(true)
+        if (index > 0) expect(cogs[index]).toBeGreaterThan(cogs[index - 1])
       }
     }
   })

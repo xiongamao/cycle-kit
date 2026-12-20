@@ -86,6 +86,22 @@ export const SelectContent = forwardRef<
   )
 })
 
+export const SelectLabel = forwardRef<
+  ElementRef<typeof SelectPrimitive.Label>,
+  ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
+>(function SelectLabel({ className, ...props }, ref) {
+  return (
+    <SelectPrimitive.Label
+      ref={ref}
+      className={cn(
+        'px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.12em] text-muted',
+        className,
+      )}
+      {...props}
+    />
+  )
+})
+
 export const SelectItem = forwardRef<
   ElementRef<typeof SelectPrimitive.Item>,
   ComponentPropsWithoutRef<typeof SelectPrimitive.Item>

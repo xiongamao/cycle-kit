@@ -175,6 +175,46 @@ describe('GearingControlPanel', () => {
     expect(screen.getAllByRole('textbox', { name: /片飞轮齿数/ })).toHaveLength(10)
   })
 
+  it('groups cassette presets by speed with labels and separators and selects new 8s and 11s presets', async () => {
+    render(<GearingControlPanel />)
+    const trigger = screen.getByRole('combobox', { name: g('cassette.presetLabel') })
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    })
+    await screen.findByRole('option', { name: /11–32 · 8 速/ })
+
+    const labels = [...document.querySelectorAll('[data-part="cassette-speed-label"]')]
+    expect(labels.map((label) => label.textContent)).toEqual(
+      [7, 8, 9, 10, 11, 12, 13, 14].map((count) =>
+        g('cassette.speedGroupLabel', { count }),
+      ),
+    )
+    const groups = [...document.querySelectorAll('[data-part="cassette-speed-group"]')]
+    expect(groups.map((group) => group.getAttribute('data-speed'))).toEqual([
+      '7', '8', '9', '10', '11', '12', '13', '14',
+    ])
+    const separators = [...document.querySelectorAll('[data-part="cassette-speed-separator"]')]
+    expect(separators).toHaveLength(8)
+
+    fireEvent.click(screen.getByRole('option', { name: /11–32 · 8 速/ }))
+    await waitFor(() => {
+      expect(useGearingStore.getState().configuration.cogs).toEqual([
+        11, 13, 15, 18, 21, 24, 28, 32,
+      ])
+    })
+    expect(trigger).toHaveTextContent(g('presets.cassettes.11-32-8s'))
+
+    await chooseOption(trigger, /11–30 · 11 速/)
+    await waitFor(() => {
+      expect(useGearingStore.getState().configuration.cogs).toEqual([
+        11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30,
+      ])
+    })
+    expect(trigger).toHaveTextContent(g('presets.cassettes.11-30-11s'))
+  })
+
   it('updates wheel rim, tire width chips, slider and live ETRTO readout', () => {
     const { container } = render(<GearingControlPanel />)
     const readout = () => container.querySelector('[data-part="wheel-readout"]')?.textContent ?? ''
@@ -289,11 +329,23 @@ describe('GearingControlPanel', () => {
   })
 
   it('edits, removes and adds cogs in the expanded detail cassette editor', () => {
-    render(<GearingControlPanel variant="detail" />)
+    const { container } = render(<GearingControlPanel variant="detail" />)
+    const cogGrid = container.querySelector('[data-part="cassette-cog-grid"]') as HTMLElement | null
+    expect(cogGrid).not.toBeNull()
+    expect(cogGrid).toHaveClass('grid-cols-2', 'gap-2')
+    expect(cogGrid).not.toHaveClass('sm:grid-cols-3')
     const cogOne = screen.getByRole('textbox', {
       name: g('cassette.cogInputAria', { index: 1 }),
     })
     expect(cogOne).toHaveValue('11')
+    expect(cogOne).toHaveClass(
+      'w-14',
+      'min-w-[56px]',
+      'px-2',
+      'text-center',
+      'text-[13px]',
+      'tabular-nums',
+    )
 
     fireEvent.focus(cogOne)
     fireEvent.change(cogOne, { target: { value: '9' } })

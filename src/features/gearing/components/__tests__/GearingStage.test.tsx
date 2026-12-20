@@ -17,6 +17,7 @@ import {
 import i18n from '@/i18n'
 import { exportSvgFile } from '@/lib/exportImage'
 import { GearingStage } from '../GearingStage'
+import { compareCadenceColorFor, trackColorFor } from '../stage/stageLayout'
 
 function resetStore() {
   localStorage.removeItem(GEARING_STORE_KEY)
@@ -205,10 +206,9 @@ describe('GearingStage', () => {
     expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
     expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain('4.55')
     const speedStat = container.querySelector('[data-stat="speed"]')?.textContent ?? ''
-    expect(speedStat).toContain('60 rpm: 34.9')
-    expect(speedStat).toContain('90 rpm: 52.3')
-    expect(speedStat).toContain('110 rpm: 63.9')
-    expect(speedStat).toContain('km/h')
+    expect(speedStat).toContain('60 rpm · 34.9 km/h')
+    expect(speedStat).toContain('90 rpm · 52.3 km/h')
+    expect(speedStat).toContain('110 rpm · 63.9 km/h')
     expect(container.querySelector('[data-part="gear-halo"]')).not.toBeNull()
 
     fireEvent.mouseLeave(gear)
@@ -238,6 +238,89 @@ describe('GearingStage', () => {
     fireEvent.blur(keyboardGear)
     expect(useGearingStore.getState().hoveredGearId).toBeNull()
     expect(keyboardGear.querySelector('[data-part="gear-focus-ring"]')).toBeNull()
+  })
+
+  it('renders color-coded speed pills and a track-tinted gear badge in the inspector', () => {
+    const result = makeResult()
+    const { container } = render(<GearingStage result={result} />)
+    const rgb = (hex: string) => {
+      const value = Number.parseInt(hex.slice(1), 16)
+      return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`
+    }
+    const gear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(gear).not.toBeNull()
+    if (!gear) return
+    fireEvent.mouseEnter(gear)
+
+    const inspectorGear = container.querySelector('[data-part="inspector-gear"]') as HTMLElement | null
+    expect(inspectorGear).not.toBeNull()
+    if (!inspectorGear) return
+    const outerRingColor = trackColorFor(result.config.drivetrainMode, result.gears[0].ringIndex)
+    expect(outerRingColor).toBe('#338ced')
+    expect(inspectorGear.style.borderColor).toBe(rgb(outerRingColor))
+    expect(inspectorGear.style.color).toBe(rgb(outerRingColor))
+    expect(inspectorGear.style.backgroundColor).not.toBe('')
+
+    const speedContainer = container.querySelector('[data-stat="speed"]') as HTMLElement | null
+    expect(speedContainer).not.toBeNull()
+    if (!speedContainer) return
+    expect(speedContainer.getAttribute('aria-label')).toBe(g('stage.inspector.speed'))
+    const pills = [
+      ...speedContainer.querySelectorAll('[data-part="inspector-speed-pill"]'),
+    ] as HTMLElement[]
+    expect(pills).toHaveLength(3)
+    expect(pills.map((pill) => pill.getAttribute('data-cadence'))).toEqual(['60', '90', '110'])
+    expect(pills.map((pill) => pill.getAttribute('data-cadence-role'))).toEqual([
+      'compare',
+      'target',
+      'compare',
+    ])
+    expect(pills.map((pill) => pill.getAttribute('data-compare-slot'))).toEqual(['0', null, '1'])
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      '60 rpm · 34.9 km/h',
+      '90 rpm · 52.3 km/h',
+      '110 rpm · 63.9 km/h',
+    ])
+    expect(pills[0].style.borderColor).toBe(rgb(compareCadenceColorFor(0)))
+    expect(pills[1].style.borderColor).toBe(rgb('#c9f56a'))
+    expect(pills[1].style.backgroundColor).toBe('rgba(201, 245, 106, 0.14)')
+    expect(pills[2].style.borderColor).toBe(rgb(compareCadenceColorFor(1)))
+    expect(
+      pills.map(
+        (pill) =>
+          (pill.querySelector('[data-part="inspector-speed-cadence"]') as HTMLElement)
+            .style.color,
+      ),
+    ).toEqual([rgb(compareCadenceColorFor(0)), rgb('#c9f56a'), rgb(compareCadenceColorFor(1))])
+    expect(
+      (pills[1].querySelector('[data-part="inspector-speed-value"]') as HTMLElement).style.color,
+    ).toBe(rgb('#edf4f0'))
+
+    const statDotColor = (stat: string) =>
+      (container.querySelector(`[data-stat="${stat}"] [data-part="inspector-stat-dot"]`) as HTMLElement)
+        .style.backgroundColor
+    expect(statDotColor('ratio')).toBe(rgb('#7bb8ff'))
+    expect(statDotColor('equivalentRatio')).toBe(rgb('#7bb8ff'))
+    expect(statDotColor('development')).toBe(rgb('#c5d7ce'))
+    expect(statDotColor('gearInches')).toBe(rgb('#c5d7ce'))
+    expect(statDotColor('band')).toBe(rgb('#b6d87b'))
+    expect(statDotColor('step')).toBe(rgb('#f09d72'))
+
+    fireEvent.mouseLeave(gear)
+    const innerGear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="1-0"]',
+    ) as SVGGElement | null
+    expect(innerGear).not.toBeNull()
+    if (innerGear) {
+      fireEvent.mouseEnter(innerGear)
+      expect(trackColorFor(result.config.drivetrainMode, 1)).toBe('#e76624')
+      expect(
+        (container.querySelector('[data-part="inspector-gear"]') as HTMLElement).style.borderColor,
+      ).toBe(rgb(trackColorFor(result.config.drivetrainMode, 1)))
+      fireEvent.mouseLeave(innerGear)
+    }
   })
 
   it('highlights the target speed best match and cross-chain dimming', () => {

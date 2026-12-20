@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
 } from '@/components/ui/Select'
 import {
@@ -33,6 +36,18 @@ export function CassettePresetSelect({ className }: CassettePresetSelectProps = 
   const selectedLabel = matchedPresetId
     ? t(`presets.cassettes.${matchedPresetId}`)
     : t('cassette.customOption')
+  const presetGroups = useMemo(() => {
+    const groups = new Map<number, (typeof CASSETTE_PRESETS)[number][]>()
+    for (const preset of CASSETTE_PRESETS) {
+      const speed = preset.cogs.length
+      const group = groups.get(speed)
+      if (group) group.push(preset)
+      else groups.set(speed, [preset])
+    }
+    return [...groups.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([speed, presets]) => ({ speed, presets }))
+  }, [])
 
   const handleValueChange = (value: string) => {
     if (value === 'custom') return
@@ -53,17 +68,30 @@ export function CassettePresetSelect({ className }: CassettePresetSelectProps = 
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="custom">{t('cassette.customOption')}</SelectItem>
-          {CASSETTE_PRESETS.map((preset) => (
-            <SelectItem key={preset.id} value={preset.id}>
-              <span className="flex w-full min-w-0 items-center justify-between gap-3">
-                <span className="min-w-0 flex-1 truncate">
-                  {t(`presets.cassettes.${preset.id}`)}
-                </span>
-                <span className="tabular-nums shrink-0 font-mono text-[11px] text-muted">
-                  {preset.cogs[0]}–{preset.cogs[preset.cogs.length - 1]}T
-                </span>
-              </span>
-            </SelectItem>
+          <SelectSeparator data-part="cassette-speed-separator" />
+          {presetGroups.map((group, groupIndex) => (
+            <Fragment key={group.speed}>
+              <SelectGroup data-part="cassette-speed-group" data-speed={group.speed}>
+                <SelectLabel data-part="cassette-speed-label">
+                  {t('cassette.speedGroupLabel', { count: group.speed })}
+                </SelectLabel>
+                {group.presets.map((preset) => (
+                  <SelectItem key={preset.id} value={preset.id}>
+                    <span className="flex w-full min-w-0 items-center justify-between gap-3">
+                      <span className="min-w-0 flex-1 truncate">
+                        {t(`presets.cassettes.${preset.id}`)}
+                      </span>
+                      <span className="tabular-nums shrink-0 font-mono text-[11px] text-muted">
+                        {preset.cogs[0]}–{preset.cogs[preset.cogs.length - 1]}T
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+              {groupIndex < presetGroups.length - 1 ? (
+                <SelectSeparator data-part="cassette-speed-separator" />
+              ) : null}
+            </Fragment>
           ))}
         </SelectContent>
       </Select>
@@ -128,26 +156,26 @@ export function CassetteEditor({
       {showPresetSelect ? <CassettePresetSelect /> : null}
 
       <ul
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+        className="grid grid-cols-2 gap-2"
         aria-label={t('panel.sections.cassette.title')}
         data-part="cassette-cog-grid"
       >
         {cogs.map((cog, index) => (
           <li
             key={`${cog}-${index}`}
-            className="flex min-w-0 items-center gap-1 rounded-lg border border-line bg-surface-soft/70 px-1.5 py-1.5"
+            className="flex min-w-0 items-center gap-1 rounded-lg border border-line bg-surface-soft/70 px-0.5 py-1.5 sm:gap-1.5 sm:px-2"
           >
             <span className="tabular-nums w-4 shrink-0 text-center font-mono text-[11px] text-muted">
               {index + 1}
             </span>
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5">
               <GearingNumberInput
                 value={cog}
                 min={9}
                 max={60}
                 ariaLabel={t('cassette.cogInputAria', { index: index + 1 })}
                 onCommit={(value) => updateCogAt(index, value)}
-                className="h-7 px-1.5"
+                className="h-8 w-14 min-w-[56px] px-2 text-center text-[13px] tabular-nums"
               />
               <span className="shrink-0 font-mono text-[11px] text-muted">T</span>
             </div>

@@ -100,7 +100,7 @@ isCustomCircumference = true
   3. 若 `input` 不是数组，则回落至 `fallback`（默认 `DEFAULT_GEARING_CONFIG.compareCadencesRpm = [60, 110]`）并按同一规则清洗；
   4. `splitCompareCadenceSlots(cadences)` 直接按数组位置返回 `[slot0 ?? null, slot1 ?? null]`，不再使用 85 rpm 阈值启发式。
 - 传动模式切换时的默认牙盘：`1x → [48]`、`2x → [50, 34]`、`3x → [48, 36, 26]`。
-- 内置预设：15 个 1×、9 个 2×、4 个 3× 牙盘预设；17 组 7s–14s 飞轮预设；11 组完整整车预设（默认 `road-compact-2x` = 2× `50/34`、`11-34 12s`、`700×28c`）。
+- 内置预设：15 个 1×、9 个 2×、4 个 3× 牙盘预设；37 组 7s–14s 飞轮预设（覆盖 7/8/9/10/11/12/13/14 速，含全部常见 8s/9s/10s/11s/12s 选项，每项均为严格递增整数且齿数个数与速度数一致）；11 组完整整车预设（默认 `road-compact-2x` = 2× `50/34`、`11-34 12s`、`700×28c`）。
 
 ### 3.3 几何飞轮生成算法（`generateGeometricCassette`）
 
