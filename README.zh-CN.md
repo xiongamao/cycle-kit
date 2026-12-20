@@ -86,7 +86,7 @@ pnpm dev
 
 ```bash
 pnpm typecheck   # TypeScript 严格类型检查（应用 + 构建配置）
-pnpm test        # 运行 Vitest 单元与集成测试（27 个测试文件 / 404 项用例）
+pnpm test        # 运行 Vitest 单元与集成测试（27 个测试文件 / 406 项用例）
 pnpm build       # 构建生产静态产物至 dist/
 pnpm preview     # 预览生产构建 → http://localhost:4173/cycle-kit/
 ```

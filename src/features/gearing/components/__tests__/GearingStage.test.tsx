@@ -323,6 +323,166 @@ describe('GearingStage', () => {
     }
   })
 
+  it('keeps the gear inspector height invariant with an invisible grid sizer in idle and active states', () => {
+    const result = makeResult()
+    const { container } = render(<GearingStage result={result} />)
+    const inspector = container.querySelector('[data-part="gear-inspector"]') as HTMLElement | null
+    const sizer = container.querySelector(
+      '[data-part="inspector-height-sizer"]',
+    ) as HTMLElement | null
+    expect(inspector).not.toBeNull()
+    expect(sizer).not.toBeNull()
+    if (!inspector || !sizer) return
+    expect(inspector).toHaveClass('grid', 'min-w-0')
+    expect(container.querySelectorAll('[data-part="inspector-height-sizer"]')).toHaveLength(1)
+
+    const validateSizer = () => {
+      const node = container.querySelector(
+        '[data-part="inspector-height-sizer"]',
+      ) as HTMLElement | null
+      expect(node).not.toBeNull()
+      if (!node) return
+      expect(node).toHaveAttribute('aria-hidden', 'true')
+      expect(node).toHaveClass(
+        'col-start-1',
+        'row-start-1',
+        'invisible',
+        'pointer-events-none',
+        'select-none',
+        'flex',
+        'min-w-0',
+        'flex-col',
+        'gap-2.5',
+      )
+      expect(node.querySelectorAll('[data-stat]')).toHaveLength(0)
+      expect(node.querySelectorAll('[data-part]')).toHaveLength(0)
+      expect(node.querySelectorAll('[data-cadence-role], [role]')).toHaveLength(0)
+      const text = node.textContent ?? ''
+      expect(text).toContain('88×88M')
+      expect(text).toContain('88 MMM · 88.8 MM/M')
+      expect(text).toContain('888 MMM · 88.8 MM/M')
+      expect(text).not.toMatch(/[0-79]/)
+      expect(text).not.toContain('50×11T')
+      expect(text).not.toContain('4.55')
+      expect(text).not.toContain('52.3')
+      expect(text).not.toContain(g('stage.inspector.ratio'))
+      expect(text).not.toContain(g('stage.inspector.speed'))
+      const content = node.nextElementSibling as HTMLElement | null
+      expect(content).not.toBeNull()
+      if (content) {
+        expect(content).toHaveClass(
+          'col-start-1',
+          'row-start-1',
+          'flex',
+          'min-w-0',
+          'flex-col',
+          'justify-center',
+          'gap-2.5',
+        )
+      }
+      return node
+    }
+
+    validateSizer()
+    const idleSizerHtml = sizer.innerHTML
+    expect(container.querySelector('[data-part="inspector-hint"]')).not.toBeNull()
+    expect(screen.queryByText(g('stage.inspector.ratio'))).toBeNull()
+    expect(screen.queryByText(g('stage.inspector.speed'))).toBeNull()
+
+    const gear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+    ) as SVGGElement | null
+    expect(gear).not.toBeNull()
+    if (!gear) return
+    fireEvent.mouseEnter(gear)
+    const activeSizer = validateSizer()
+    expect(activeSizer?.innerHTML).toBe(idleSizerHtml)
+    for (const key of [
+      'ratio',
+      'rollout',
+      'gearInches',
+      'equivalentRatio',
+      'band',
+      'adjacentStep',
+      'speed',
+    ]) {
+      expect(screen.getAllByText(g(`stage.inspector.${key}`))).toHaveLength(1)
+    }
+
+    fireEvent.mouseLeave(gear)
+    const crossGear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-11"]',
+    ) as SVGGElement | null
+    expect(crossGear).not.toBeNull()
+    if (!crossGear) return
+    fireEvent.mouseEnter(crossGear)
+    validateSizer()
+    expect(container.querySelector('[data-part="inspector-height-sizer"]')?.innerHTML).toBe(
+      idleSizerHtml,
+    )
+    expect(screen.getAllByText(g('stage.inspector.crossChain'))).toHaveLength(1)
+  })
+
+  it('masks extreme 70×9T worst-case widths into the inspector sizer in both locales', async () => {
+    const extreme = makeResult((config) => {
+      config.drivetrainMode = '2x'
+      config.chainrings = [70, 34]
+      config.cogs = [9, 30, 60]
+      config.wheel = {
+        rimId: '700c',
+        tireWidthMm: 28,
+        customCircumferenceMm: 2600,
+      }
+      config.referenceWheel = {
+        rimId: '700c',
+        tireWidthMm: 28,
+        customCircumferenceMm: 900,
+      }
+      config.cadenceRpm = 125.5
+      config.cadenceMinRpm = 100
+      config.cadenceMaxRpm = 130
+    })
+
+    for (const locale of ['zh-CN', 'en'] as const) {
+      await i18n.changeLanguage(locale)
+      const { container, unmount } = render(<GearingStage result={extreme} />)
+      const sizer = container.querySelector(
+        '[data-part="inspector-height-sizer"]',
+      ) as HTMLElement | null
+      expect(sizer).not.toBeNull()
+      if (!sizer) return
+      expect(sizer).toHaveAttribute('aria-hidden', 'true')
+      expect(sizer.querySelectorAll('[data-stat]')).toHaveLength(0)
+      const text = sizer.textContent ?? ''
+      expect(text).toContain('88×88M')
+      expect(text).toContain('888.8 MMM · 888.8 MM/M')
+      expect(text).toContain('888.8–888.8 MM/M')
+      expect(text).toContain('+888.8%')
+      expect(text).toContain('-88.8%')
+      expect(text).toContain(locale === 'zh-CN' ? '宽宽宽' : 'MMMMM-MMMMM')
+      expect(text).not.toContain('70×9T')
+      expect(text).not.toContain('152.3')
+      expect(text).not.toContain('233.3')
+      expect(text).not.toContain('22.47')
+
+      const gear = container.querySelector(
+        '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
+      ) as SVGGElement | null
+      expect(gear).not.toBeNull()
+      if (!gear) return
+      const sizerHtml = sizer.innerHTML
+      fireEvent.mouseEnter(gear)
+      expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('70×9T')
+      expect(container.querySelector('[data-stat="speed"]')?.textContent).toContain('152.3 km/h')
+      expect(container.querySelector('[data-part="inspector-height-sizer"]')?.innerHTML).toBe(
+        sizerHtml,
+      )
+      fireEvent.mouseLeave(gear)
+      unmount()
+    }
+    await i18n.changeLanguage('zh-CN')
+  })
+
   it('highlights the target speed best match and cross-chain dimming', () => {
     const result = makeResult()
     const solution = solveTargetSpeed(result, 30, 'kmh')

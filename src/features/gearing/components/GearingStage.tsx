@@ -39,6 +39,13 @@ function formatCadenceValue(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(1)))
 }
 
+function maskSizerText(text: string): string {
+  return text
+    .replace(/[0-9]/g, '8')
+    .replace(/[\u4e00-\u9fff]/g, '宽')
+    .replace(/[A-Za-z]/g, 'M')
+}
+
 function toggleClass(active: boolean): string {
   return cn(
     'inline-flex h-8 items-center justify-center rounded-lg px-3 font-mono text-xs font-semibold leading-none transition-colors duration-150',
@@ -147,6 +154,125 @@ export function GearingStage({
   const activeGear = activeId
     ? result.gears.find((gear) => gear.id === activeId) ?? null
     : null
+
+  const worstCaseSizer = useMemo(() => {
+    const gears = result.gears
+    const longest = (values: string[]) =>
+      values.reduce((best, value) => (value.length > best.length ? value : best), '')
+    const activeCadences = [
+      ...result.compareCadences.map((scenario, resultIndex) => {
+        const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+        return {
+          role: 'compare' as const,
+          slotIndex: slotIndexRaw >= 0 ? slotIndexRaw : resultIndex,
+          cadenceRpm: scenario.cadenceRpm,
+        }
+      }),
+      {
+        role: 'target' as const,
+        slotIndex: null as number | null,
+        cadenceRpm: config.cadenceRpm,
+      },
+    ].sort((a, b) => a.cadenceRpm - b.cadenceRpm)
+
+    const speedPills = activeCadences.map((cadence, index) => {
+      const longestSpeedText = longest(
+        gears.map(
+          (gear) =>
+            `${kmhToUnit(
+              speedAtCadenceKmh(gear.developmentM, cadence.cadenceRpm),
+              unit,
+            ).toFixed(1)} ${unitLabel}`,
+        ),
+      )
+      return {
+        key: `${cadence.role}-${cadence.cadenceRpm}-${index}`,
+        isTarget: cadence.role === 'target',
+        cadenceText: maskSizerText(
+          `${formatCadenceValue(cadence.cadenceRpm)} rpm · `,
+        ),
+        speedText: maskSizerText(longestSpeedText),
+      }
+    })
+
+    const stepTexts = gears.map(
+      (gear) =>
+        [
+          gear.stepPctToNextHarder !== null
+            ? t('stage.inspector.stepHarder', {
+                value: gear.stepPctToNextHarder.toFixed(1),
+              })
+            : null,
+          gear.stepPctToNextEasier !== null
+            ? t('stage.inspector.stepEasier', {
+                value: gear.stepPctToNextEasier.toFixed(1),
+              })
+            : null,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(' · ') || '—',
+    )
+
+    return {
+      gearLabel: maskSizerText(
+        longest(gears.map((gear) => `${gear.ringTeeth}×${gear.cogTeeth}T`)),
+      ),
+      hasAnyCrossChain: gears.some((gear) => gear.crossChain),
+      crossChainLabel: maskSizerText(t('stage.inspector.crossChain')),
+      speedLabel: maskSizerText(t('stage.inspector.speed')),
+      speedPills,
+      chips: [
+        {
+          label: maskSizerText(t('stage.inspector.ratio')),
+          value: maskSizerText(longest(gears.map((gear) => gear.ratio.toFixed(2)))),
+        },
+        {
+          label: maskSizerText(t('stage.inspector.rollout')),
+          value: maskSizerText(
+            longest(gears.map((gear) => `${gear.developmentM.toFixed(2)} m`)),
+          ),
+        },
+        {
+          label: maskSizerText(t('stage.inspector.gearInches')),
+          value: maskSizerText(
+            longest(gears.map((gear) => `${gear.gearInches.toFixed(1)}"`)),
+          ),
+        },
+        {
+          label: maskSizerText(t('stage.inspector.equivalentRatio')),
+          value: maskSizerText(
+            longest(gears.map((gear) => gear.equivalentRatio.toFixed(2))),
+          ),
+        },
+        {
+          label: maskSizerText(t('stage.inspector.band')),
+          value: maskSizerText(
+            longest(
+              gears.map(
+                (gear) =>
+                  `${kmhToUnit(gear.speedMinKmh, unit).toFixed(1)}–${kmhToUnit(
+                    gear.speedMaxKmh,
+                    unit,
+                  ).toFixed(1)} ${unitLabel}`,
+              ),
+            ),
+          ),
+        },
+        {
+          label: maskSizerText(t('stage.inspector.adjacentStep')),
+          value: maskSizerText(longest(stepTexts)),
+        },
+      ],
+    }
+  }, [
+    config.cadenceRpm,
+    config.compareCadencesRpm,
+    result.compareCadences,
+    result.gears,
+    t,
+    unit,
+    unitLabel,
+  ])
 
   const stepText = activeGear
     ? [
@@ -413,8 +539,83 @@ export function GearingStage({
         role="region"
         aria-label={t('stage.inspector.ariaLabel')}
         data-part="gear-inspector"
-        className="flex min-w-0 flex-col gap-2.5 border-t border-stage-muted/15 bg-stage-raised/30 px-4 py-3 sm:px-5"
+        className="grid min-w-0 border-t border-stage-muted/15 bg-stage-raised/30 px-4 py-3 sm:px-5"
       >
+        <div
+          aria-hidden="true"
+          data-part="inspector-height-sizer"
+          className="col-start-1 row-start-1 invisible pointer-events-none select-none flex min-w-0 flex-col gap-2.5"
+        >
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="tabular-nums inline-flex h-7 items-center rounded-full border px-2.5 font-mono text-sm font-bold leading-none">
+                {worstCaseSizer.gearLabel}
+              </span>
+              {config.drivetrainMode !== '1x' || worstCaseSizer.hasAnyCrossChain ? (
+                <span className="inline-flex h-5 items-center rounded-full border border-[#e76624]/35 bg-[#e76624]/10 px-2 font-mono text-[11px] font-semibold leading-none text-[#ffb48a]">
+                  {worstCaseSizer.crossChainLabel}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[11px] font-medium tracking-[0.06em] text-stage-muted">
+                {worstCaseSizer.speedLabel}
+              </span>
+              {worstCaseSizer.speedPills.map((pill) => {
+                const isTarget = pill.isTarget
+                return (
+                  <span
+                    key={pill.key}
+                    className={cn(
+                      'tabular-nums inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border font-mono leading-none',
+                      isTarget
+                        ? 'h-7 px-2.5 shadow-[0_0_0_1px_rgba(201,245,106,0.12)]'
+                        : 'h-6 px-2',
+                    )}
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full" />
+                    <span
+                      className={cn(
+                        'font-semibold',
+                        isTarget ? 'text-[12px]' : 'text-[11px]',
+                      )}
+                    >
+                      {pill.cadenceText}
+                    </span>
+                    <span
+                      className={cn(
+                        'font-bold',
+                        isTarget ? 'text-[13px]' : 'text-[12px]',
+                      )}
+                    >
+                      {pill.speedText}
+                    </span>
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+            {worstCaseSizer.chips.map((chip, index) => (
+              <div
+                key={index}
+                className="inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-lg border border-stage-muted/15 bg-stage-raised/55 px-2.5 py-1"
+              >
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium leading-none tracking-[0.06em]">
+                  <span className="size-1.5 shrink-0 rounded-full" />
+                  {chip.label}
+                </span>
+                <span className="tabular-nums min-w-0 break-words font-mono text-[12px] font-semibold leading-none">
+                  {chip.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-2.5">
         {activeGear ? (
           <>
             <div
@@ -556,6 +757,7 @@ export function GearingStage({
             {t('stage.inspector.hint')}
           </p>
         )}
+        </div>
       </div>
     </section>
   )
