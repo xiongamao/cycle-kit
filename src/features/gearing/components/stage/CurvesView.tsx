@@ -114,52 +114,62 @@ export function CurvesView({
   )
   const comfortLeft = Math.min(geometry.comfortBandX.x1, geometry.comfortBandX.x2)
 
-  const CADENCE_PILL_WIDTH = 88
-  const CADENCE_PILL_LANE_STEP = 30
+  const CADENCE_PILL_WIDTH = 98
+  const CADENCE_PILL_HEIGHT = 30
+  const CADENCE_PILL_MIN_GAP = 8
+  const CADENCE_PILL_TOP_Y = plot.y - 38
+  const minPillCenter = plot.x + CADENCE_PILL_WIDTH / 2
+  const maxPillCenter = plot.x + plot.width - CADENCE_PILL_WIDTH / 2
   const clampPillCenter = (rawX: number) =>
-    Math.min(
-      Math.max(rawX, plot.x + CADENCE_PILL_WIDTH / 2),
-      plot.x + plot.width - CADENCE_PILL_WIDTH / 2,
-    )
-  const mainPillCenterX = clampPillCenter(geometry.cadenceMarkerX)
-  const comparePillPlacements: Array<{
-    cadenceRpm: number
-    color: string
-    rawX: number
-    centerX: number
-    lane: number
-  }> = []
-  {
-    const occupied: Array<{ x: number; lane: number }> = [
-      { x: mainPillCenterX, lane: 0 },
-    ]
-    result.compareCadences.forEach((scenario, resultIndex) => {
+    Math.min(Math.max(rawX, minPillCenter), maxPillCenter)
+  const rawPills = [
+    {
+      key: 'main',
+      isMain: true,
+      cadenceRpm: result.config.cadenceRpm,
+      rawX: geometry.cadenceMarkerX,
+      color: STAGE_ACCENT_LIME,
+    },
+    ...result.compareCadences.map((scenario, resultIndex) => {
       const slotIndexRaw = result.config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
       const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
-      const rawX = xForCadence(scenario.cadenceRpm)
-      const centerX = clampPillCenter(rawX)
-      let lane = 0
-      while (
-        lane <= 2 &&
-        occupied.some(
-          (pill) =>
-            pill.lane === lane &&
-            Math.abs(pill.x - centerX) < CADENCE_PILL_WIDTH + 8,
-        )
-      ) {
-        lane += 1
-      }
-      if (lane > 2) lane = 2
-      occupied.push({ x: centerX, lane })
-      comparePillPlacements.push({
+      return {
+        key: `compare-${scenario.cadenceRpm}`,
+        isMain: false,
         cadenceRpm: scenario.cadenceRpm,
+        rawX: xForCadence(scenario.cadenceRpm),
         color: compareCadenceColorFor(slotIndex),
-        rawX,
-        centerX,
-        lane,
-      })
-    })
+      }
+    }),
+  ].sort((a, b) => a.rawX - b.rawX)
+  const pillCenters = rawPills.map((pill) => clampPillCenter(pill.rawX))
+  for (let index = 1; index < pillCenters.length; index += 1) {
+    pillCenters[index] = Math.max(
+      pillCenters[index],
+      pillCenters[index - 1] + CADENCE_PILL_WIDTH + CADENCE_PILL_MIN_GAP,
+    )
   }
+  if (pillCenters.length > 0) {
+    pillCenters[pillCenters.length - 1] = Math.min(
+      pillCenters[pillCenters.length - 1],
+      maxPillCenter,
+    )
+    for (let index = pillCenters.length - 2; index >= 0; index -= 1) {
+      pillCenters[index] = Math.min(
+        pillCenters[index],
+        pillCenters[index + 1] - (CADENCE_PILL_WIDTH + CADENCE_PILL_MIN_GAP),
+      )
+    }
+  }
+  const pillPlacements = rawPills.map((pill, index) => ({
+    ...pill,
+    centerX: pillCenters[index] ?? clampPillCenter(pill.rawX),
+  }))
+  const mainPill =
+    pillPlacements.find((placement) => placement.isMain) ?? pillPlacements[0]
+  const comparePillPlacements = pillPlacements.filter(
+    (placement) => !placement.isMain,
+  )
 
   return (
     <g data-layer="curves">
@@ -194,9 +204,9 @@ export function CurvesView({
       <g data-layer="curves-grid">
         <text
           x={plot.x}
-          y={plot.y - 44}
+          y={plot.y - 52}
           fill={STAGE_AXIS_TEXT}
-          fontSize={16}
+          fontSize={18}
           fontFamily="var(--ck-mono, monospace)"
           fontWeight={600}
           letterSpacing="0.06em"
@@ -205,10 +215,10 @@ export function CurvesView({
         </text>
         <text
           x={plot.x + plot.width}
-          y={zeroY + 56}
+          y={zeroY + 60}
           textAnchor="end"
           fill={STAGE_AXIS_TEXT}
-          fontSize={16}
+          fontSize={18}
           fontFamily="var(--ck-mono, monospace)"
           fontWeight={600}
           letterSpacing="0.06em"
@@ -232,10 +242,10 @@ export function CurvesView({
               />
               <text
                 x={plot.x - 16}
-                y={y + 5}
+                y={y + 6}
                 textAnchor="end"
                 fill={STAGE_AXIS_TEXT}
-                fontSize={16}
+                fontSize={18}
                 fontFamily="var(--ck-mono, monospace)"
                 fontWeight={600}
               >
@@ -261,10 +271,10 @@ export function CurvesView({
               />
               <text
                 x={x}
-                y={zeroY + 26}
+                y={zeroY + 28}
                 textAnchor="middle"
                 fill={STAGE_AXIS_TEXT}
-                fontSize={16}
+                fontSize={18}
                 fontFamily="var(--ck-mono, monospace)"
                 fontWeight={600}
               >
@@ -350,7 +360,7 @@ export function CurvesView({
             y={plot.y + 22}
             textAnchor="end"
             fill={STAGE_AXIS_TEXT}
-            fontSize={14}
+            fontSize={16}
             fontFamily="var(--ck-mono, monospace)"
             fontWeight={700}
             letterSpacing="0.08em"
@@ -513,50 +523,78 @@ export function CurvesView({
           strokeWidth={1.6}
           opacity={0.68}
         />
-        <rect
-          data-part="cadence-marker-pill"
-          data-lane={0}
-          x={mainPillCenterX - CADENCE_PILL_WIDTH / 2}
-          y={plot.y - 36}
-          width={CADENCE_PILL_WIDTH}
-          height={26}
-          rx={13}
-          fill={STAGE_RAISED}
-          stroke={STAGE_ACCENT_LIME}
-          strokeOpacity={0.5}
-          strokeWidth={1}
-        />
-        <text
-          data-part="cadence-marker-label"
-          x={mainPillCenterX}
-          y={plot.y - 18}
-          textAnchor="middle"
-          fill={STAGE_ACCENT_LIME}
-          fontSize={15}
-          fontFamily="var(--ck-mono, monospace)"
-          fontWeight={700}
-        >
-          {result.config.cadenceRpm} rpm
-        </text>
       </g>
 
-      {comparePillPlacements.length > 0 ? (
-        <g data-layer="compare-cadence-pills" pointerEvents="none">
-          {comparePillPlacements.map((placement) => {
-            const y = plot.y - 36 + placement.lane * CADENCE_PILL_LANE_STEP
-            return (
+      {pillPlacements.some(
+        (placement) => Math.abs(placement.centerX - placement.rawX) > 2,
+      ) ? (
+        <g data-layer="cadence-pill-connectors" pointerEvents="none">
+          {pillPlacements
+            .filter((placement) => Math.abs(placement.centerX - placement.rawX) > 2)
+            .map((placement) => (
+              <line
+                key={`connector-${placement.key}`}
+                data-part="cadence-pill-connector"
+                data-pill-kind={placement.isMain ? 'main' : 'compare'}
+                data-cadence={placement.cadenceRpm}
+                x1={placement.centerX}
+                y1={CADENCE_PILL_TOP_Y + CADENCE_PILL_HEIGHT}
+                x2={placement.rawX}
+                y2={plot.y}
+                stroke={placement.color}
+                strokeOpacity={0.55}
+                strokeWidth={1.2}
+              />
+            ))}
+        </g>
+      ) : null}
+
+      <g data-layer="cadence-pills" pointerEvents="none">
+        {mainPill ? (
+          <g key="main" data-part="cadence-marker-pill-group">
+            <rect
+              data-part="cadence-marker-pill"
+              data-lane={0}
+              x={mainPill.centerX - CADENCE_PILL_WIDTH / 2}
+              y={CADENCE_PILL_TOP_Y}
+              width={CADENCE_PILL_WIDTH}
+              height={CADENCE_PILL_HEIGHT}
+              rx={15}
+              fill={STAGE_RAISED}
+              stroke={STAGE_ACCENT_LIME}
+              strokeOpacity={0.5}
+              strokeWidth={1}
+            />
+            <text
+              data-part="cadence-marker-label"
+              x={mainPill.centerX}
+              y={CADENCE_PILL_TOP_Y + 20}
+              textAnchor="middle"
+              fill={STAGE_ACCENT_LIME}
+              fontSize={17}
+              fontFamily="var(--ck-mono, monospace)"
+              fontWeight={700}
+            >
+              {result.config.cadenceRpm} rpm
+            </text>
+          </g>
+        ) : null}
+
+        {comparePillPlacements.length > 0 ? (
+          <g data-layer="compare-cadence-pills">
+            {comparePillPlacements.map((placement) => (
               <g
                 key={placement.cadenceRpm}
                 data-part="compare-cadence-pill"
                 data-compare-cadence={placement.cadenceRpm}
-                data-lane={placement.lane}
+                data-lane={0}
               >
                 <rect
                   x={placement.centerX - CADENCE_PILL_WIDTH / 2}
-                  y={y}
+                  y={CADENCE_PILL_TOP_Y}
                   width={CADENCE_PILL_WIDTH}
-                  height={26}
-                  rx={13}
+                  height={CADENCE_PILL_HEIGHT}
+                  rx={15}
                   fill={STAGE_RAISED}
                   stroke={placement.color}
                   strokeOpacity={0.85}
@@ -564,20 +602,20 @@ export function CurvesView({
                 />
                 <text
                   x={placement.centerX}
-                  y={y + 18}
+                  y={CADENCE_PILL_TOP_Y + 20}
                   textAnchor="middle"
                   fill={placement.color}
-                  fontSize={14}
+                  fontSize={17}
                   fontFamily="var(--ck-mono, monospace)"
                   fontWeight={700}
                 >
                   {placement.cadenceRpm} rpm
                 </text>
               </g>
-            )
-          })}
-        </g>
-      ) : null}
+            ))}
+          </g>
+        ) : null}
+      </g>
     </g>
   )
 }

@@ -86,7 +86,7 @@ Common scripts:
 
 ```bash
 pnpm typecheck   # Strict TypeScript checks (app + build config)
-pnpm test        # Run Vitest unit & integration suites (27 files / 398 tests)
+pnpm test        # Run Vitest unit & integration suites (27 files / 402 tests)
 pnpm build       # Build static production bundle into dist/
 pnpm preview     # Preview production build → http://localhost:4173/cycle-kit/
 ```

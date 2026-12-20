@@ -382,10 +382,15 @@ describe('useGearingStore', () => {
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95])
     useGearingStore.getState().setCompareCadenceSlot(1, 110)
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95, 110])
+
     useGearingStore.getState().setCompareCadenceSlot(1, null)
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95])
     useGearingStore.getState().setCompareCadenceSlot(0, null)
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([])
+
+    // Enabling Scenario 2 from an all-off state also works cleanly.
+    useGearingStore.getState().setCompareCadenceSlot(1, 110.4)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([110])
     state = useGearingStore.getState()
     expect(state.selectedGearId).toBe('0-0')
     expect(state.hoveredGearId).toBe('1-0')

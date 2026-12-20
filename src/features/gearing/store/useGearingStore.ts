@@ -768,6 +768,14 @@ export const useGearingStore = create<GearingStore>()(
             const otherIndex = slotIndex === 0 ? 1 : 0
             if (existing[otherIndex] === target) return current
 
+            // Both slots off: enabling Scenario 2 cleanly activates a lone value.
+            if (slotIndex === 1 && existing.length === 0) {
+              return {
+                ...current,
+                compareCadencesRpm: [target],
+              }
+            }
+
             const next = [...existing]
             if (slotIndex < next.length) next[slotIndex] = target
             else if (slotIndex === next.length) next.push(target)

@@ -274,12 +274,18 @@ describe('GearingControlPanel', () => {
   it('exposes accessible labels on every quick slider thumb', () => {
     render(<GearingControlPanel />)
     const sliders = screen.getAllByRole('slider')
-    expect(sliders).toHaveLength(2)
+    expect(sliders).toHaveLength(4)
     for (const slider of sliders) {
       expect(slider.getAttribute('aria-label')).toBeTruthy()
     }
     expect(screen.getByRole('slider', { name: g('wheel.tireWidthLabel') })).toBeInTheDocument()
     expect(screen.getByRole('slider', { name: g('cadence.targetLabel') })).toBeInTheDocument()
+    expect(
+      screen.getByRole('slider', { name: g('cadence.compare.slotSliderAria', { slot: 1 }) }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('slider', { name: g('cadence.compare.slotSliderAria', { slot: 2 }) }),
+    ).toBeInTheDocument()
   })
 
   it('edits, removes and adds cogs in the expanded detail cassette editor', () => {
@@ -522,34 +528,98 @@ describe('GearingControlPanel', () => {
     expect(useGearingStore.getState().configuration.dimCrossChain).toBe(false)
   })
 
-  it('toggles quick comparison cadence pills with a clear max-two disabled state', () => {
-    render(<GearingControlPanel />)
-    const group = screen.getByRole('group', { name: g('cadence.compare.quickLabel') })
-    const pill = (cadence: number) =>
-      within(group).getByRole('button', {
-        name: g('cadence.compare.pill', { cadence }),
+  it('renders full unified compare cadence controls in quick mode with sliders, inputs and 3 curated presets', () => {
+    const { container } = render(<GearingControlPanel />)
+    const slotEl = (slotIndex: 0 | 1) =>
+      container.querySelector(`[data-part="compare-cadence-slot-${slotIndex}"]`) as HTMLElement
+    const presetNameKey = {
+      60: 'climb',
+      75: 'endurance',
+      110: 'sprint',
+    } as const
+    const presetLabel = (cadence: 60 | 75 | 110) =>
+      g('cadence.compare.presetOption', {
+        name: g(`cadence.compare.presets.${presetNameKey[cadence]}`),
+        cadence,
       })
 
-    expect(pill(60)).toHaveAttribute('aria-pressed', 'true')
-    expect(pill(110)).toHaveAttribute('aria-pressed', 'true')
-    expect(pill(75)).toHaveAttribute('aria-pressed', 'false')
-    expect(pill(75)).toBeDisabled()
-    expect(screen.getByText(g('cadence.compare.maxTwo'))).toBeInTheDocument()
+    for (const slotIndex of [0, 1] as const) {
+      const slot = slotEl(slotIndex)
+      expect(slot).not.toBeNull()
+      const slider = within(slot).getByRole('slider', {
+        name: g('cadence.compare.slotSliderAria', { slot: slotIndex + 1 }),
+      })
+      expect(slider).toHaveAttribute('aria-valuemin', '40')
+      expect(slider).toHaveAttribute('aria-valuemax', '130')
+      expect(
+        within(slot).getByRole('textbox', {
+          name: g('cadence.compare.slotInputAria', { slot: slotIndex + 1 }),
+        }),
+      ).toHaveValue(slotIndex === 0 ? '60' : '110')
+      const presetGroup = within(slot).getByRole('group', {
+        name: g('cadence.compare.slotPresetsAria', { slot: slotIndex + 1 }),
+      })
+      const presetButtons = within(presetGroup).getAllByRole('button')
+      expect(presetButtons.map((button) => button.getAttribute('aria-label'))).toEqual([
+        presetLabel(60),
+        presetLabel(75),
+        presetLabel(110),
+      ])
+    }
 
-    fireEvent.click(pill(60))
-    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([110])
-    expect(pill(60)).toHaveAttribute('aria-pressed', 'false')
-    expect(pill(75)).not.toBeDisabled()
-    expect(screen.queryByText(g('cadence.compare.maxTwo'))).not.toBeInTheDocument()
+    const group0 = within(slotEl(0)).getByRole('group', {
+      name: g('cadence.compare.slotPresetsAria', { slot: 1 }),
+    })
+    const group1 = within(slotEl(1)).getByRole('group', {
+      name: g('cadence.compare.slotPresetsAria', { slot: 2 }),
+    })
+    // Presets colliding with the other active slot are disabled.
+    expect(within(group0).getByRole('button', { name: presetLabel(110) })).toBeDisabled()
+    expect(within(group1).getByRole('button', { name: presetLabel(60) })).toBeDisabled()
+    expect(within(group0).getByRole('button', { name: presetLabel(75) })).not.toBeDisabled()
 
-    fireEvent.click(pill(75))
-    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([110, 75])
-    expect(pill(75)).toHaveAttribute('aria-pressed', 'true')
-    expect(pill(60)).toBeDisabled()
-    expect(screen.getByText(g('cadence.compare.maxTwo'))).toBeInTheDocument()
+    fireEvent.click(within(group0).getByRole('button', { name: presetLabel(75) }))
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([75, 110])
+    expect(within(slotEl(0)).getByRole('textbox', { name: g('cadence.compare.slotInputAria', { slot: 1 }) })).toHaveValue('75')
 
-    fireEvent.click(pill(110))
+    // Target cadence also supports direct numeric editing with Escape rollback.
+    const targetInput = screen.getByRole('textbox', { name: g('cadence.targetLabel') })
+    expect(targetInput).toHaveValue('90')
+    fireEvent.focus(targetInput)
+    fireEvent.change(targetInput, { target: { value: '105' } })
+    fireEvent.blur(targetInput)
+    expect(useGearingStore.getState().configuration.cadenceRpm).toBe(105)
+    fireEvent.focus(targetInput)
+    fireEvent.change(targetInput, { target: { value: '120' } })
+    fireEvent.keyDown(targetInput, { key: 'Escape' })
+    expect(targetInput).toHaveValue('105')
+
+    // Toggling slot 2 off collapses its slider/presets and keeps slot 1 intact.
+    const switch1 = within(slotEl(1)).getByRole('switch', {
+      name: g('cadence.compare.slotToggleAria', { slot: 2 }),
+    })
+    fireEvent.click(switch1)
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([75])
+    expect(
+      within(slotEl(1)).queryByRole('slider', {
+        name: g('cadence.compare.slotSliderAria', { slot: 2 }),
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(slotEl(1)).queryByRole('textbox', {
+        name: g('cadence.compare.slotInputAria', { slot: 2 }),
+      }),
+    ).not.toBeInTheDocument()
+    expect(within(slotEl(1)).getByText(g('cadence.compare.off'))).toBeInTheDocument()
+
+    // Turning slot 2 back on restores its non-colliding default (110 != 75).
+    fireEvent.click(switch1)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([75, 110])
+    expect(
+      within(slotEl(1)).getByRole('textbox', {
+        name: g('cadence.compare.slotInputAria', { slot: 2 }),
+      }),
+    ).toHaveValue('110')
   })
 
   it('edits comparison cadence slots with explicit order, duplicate no-op, presets and Escape rollback', () => {
@@ -581,12 +651,22 @@ describe('GearingControlPanel', () => {
     expect(input0).toHaveValue('60')
     expect(input1).toHaveValue('110')
     expect(
+      within(slot0).getByRole('slider', {
+        name: g('cadence.compare.slotSliderAria', { slot: 1 }),
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(slot1).getByRole('slider', {
+        name: g('cadence.compare.slotSliderAria', { slot: 2 }),
+      }),
+    ).toBeInTheDocument()
+    expect(
       within(
         within(slot0).getByRole('group', {
           name: g('cadence.compare.slotPresetsAria', { slot: 1 }),
         }),
       ).getAllByRole('button'),
-    ).toHaveLength(4)
+    ).toHaveLength(3)
 
     // Editing slot 0 to the value already used by slot 1 is a no-op and resets the draft.
     const historyBeforeDuplicate = useGearingStore.getState().past.length
@@ -620,7 +700,12 @@ describe('GearingControlPanel', () => {
     fireEvent.click(switch1)
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([120])
     expect(switch1).not.toBeChecked()
-    expect(input1).toBeDisabled()
+    expect(
+      within(slot1).queryByRole('textbox', {
+        name: g('cadence.compare.slotInputAria', { slot: 2 }),
+      }),
+    ).not.toBeInTheDocument()
+    expect(within(slot1).getByText(g('cadence.compare.off'))).toBeInTheDocument()
     fireEvent.click(switch1)
     expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([120, 110])
     expect(switch1).toBeChecked()
@@ -629,17 +714,169 @@ describe('GearingControlPanel', () => {
       useGearingStore.getState().setCompareCadences([])
     })
     expect(switch0).not.toBeChecked()
-    expect(input0).toBeDisabled()
-    const preset95 = within(
+    expect(
+      within(slot0).queryByRole('textbox', {
+        name: g('cadence.compare.slotInputAria', { slot: 1 }),
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      container.querySelector('[data-part="compare-cadence-slot-1"]'),
+    ).toBeNull()
+    fireEvent.click(switch0)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60])
+    expect(switch0).toBeChecked()
+    const revealedSlot1 = container.querySelector(
+      '[data-part="compare-cadence-slot-1"]',
+    ) as HTMLElement | null
+    expect(revealedSlot1).not.toBeNull()
+    if (!revealedSlot1) return
+    expect(
+      within(revealedSlot1).getByRole('switch', {
+        name: g('cadence.compare.slotToggleAria', { slot: 2 }),
+      }),
+    ).not.toBeChecked()
+    const preset75 = within(
       within(slot0).getByRole('group', {
         name: g('cadence.compare.slotPresetsAria', { slot: 1 }),
       }),
-    ).getByRole('button', { name: '95' })
-    fireEvent.click(preset95)
-    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([95])
-    expect(switch0).toBeChecked()
-    expect(input0).toHaveValue('95')
-    expect(switch1).not.toBeChecked()
+    ).getByRole('button', {
+      name: g('cadence.compare.presetOption', {
+        name: g('cadence.compare.presets.endurance'),
+        cadence: 75,
+      }),
+    })
+    fireEvent.click(preset75)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([75])
+    expect(
+      within(slot0).getByRole('textbox', {
+        name: g('cadence.compare.slotInputAria', { slot: 1 }),
+      }),
+    ).toHaveValue('75')
+  })
+
+  it('drags compare cadence slot 0 smoothly across slot 1 value in one batched undo step', () => {
+    act(() => {
+      useGearingStore.getState().setCompareCadences([109, 110])
+    })
+    render(<GearingControlPanel variant="detail" />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: g('panel.tabs.cadence') }), {
+      button: 0,
+    })
+    const slider = screen.getByRole('slider', {
+      name: g('cadence.compare.slotSliderAria', { slot: 1 }),
+    })
+    expect(slider).toHaveAttribute('aria-valuenow', '109')
+    const sliderRoot = slider.parentElement?.parentElement
+    expect(sliderRoot).not.toBeNull()
+    if (!sliderRoot) return
+    mockSliderRect(sliderRoot, 90)
+    const historyBefore = useGearingStore.getState().past.length
+
+    // value = 40 + clientX when width === 90 and range === 40..130.
+    fireEvent.pointerDown(sliderRoot, {
+      pointerId: 7,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: 69,
+      clientY: 0,
+    })
+    expect(useGearingStore.getState().batchOwner).toBe('slider:compareCadence-0')
+
+    fireEvent.pointerMove(sliderRoot, {
+      pointerId: 7,
+      pointerType: 'mouse',
+      clientX: 70,
+      clientY: 0,
+    })
+    // 110 collides with slot 1: slider skips cleanly to 111, slot 1 remains enabled.
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([111, 110])
+    expect(useGearingStore.getState().past).toHaveLength(historyBefore)
+    expect(
+      screen.getByRole('switch', { name: g('cadence.compare.slotToggleAria', { slot: 2 }) }),
+    ).toBeChecked()
+
+    fireEvent.pointerMove(sliderRoot, {
+      pointerId: 7,
+      pointerType: 'mouse',
+      clientX: 71,
+      clientY: 0,
+    })
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([111, 110])
+    expect(useGearingStore.getState().past).toHaveLength(historyBefore)
+
+    fireEvent.pointerUp(sliderRoot, {
+      pointerId: 7,
+      pointerType: 'mouse',
+      clientX: 71,
+      clientY: 0,
+    })
+    const state = useGearingStore.getState()
+    expect(state.batchStart).toBeNull()
+    expect(state.batchOwner).toBeNull()
+    expect(state.configuration.compareCadencesRpm).toEqual([111, 110])
+    expect(state.past).toHaveLength(historyBefore + 1)
+    expect(state.past.at(-1)?.compareCadencesRpm).toEqual([109, 110])
+    expect(
+      screen.getByRole('switch', { name: g('cadence.compare.slotToggleAria', { slot: 2 }) }),
+    ).toBeChecked()
+  })
+
+  it('progressively reveals Scenario 2 only after Scenario 1 is enabled', () => {
+    const { container } = render(<GearingControlPanel variant="detail" />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: g('panel.tabs.cadence') }), {
+      button: 0,
+    })
+    act(() => {
+      useGearingStore.getState().setCompareCadences([])
+    })
+    const slot0 = container.querySelector(
+      '[data-part="compare-cadence-slot-0"]',
+    ) as HTMLElement
+    expect(slot0).not.toBeNull()
+    expect(
+      container.querySelector('[data-part="compare-cadence-slot-1"]'),
+    ).toBeNull()
+    const switch0 = within(slot0).getByRole('switch', {
+      name: g('cadence.compare.slotToggleAria', { slot: 1 }),
+    })
+    expect(switch0).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(switch0)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60])
+    expect(switch0).toHaveAttribute('aria-checked', 'true')
+    const slot1 = container.querySelector(
+      '[data-part="compare-cadence-slot-1"]',
+    ) as HTMLElement | null
+    expect(slot1).not.toBeNull()
+    if (!slot1) return
+    const switch1 = within(slot1).getByRole('switch', {
+      name: g('cadence.compare.slotToggleAria', { slot: 2 }),
+    })
+    expect(switch1).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(switch1)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([60, 110])
+    expect(switch1).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('skips an occupied slider value with arrow keys', () => {
+    const { container } = render(<GearingControlPanel variant="detail" />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: g('panel.tabs.cadence') }), {
+      button: 0,
+    })
+    act(() => {
+      useGearingStore.getState().setCompareCadences([109, 110])
+    })
+    const slider0 = within(
+      container.querySelector('[data-part="compare-cadence-slot-0"]') as HTMLElement,
+    ).getByRole('slider', {
+      name: g('cadence.compare.slotSliderAria', { slot: 1 }),
+    })
+    expect(slider0).toHaveAttribute('aria-valuenow', '109')
+    fireEvent.keyDown(slider0, { key: 'ArrowRight' })
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([111, 110])
+    expect(slider0).toHaveAttribute('aria-valuenow', '111')
+    fireEvent.keyDown(slider0, { key: 'ArrowLeft' })
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([109, 110])
+    expect(slider0).toHaveAttribute('aria-valuenow', '109')
   })
 
   it('renders a lone 110 rpm comparison cadence with slot-0 amber in the detail panel', () => {
@@ -665,11 +902,17 @@ describe('GearingControlPanel', () => {
         name: g('cadence.compare.slotInputAria', { slot: 1 }),
       }),
     ).toHaveValue('110')
+    const switch1 = within(slot1).getByRole('switch', {
+      name: g('cadence.compare.slotToggleAria', { slot: 2 }),
+    })
+    expect(switch1).not.toBeChecked()
+    fireEvent.click(switch1)
+    expect(useGearingStore.getState().configuration.compareCadencesRpm).toEqual([110, 60])
     expect(
-      within(slot1).getByRole('switch', {
-        name: g('cadence.compare.slotToggleAria', { slot: 2 }),
+      within(slot1).getByRole('textbox', {
+        name: g('cadence.compare.slotInputAria', { slot: 2 }),
       }),
-    ).not.toBeChecked()
+    ).toHaveValue('60')
   })
 
   it('keeps detail quick pills and target cadence in sync', () => {

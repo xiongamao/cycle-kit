@@ -354,6 +354,6 @@ Store 使用 Zustand `persist` 中间件，持久化键固定为 **`cycle-kit-ge
 
 ## 9. 舞台与导出约定（摘要）
 
-- 深度碳森林双视图舞台采用动态高度 `viewBox="0 0 1160 ${stageHeight}"`：`SpectrumView` 按牙盘轨道绘制舒适踏频速度带、当前踏频节点、错行齿数标签与激活档位的对比踏频标记，高度按 `computeSpectrumHeight(trackCount, baselineTrackCount)` 紧凑计算（1×/2×/3× 与基准 B 独立计算，最小 240）；`CurvesView` 使用固定分析高度 `480`（`1160 × 480`），在踏频 `40–130 rpm` 与速度 `0..maxSpeed` 平面绘制各档射线、基准 B 速度包络与对比踏频虚线光标/交点。所有装饰层（速度带/文字）`pointer-events: none`，交互命中由上层紧凑节点圆负责；键盘焦点与指针 hover 独立显示。
+- 深度碳森林双视图舞台采用动态高度 `viewBox="0 0 1160 ${stageHeight}"`：`SpectrumView` 按牙盘轨道绘制舒适踏频速度带、当前踏频节点、错行齿数标签与激活档位的对比踏频标记（无悬浮文字，使用顶部速度轴垂线、轴基线圆点与水平虚线茎连接空心标记），高度按 `computeSpectrumHeight(trackCount, baselineTrackCount)` 紧凑计算（1×/2×/3× 与基准 B 独立计算，最小 240）；`CurvesView` 使用固定分析高度 `500`（`1160 × 500`），在踏频 `40–130 rpm` 与速度 `0..maxSpeed` 平面绘制各档射线、基准 B 速度包络与对比踏频虚线光标/交点，顶部活跃踏频胶囊单行水平打包并保持高于数据区（偏移时用短引导线连回原始光标 X）。所有装饰层（速度带/文字）`pointer-events: none`，交互命中由上层紧凑节点圆负责；键盘焦点与指针 hover 独立显示。
 - 轨道配色：外侧盘片钴蓝 `#338ced`，中间盘片青柠 `#c9f56a`，内侧盘片陶土橙 `#e76624`，单盘复用钴蓝，基准 B 使用雾石板 `#93a89f`。
 - `exportPngFile` / `exportSvgFile` 解析目标 SVG 的 `viewBox`（有效正宽高时采用其宽高，否则回落 `1160 × 820`）作为导出尺寸、背景 `<rect>` 与 2× PNG 画布尺寸，同时保留 `data-export-exclude` / `data-export-only` 清理与内嵌字体样式。

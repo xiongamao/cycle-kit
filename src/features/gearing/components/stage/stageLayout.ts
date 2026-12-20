@@ -13,23 +13,23 @@ import type {
 
 export const STAGE_WIDTH = 1160
 export const STAGE_HEIGHT = 540
-export const CURVES_STAGE_HEIGHT = 480
+export const CURVES_STAGE_HEIGHT = 500
 export const SPECTRUM_MIN_HEIGHT = 240
 
 export const CURVES_PLOT_MARGINS = {
-  top: 72,
-  right: 32,
-  bottom: 64,
-  left: 104,
+  top: 86,
+  right: 36,
+  bottom: 74,
+  left: 118,
 } as const
 
 export const PLOT_MARGINS = CURVES_PLOT_MARGINS
 
 export const SPECTRUM_MARGINS = {
-  top: 70,
-  right: 32,
-  bottom: 26,
-  left: 104,
+  top: 82,
+  right: 36,
+  bottom: 38,
+  left: 116,
 } as const
 
 export interface PlotRect {
@@ -95,15 +95,15 @@ export function computeSpectrumLayout(
   baselineTrackCount = 0,
 ): SpectrumLayout {
   const safeTracks = Math.max(1, Math.round(Number.isFinite(trackCount) ? trackCount : 1))
-  const rowHeight = safeTracks <= 1 ? 104 : safeTracks === 2 ? 96 : 90
+  const rowHeight = safeTracks <= 1 ? 118 : safeTracks === 2 ? 112 : 104
   const mainHeight = rowHeight * safeTracks
   const safeBaselineTracks = Math.max(
     0,
     Math.round(Number.isFinite(baselineTrackCount) ? baselineTrackCount : 0),
   )
-  const baselineGap = safeBaselineTracks > 0 ? 16 : 0
+  const baselineGap = safeBaselineTracks > 0 ? 18 : 0
   const baselineBandHeight =
-    safeBaselineTracks > 0 ? Math.max(88, safeBaselineTracks * 30 + 34) : 0
+    safeBaselineTracks > 0 ? Math.max(96, safeBaselineTracks * 34 + 38) : 0
   const stageHeight = Math.max(
     SPECTRUM_MIN_HEIGHT,
     SPECTRUM_MARGINS.top +

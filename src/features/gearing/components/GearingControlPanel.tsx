@@ -18,7 +18,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs'
 import {
   BIKE_GEARING_PRESETS,
   CHAINRING_PRESETS,
-  MAX_COMPARE_CADENCES,
   REFERENCE_WHEEL_PRESETS,
   RIM_STANDARDS,
   resolveWheelMetrics,
@@ -45,9 +44,24 @@ import { GearingSlider } from './GearingSlider'
 const MODES: readonly DrivetrainMode[] = ['1x', '2x', '3x']
 const SPEED_UNITS: readonly SpeedUnit[] = ['kmh', 'mph']
 const QUICK_CADENCES = [70, 80, 90, 100] as const
-const QUICK_COMPARE_CADENCES = [60, 75, 110] as const
-const COMPARE_SLOT_PRESETS = [60, 75, 95, 110] as const
+const COMPARE_CADENCE_PRESETS = [
+  { cadence: 60, key: 'climb' },
+  { cadence: 75, key: 'endurance' },
+  { cadence: 110, key: 'sprint' },
+] as const
 const COMPARE_SLOT_DEFAULTS = [60, 110] as const
+
+function nonCollidingSlotDefault(
+  slotIndex: 0 | 1,
+  otherSlotValue: number | null,
+): number {
+  const preferred = COMPARE_SLOT_DEFAULTS[slotIndex]
+  if (otherSlotValue === null || otherSlotValue !== preferred) return preferred
+  const fallback = COMPARE_CADENCE_PRESETS.find(
+    (preset) => preset.cadence !== otherSlotValue,
+  )
+  return fallback?.cadence ?? (preferred === 60 ? 75 : 60)
+}
 
 type ReferenceWheelPresetId =
   | '700x25c'
@@ -243,9 +257,16 @@ function TargetCadenceControls() {
     <div className="min-w-0">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[12px] font-medium text-ink-soft">{t('cadence.target')}</p>
-        <span className="tabular-nums font-mono text-[12px] font-semibold text-ink">
-          {cadenceRpm} rpm
-        </span>
+        <div className="flex w-24 shrink-0 items-center gap-1.5">
+          <GearingNumberInput
+            value={cadenceRpm}
+            min={CADENCE_MIN}
+            max={CADENCE_MAX}
+            ariaLabel={t('cadence.targetLabel')}
+            onCommit={setCadence}
+          />
+          <span className="shrink-0 font-mono text-[11px] text-muted">rpm</span>
+        </div>
       </div>
       <div className="mt-2">
         <GearingSlider
@@ -281,70 +302,7 @@ function TargetCadenceControls() {
   )
 }
 
-function QuickCompareCadences() {
-  const { t } = useTranslation('gearing')
-  const compareCadences = useGearingStore(
-    (state) => state.configuration.compareCadencesRpm,
-  )
-  const toggleCompareCadence = useGearingStore((state) => state.toggleCompareCadence)
-  const atMax = compareCadences.length >= MAX_COMPARE_CADENCES
-
-  return (
-    <div className="min-w-0" data-part="quick-compare-cadences">
-      <p className="text-[12px] font-medium text-ink-soft">
-        {t('cadence.compare.quickLabel')}
-      </p>
-      <div
-        role="group"
-        aria-label={t('cadence.compare.quickLabel')}
-        className="mt-1.5 flex flex-wrap gap-1.5"
-      >
-        {QUICK_COMPARE_CADENCES.map((rpm) => {
-          const activeIndex = compareCadences.indexOf(rpm)
-          const active = activeIndex >= 0
-          const disabled = !active && atMax
-          const color = active ? compareCadenceColorFor(activeIndex) : undefined
-          return (
-            <button
-              key={rpm}
-              type="button"
-              aria-pressed={active}
-              disabled={disabled}
-              onClick={() => toggleCompareCadence(rpm)}
-              style={
-                active && color
-                  ? {
-                      borderColor: color,
-                      color,
-                      backgroundColor: `${color}1a`,
-                    }
-                  : undefined
-              }
-              className={cn(
-                'inline-flex h-8 items-center justify-center rounded-lg border px-2.5 font-mono text-[12px] font-semibold tabular-nums leading-none transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40',
-                active
-                  ? 'border-ink bg-surface'
-                  : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
-              )}
-            >
-              {t('cadence.compare.pill', { cadence: rpm })}
-            </button>
-          )
-        })}
-      </div>
-      {atMax ? (
-        <p
-          data-part="compare-max-hint"
-          className="mt-1.5 text-[11px] leading-snug text-muted"
-        >
-          {t('cadence.compare.maxTwo')}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-function CompareCadenceSlots() {
+function CompareCadenceSlots({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation('gearing')
   const compareCadences = useGearingStore(
     (state) => state.configuration.compareCadencesRpm,
@@ -353,21 +311,41 @@ function CompareCadenceSlots() {
   const slots = splitCompareCadenceSlots(compareCadences)
 
   return (
-    <div className="mt-3 space-y-3" data-part="compare-cadence-slots">
+    <div
+      className={cn(
+        'min-w-0',
+        compact ? 'mt-1.5 space-y-2.5' : 'mt-3 space-y-3',
+      )}
+      data-part="compare-cadence-slots"
+    >
       {([0, 1] as const).map((slotIndex) => {
+        if (slotIndex === 1 && slots[0] === null) return null
         const enabled = slots[slotIndex] !== null
-        const value = slots[slotIndex] ?? COMPARE_SLOT_DEFAULTS[slotIndex]
+        const otherSlotValue = slots[slotIndex === 0 ? 1 : 0]
+        const value =
+          slots[slotIndex] ?? nonCollidingSlotDefault(slotIndex, otherSlotValue)
         const color = compareCadenceColorFor(slotIndex)
         const label = t(
           slotIndex === 0 ? 'cadence.compare.slotOne' : 'cadence.compare.slotTwo',
         )
+        const handleToggle = (checked: boolean) => {
+          if (checked) {
+            setCompareCadenceSlot(slotIndex, value)
+          } else {
+            setCompareCadenceSlot(slotIndex, null)
+          }
+        }
+
         return (
           <div
             key={slotIndex}
             data-part={`compare-cadence-slot-${slotIndex}`}
-            className="rounded-xl border border-line bg-surface-soft/60 p-3"
+            className={cn(
+              'rounded-xl border border-line bg-surface-soft/60',
+              compact ? 'p-2.5' : 'p-3',
+            )}
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span
                   className="size-2.5 shrink-0 rounded-full"
@@ -378,71 +356,125 @@ function CompareCadenceSlots() {
                   {label}
                 </p>
               </div>
-              <Switch
-                aria-label={t('cadence.compare.slotToggleAria', {
-                  slot: slotIndex + 1,
-                })}
-                checked={enabled}
-                onCheckedChange={(checked) =>
-                  setCompareCadenceSlot(slotIndex, checked ? value : null)
-                }
-              />
-            </div>
-
-            <div className="mt-2.5 flex min-w-0 items-center gap-2">
-              <div className="w-24 shrink-0">
-                <GearingNumberInput
-                  value={value}
-                  min={CADENCE_MIN}
-                  max={CADENCE_MAX}
-                  disabled={!enabled}
-                  ariaLabel={t('cadence.compare.slotInputAria', {
+              <div className="flex shrink-0 items-center gap-2">
+                {enabled ? (
+                  <>
+                    <div className="w-[68px] shrink-0">
+                      <GearingNumberInput
+                        value={value}
+                        min={CADENCE_MIN}
+                        max={CADENCE_MAX}
+                        ariaLabel={t('cadence.compare.slotInputAria', {
+                          slot: slotIndex + 1,
+                        })}
+                        onCommit={(nextValue) =>
+                          setCompareCadenceSlot(slotIndex, nextValue)
+                        }
+                      />
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] text-muted">
+                      rpm
+                    </span>
+                  </>
+                ) : (
+                  <span
+                    data-part={`compare-cadence-off-${slotIndex}`}
+                    className="font-mono text-[11px] text-muted"
+                  >
+                    {t('cadence.compare.off')}
+                  </span>
+                )}
+                <Switch
+                  aria-label={t('cadence.compare.slotToggleAria', {
                     slot: slotIndex + 1,
                   })}
-                  onCommit={(nextValue) =>
-                    setCompareCadenceSlot(slotIndex, nextValue)
-                  }
+                  checked={enabled}
+                  onCheckedChange={handleToggle}
                 />
               </div>
-              <span className="shrink-0 font-mono text-[11px] text-muted">rpm</span>
             </div>
 
-            <div
-              role="group"
-              aria-label={t('cadence.compare.slotPresetsAria', {
-                slot: slotIndex + 1,
-              })}
-              className="mt-2 grid grid-cols-4 gap-1.5"
-            >
-              {COMPARE_SLOT_PRESETS.map((preset) => {
-                const active = enabled && value === preset
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCompareCadenceSlot(slotIndex, preset)}
-                    style={
-                      active
-                        ? {
-                            borderColor: color,
-                            color,
-                            backgroundColor: `${color}1a`,
-                          }
-                        : undefined
-                    }
-                    className={cn(
-                      'inline-flex h-7 items-center justify-center rounded-lg border px-1.5 font-mono text-[11px] font-semibold tabular-nums leading-none transition-colors duration-150',
-                      active
-                        ? 'border-ink bg-surface'
-                        : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
-                    )}
-                  >
-                    {preset}
-                  </button>
-                )
-              })}
-            </div>
+            {enabled ? (
+              <>
+                <div className="mt-2.5">
+                  <GearingSlider
+                    owner={`slider:compareCadence-${slotIndex}`}
+                    value={value}
+                    min={CADENCE_MIN}
+                    max={CADENCE_MAX}
+                    ariaLabel={t('cadence.compare.slotSliderAria', {
+                      slot: slotIndex + 1,
+                    })}
+                    onApply={(nextValue) => {
+                      if (otherSlotValue !== null && nextValue === otherSlotValue) {
+                        const delta = nextValue >= value ? 1 : -1
+                        const skipped = nextValue + delta
+                        if (
+                          skipped >= CADENCE_MIN &&
+                          skipped <= CADENCE_MAX &&
+                          skipped !== otherSlotValue
+                        ) {
+                          setCompareCadenceSlot(slotIndex, skipped)
+                        }
+                        return
+                      }
+                      setCompareCadenceSlot(slotIndex, nextValue)
+                    }}
+                  />
+                </div>
+
+                <div
+                  role="group"
+                  aria-label={t('cadence.compare.slotPresetsAria', {
+                    slot: slotIndex + 1,
+                  })}
+                  className="mt-2 grid grid-cols-3 gap-1.5"
+                >
+                  {COMPARE_CADENCE_PRESETS.map((preset) => {
+                    const active = value === preset.cadence
+                    const blocked = otherSlotValue === preset.cadence
+                    const name = t(`cadence.compare.presets.${preset.key}`)
+                    return (
+                      <button
+                        key={preset.cadence}
+                        type="button"
+                        aria-pressed={active}
+                        aria-label={t('cadence.compare.presetOption', {
+                          name,
+                          cadence: preset.cadence,
+                        })}
+                        disabled={blocked}
+                        onClick={() =>
+                          setCompareCadenceSlot(slotIndex, preset.cadence)
+                        }
+                        style={
+                          active
+                            ? {
+                                borderColor: color,
+                                color,
+                                backgroundColor: `${color}1a`,
+                              }
+                            : undefined
+                        }
+                        className={cn(
+                          'inline-flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1.5 leading-none transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35',
+                          active
+                            ? 'border-ink bg-surface'
+                            : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
+                        )}
+                      >
+                        <span className="max-w-full truncate text-[11px] font-semibold">
+                          {name}
+                        </span>
+                        <span className="tabular-nums font-mono text-[12px] font-bold">
+                          {preset.cadence}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            ) : null}
           </div>
         )
       })}
@@ -585,7 +617,12 @@ function QuickPanel() {
         </h2>
         <div className="mt-2 space-y-3.5">
           <TargetCadenceControls />
-          <QuickCompareCadences />
+          <div data-part="quick-compare-cadences" className="min-w-0">
+            <p className="text-[12px] font-medium text-ink-soft">
+              {t('cadence.compare.quickLabel')}
+            </p>
+            <CompareCadenceSlots compact />
+          </div>
           <SpeedUnitToggle />
         </div>
       </section>

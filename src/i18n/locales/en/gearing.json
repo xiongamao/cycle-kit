@@ -216,11 +216,19 @@
       "quickLabel": "Compare cadences",
       "maxTwo": "Max 2 compare cadences — turn one off to switch.",
       "pill": "{{cadence}} rpm",
-      "slotOne": "Scenario 1 · Climb",
-      "slotTwo": "Scenario 2 · Sprint",
+      "slotOne": "Compare slot 1",
+      "slotTwo": "Compare slot 2",
       "slotInputAria": "Scenario {{slot}} cadence (rpm)",
       "slotToggleAria": "Enable scenario {{slot}}",
-      "slotPresetsAria": "Scenario {{slot}} cadence presets"
+      "slotPresetsAria": "Scenario {{slot}} cadence presets",
+      "off": "Off",
+      "slotSliderAria": "Scenario {{slot}} compare cadence slider",
+      "presets": {
+        "climb": "Climb",
+        "endurance": "Endurance",
+        "sprint": "Sprint"
+      },
+      "presetOption": "{{name}} {{cadence}}"
     }
   },
   "stage": {

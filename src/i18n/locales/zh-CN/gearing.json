@@ -216,11 +216,19 @@
       "quickLabel": "对比踏频",
       "maxTwo": "最多 2 个对比踏频，关闭一个后再切换。",
       "pill": "{{cadence}} rpm",
-      "slotOne": "场景 1 · 爬坡",
-      "slotTwo": "场景 2 · 冲刺",
+      "slotOne": "对比场景 1",
+      "slotTwo": "对比场景 2",
       "slotInputAria": "场景 {{slot}} 踏频（rpm）",
       "slotToggleAria": "启用场景 {{slot}}",
-      "slotPresetsAria": "场景 {{slot}} 快捷踏频"
+      "slotPresetsAria": "场景 {{slot}} 快捷踏频",
+      "off": "未启用",
+      "slotSliderAria": "场景 {{slot}} 对比踏频滑块",
+      "presets": {
+        "climb": "爬坡",
+        "endurance": "有氧",
+        "sprint": "冲刺"
+      },
+      "presetOption": "{{name}} {{cadence}}"
     }
   },
   "stage": {
