@@ -22,7 +22,7 @@
     "tools": {
       "value": "04",
       "label": "工坊工具",
-      "detail": "1 个已上线 · 3 个规划中"
+      "detail": "2 个已上线 · 2 个规划中"
     },
     "local": {
       "value": "100%",
@@ -103,7 +103,7 @@
     "gearing": {
       "title": "齿比与速度",
       "category": "传动",
-      "badge": "PLANNED",
+      "badge": "LIVE",
       "description": "按牙盘、飞轮与踏频计算齿比、发展距离，以及各档位下的巡航速度。",
       "meta": "即将推出",
       "tags": {
@@ -151,5 +151,21 @@
         "description": "没有后端与账号，所有计算与数据都留在你的浏览器中。"
       }
     }
+  },
+  "featuredGearing": {
+    "subtitle": "双视图齿比与速度工作台",
+    "description": "比较牙盘、飞轮与轮径组合下的齿比、发展距离、踏频速度与相邻档差；支持 1×/2×/3× 传动、ETRTO 轮组、基准 B 对比与目标速度反查。",
+    "capabilitiesAriaLabel": "核心能力",
+    "tags": {
+      "ratio": "齿比范围",
+      "cassette": "自定义飞轮",
+      "speed": "速度谱与曲线",
+      "baseline": "基准对比"
+    },
+    "cta": "打开齿比工具"
+  },
+  "previewGearing": {
+    "liveModel": "LIVE MODEL",
+    "readout": "{{range}}% 范围 · {{min}}–{{max}} km/h"
   }
 }

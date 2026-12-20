@@ -1,5 +1,5 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from 'react'
 import { cn } from '@/lib/cn'
 
@@ -28,36 +28,6 @@ export const SelectTrigger = forwardRef<
   )
 })
 
-const SelectScrollUpButton = forwardRef<
-  ElementRef<typeof SelectPrimitive.ScrollUpButton>,
-  ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollUpButton>
->(function SelectScrollUpButton({ className, ...props }, ref) {
-  return (
-    <SelectPrimitive.ScrollUpButton
-      ref={ref}
-      className={cn('flex cursor-default items-center justify-center py-1 text-muted', className)}
-      {...props}
-    >
-      <ChevronUp className="size-3.5" aria-hidden="true" />
-    </SelectPrimitive.ScrollUpButton>
-  )
-})
-
-const SelectScrollDownButton = forwardRef<
-  ElementRef<typeof SelectPrimitive.ScrollDownButton>,
-  ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollDownButton>
->(function SelectScrollDownButton({ className, ...props }, ref) {
-  return (
-    <SelectPrimitive.ScrollDownButton
-      ref={ref}
-      className={cn('flex cursor-default items-center justify-center py-1 text-muted', className)}
-      {...props}
-    >
-      <ChevronDown className="size-3.5" aria-hidden="true" />
-    </SelectPrimitive.ScrollDownButton>
-  )
-})
-
 export const SelectContent = forwardRef<
   ElementRef<typeof SelectPrimitive.Content>,
   ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
@@ -78,11 +48,27 @@ export const SelectContent = forwardRef<
         )}
         {...props}
       >
-        <SelectScrollUpButton />
-        <SelectPrimitive.Viewport className="p-1.5">{children}</SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
+        <SelectPrimitive.Viewport className="max-h-[min(22rem,var(--radix-select-content-available-height))] overflow-y-auto p-1.5">
+          {children}
+        </SelectPrimitive.Viewport>
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
+  )
+})
+
+export const SelectLabel = forwardRef<
+  ElementRef<typeof SelectPrimitive.Label>,
+  ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
+>(function SelectLabel({ className, ...props }, ref) {
+  return (
+    <SelectPrimitive.Label
+      ref={ref}
+      className={cn(
+        'px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.12em] text-muted',
+        className,
+      )}
+      {...props}
+    />
   )
 })
 

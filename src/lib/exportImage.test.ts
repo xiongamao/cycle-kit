@@ -162,6 +162,101 @@ describe('exportImage', () => {
     expect(svg.querySelector('[data-layer="export-warnings"]')?.getAttribute('display')).toBe('none')
   })
 
+  it('uses a positive finite viewBox for exported SVG and background dimensions while falling back to 1160 x 820', async () => {
+    const svg = createStageLikeSvg()
+    svg.setAttribute('viewBox', '0 0 1160 540')
+
+    expect(exportSvgFile(svg, 'cycle-kit-gearing.svg')).toBe(true)
+    expect(capturedBlob).not.toBeNull()
+    const markup = await capturedBlob!.text()
+    const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+    expect(doc.querySelector('parsererror')).toBeNull()
+    const root = doc.querySelector('svg')
+    expect(root?.getAttribute('width')).toBe('1160')
+    expect(root?.getAttribute('height')).toBe('540')
+    const background = doc.querySelector('rect[fill="#111916"]')
+    expect(background?.getAttribute('width')).toBe('1160')
+    expect(background?.getAttribute('height')).toBe('540')
+
+    const fallbackSvg = createStageLikeSvg()
+    fallbackSvg.setAttribute('viewBox', '0 0 -10 nope')
+    expect(exportSvgFile(fallbackSvg, 'cycle-kit-fit.svg')).toBe(true)
+    const fallbackMarkup = await capturedBlob!.text()
+    const fallbackDoc = new DOMParser().parseFromString(fallbackMarkup, 'image/svg+xml')
+    const fallbackRoot = fallbackDoc.querySelector('svg')
+    expect(fallbackRoot?.getAttribute('width')).toBe('1160')
+    expect(fallbackRoot?.getAttribute('height')).toBe('820')
+    expect(fallbackRoot?.getAttribute('viewBox')).toBe('0 0 1160 820')
+  })
+
+  it('sizes the raster PNG canvas from the viewBox dimensions', async () => {
+    const svg = createStageLikeSvg()
+    svg.setAttribute('viewBox', '0 0 1160 540')
+
+    const originalImage = globalThis.Image
+    const originalGetContext = HTMLCanvasElement.prototype.getContext
+    const originalToBlob = HTMLCanvasElement.prototype.toBlob
+    let canvasDimensions: { width: number; height: number } | null = null
+
+    class MockImage {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_value: string) {
+        this.onload?.()
+      }
+      get src(): string {
+        return 'blob:cycle-kit-export'
+      }
+    }
+
+    Object.defineProperty(globalThis, 'Image', {
+      configurable: true,
+      writable: true,
+      value: MockImage,
+    })
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      writable: true,
+      value: function (this: HTMLCanvasElement) {
+        canvasDimensions = { width: this.width, height: this.height }
+        return {
+          fillStyle: '',
+          fillRect: () => {},
+          drawImage: () => {},
+        }
+      },
+    })
+    Object.defineProperty(HTMLCanvasElement.prototype, 'toBlob', {
+      configurable: true,
+      writable: true,
+      value: function (callback: BlobCallback) {
+        callback(new Blob(['png'], { type: 'image/png' }))
+      },
+    })
+
+    try {
+      await expect(exportPngFile(svg, 'cycle-kit-gearing.png', 2)).resolves.toBe(true)
+      expect(canvasDimensions).toEqual({ width: 2320, height: 1080 })
+      expect(clickedDownload).toBe('cycle-kit-gearing.png')
+    } finally {
+      Object.defineProperty(globalThis, 'Image', {
+        configurable: true,
+        writable: true,
+        value: originalImage,
+      })
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+        configurable: true,
+        writable: true,
+        value: originalGetContext,
+      })
+      Object.defineProperty(HTMLCanvasElement.prototype, 'toBlob', {
+        configurable: true,
+        writable: true,
+        value: originalToBlob,
+      })
+    }
+  })
+
   it('returns false without throwing when downloads are unavailable', async () => {
     const svg = createStageLikeSvg()
     Object.defineProperty(URL, 'createObjectURL', {

@@ -1,0 +1,439 @@
+{
+  "meta": {
+    "title": "Cycle Kit — 齿比计算器",
+    "description": "比较不同飞轮、牙盘与轮径组合下的齿比、发展距离、速度与踏频。"
+  },
+  "variants": {
+    "quick": "快速调整",
+    "detail": "详细参数",
+    "ariaLabel": "面板模式"
+  },
+  "panel": {
+    "ariaLabel": "齿比参数",
+    "eyebrow": "GEARING STUDIO",
+    "summary": "{{mode}} · {{speeds}} · {{wheel}}",
+    "tabsAriaLabel": "齿比参数分类",
+    "tabs": {
+      "drivetrain": "传动",
+      "wheel": "轮组",
+      "cadence": "踏频"
+    },
+    "sections": {
+      "drivetrain": {
+        "title": "传动系统",
+        "description": "选择单盘、双盘或三盘，并组合牙盘与飞轮齿数。"
+      },
+      "cassette": {
+        "title": "飞轮",
+        "description": "套用常见飞轮规格，或粘贴、逐片编辑与生成自定义齿数。"
+      },
+      "wheel": {
+        "title": "轮圈与轮胎",
+        "description": "按 ETRTO 规格计算外径与周长，也可切到实测周长。"
+      },
+      "referenceWheel": {
+        "title": "等效参考轮组",
+        "description": "把当前轮径折算到参考轮组，便于跨车型比较齿比。"
+      },
+      "cadence": {
+        "title": "踏频与速度",
+        "description": "设定目标踏频、舒适踏频区间与速度单位。"
+      },
+      "comfortBand": {
+        "title": "舒适踏频区间",
+        "description": "用于目标速度求解时优先匹配的踏频范围。"
+      },
+      "crossChain": {
+        "title": "交叉链提示",
+        "description": "在多盘系统中淡化外侧大飞轮与内侧小飞轮组合。"
+      }
+    }
+  },
+  "presets": {
+    "eyebrow": "PRESET LIBRARY",
+    "selectLabel": "整车预设",
+    "custom": "自定义",
+    "bike": {
+      "road-compact-2x": {
+        "name": "公路紧凑双盘",
+        "subtitle": "50/34 · 11–34 12 速 · 700×28c"
+      },
+      "road-race-2x": {
+        "name": "公路竞速双盘",
+        "subtitle": "52/36 · 11–30 12 速 · 700×28c"
+      },
+      "road-1x-13s": {
+        "name": "公路单盘 13 速",
+        "subtitle": "48 · 10–46 13 速 · 700×30c"
+      },
+      "aero-1x-14s": {
+        "name": "气动单盘 14 速",
+        "subtitle": "50 · 10–52 14 速 · 700×28c"
+      },
+      "gravel-1x": {
+        "name": "砾石单盘",
+        "subtitle": "42 · 10–45 12 速 · 700×40c"
+      },
+      "gravel-subcompact-2x": {
+        "name": "砾石超压缩双盘",
+        "subtitle": "46/30 · 11–36 11 速 · 650B×47c"
+      },
+      "mtb-1x-eagle": {
+        "name": "山地宽域单盘",
+        "subtitle": "32 · 10–52 12 速 · 29×2.25"
+      },
+      "touring-3x": {
+        "name": "旅行三盘",
+        "subtitle": "48/36/26 · 11–34 9 速 · 700×38c"
+      },
+      "folding-406-1x": {
+        "name": "小轮 406 单盘",
+        "subtitle": "53 · 11–28 10 速 · 20×406"
+      },
+      "folding-451-2x": {
+        "name": "小轮 451 双盘",
+        "subtitle": "53/39 · 11–28 11 速 · 20×451"
+      },
+      "brompton-349-1x": {
+        "name": "折叠 349 单盘",
+        "subtitle": "50 · 11–28 7 速 · 16×349"
+      }
+    },
+    "cassettes": {
+      "11-28-7s": "11–28 · 7 速",
+      "11-28-8s": "11–28 · 8 速",
+      "11-32-8s": "11–32 · 8 速",
+      "11-34-8s": "11–34 · 8 速",
+      "11-28-9s": "11–28 · 9 速",
+      "11-32-9s": "11–32 · 9 速",
+      "11-34-9s": "11–34 · 9 速",
+      "11-36-9s": "11–36 · 9 速",
+      "11-25-10s": "11–25 · 10 速",
+      "11-28-10s": "11–28 · 10 速",
+      "11-32-10s": "11–32 · 10 速",
+      "11-34-10s": "11–34 · 10 速",
+      "11-36-10s": "11–36 · 10 速",
+      "11-42-10s": "11–42 · 10 速",
+      "11-25-11s": "11–25 · 11 速",
+      "11-28-11s": "11–28 · 11 速",
+      "11-30-11s": "11–30 · 11 速",
+      "11-32-11s": "11–32 · 11 速",
+      "11-34-11s": "11–34 · 11 速",
+      "11-36-11s": "11–36 · 11 速",
+      "11-42-11s": "11–42 · 11 速",
+      "10-28-12s": "10–28 · 12 速",
+      "11-30-12s": "11–30 · 12 速",
+      "11-32-12s": "11–32 · 12 速",
+      "10-33-12s": "10–33 · 12 速",
+      "11-34-12s": "11–34 · 12 速",
+      "10-36-12s": "10–36 · 12 速",
+      "11-36-12s": "11–36 · 12 速",
+      "10-44-12s": "10–44 · 12 速",
+      "10-45-12s": "10–45 · 12 速",
+      "10-51-12s": "10–51 · 12 速",
+      "10-52-12s": "10–52 · 12 速",
+      "10-46-13s": "10–46 · 13 速",
+      "10-50-13s": "10–50 · 13 速",
+      "10-52-13s": "10–52 · 13 速",
+      "11-50-13s": "11–50 · 13 速",
+      "10-52-14s": "10–52 · 14 速"
+    },
+    "referenceWheels": {
+      "700x25c": "700×25c",
+      "700x28c": "700×28c（基准）",
+      "700x32c": "700×32c",
+      "700x40c": "700×40c",
+      "650bx47": "650B×47c",
+      "29x2.25": "29×2.25",
+      "20-406x35": "20×406（35c）"
+    }
+  },
+  "drivetrain": {
+    "modeLabel": "传动形式",
+    "modes": {
+      "1x": "1×",
+      "2x": "2×",
+      "3x": "3×"
+    },
+    "ringRoles": {
+      "single": "单盘片",
+      "outer": "外侧盘片",
+      "middle": "中间盘片",
+      "inner": "内侧盘片"
+    },
+    "chainringPresets": "牙盘预设",
+    "ringInputAria": "{{role}}齿数"
+  },
+  "cassette": {
+    "presetLabel": "飞轮预设",
+    "customOption": "自定义飞轮",
+    "customToggle": "自定义飞轮编辑",
+    "speedsShort": "{{count}}速",
+    "speedGroupLabel": "{{count}} 速",
+    "cogInputAria": "第 {{index}} 片飞轮齿数",
+    "removeCogAria": "移除第 {{index}} 片飞轮（{{teeth}}T）",
+    "addCog": "添加飞轮片",
+    "pasteLabel": "快速粘贴",
+    "pastePlaceholder": "10, 11, 12, ...",
+    "pasteApply": "应用",
+    "errors": {
+      "EMPTY": "请输入至少一个飞轮齿数。",
+      "INVALID_TOKEN": "齿数必须是整数，并用逗号、空格或斜杠分隔。",
+      "OUT_OF_RANGE": "飞轮齿数必须在 9–60T 之间。",
+      "TOO_MANY_COGS": "最多支持 15 片飞轮。"
+    },
+    "generator": {
+      "title": "几何齿比生成",
+      "speeds": "速别（1–15）",
+      "min": "最小齿（9–60T）",
+      "max": "最大齿（9–60T）",
+      "generate": "生成"
+    }
+  },
+  "wheel": {
+    "rimLabel": "轮圈规格",
+    "rims": {
+      "700c": "700C",
+      "650b": "650B",
+      "26in": "26 英寸",
+      "20-451": "20 英寸 451",
+      "20-406": "20 英寸 406",
+      "16-349": "16 英寸 349",
+      "16-305": "16 英寸 305"
+    },
+    "rimOption": "{{rim}} · {{bsd}} mm",
+    "tireWidth": "胎宽",
+    "tireWidthLabel": "胎宽（mm）",
+    "tireWidthChipAria": "{{width}} mm 胎宽",
+    "commonWidths": "常用胎宽",
+    "etrto": "ETRTO",
+    "outerDiameter": "外径",
+    "circumference": "周长",
+    "readout": "ETRTO {{etrto}} · 周长 = {{circumference}} mm",
+    "compactWheel": "{{rim}} × {{width}}mm",
+    "summaryTitle": "轮组数据",
+    "manualCircumference": "实测周长",
+    "manualCircumferenceLabel": "实测周长（mm）",
+    "referenceWheelLabel": "等效参考轮组"
+  },
+  "cadence": {
+    "target": "目标踏频",
+    "targetLabel": "目标踏频（rpm）",
+    "quickPillsLabel": "快捷踏频",
+    "comfortBand": "舒适踏频区间",
+    "min": "最低踏频",
+    "max": "最高踏频",
+    "minLabel": "舒适区间最低踏频（rpm）",
+    "maxLabel": "舒适区间最高踏频（rpm）",
+    "speedUnit": "速度单位",
+    "units": {
+      "kmh": "km/h",
+      "mph": "mph"
+    },
+    "dimCrossChain": "淡化交叉链档位",
+    "compare": {
+      "title": "多踏频对比",
+      "description": "在主要踏频之外保留最多 2 个对比踏频，用于速度谱、踏频曲线与速度区间对照。",
+      "quickLabel": "对比踏频",
+      "maxTwo": "最多 2 个对比踏频，关闭一个后再切换。",
+      "pill": "{{cadence}} rpm",
+      "slotOne": "对比场景 1",
+      "slotTwo": "对比场景 2",
+      "slotInputAria": "场景 {{slot}} 踏频（rpm）",
+      "slotToggleAria": "启用场景 {{slot}}",
+      "slotPresetsAria": "场景 {{slot}} 快捷踏频",
+      "off": "未启用",
+      "slotSliderAria": "场景 {{slot}} 对比踏频滑块",
+      "presets": {
+        "climb": "爬坡",
+        "endurance": "有氧",
+        "sprint": "冲刺"
+      },
+      "presetOption": "{{name}} {{cadence}}"
+    }
+  },
+  "stage": {
+    "ariaLabel": "齿比舞台视图",
+    "kicker": "GEARING / DUAL VIEW",
+    "baselineBadge": "基准 B",
+    "viewControls": "视图与刻度",
+    "views": {
+      "label": "视图模式",
+      "spectrum": "速度谱",
+      "curves": "踏频曲线"
+    },
+    "scale": {
+      "label": "速度刻度",
+      "linear": "线性",
+      "log": "对数"
+    },
+    "liveBadge": "实时",
+    "legend": {
+      "ariaLabel": "传动与基准图例",
+      "baseline": "基准 B"
+    },
+    "topbar": {
+      "summary": "{{mode}} {{rings}} · {{cogs}} ({{speeds}}) · {{wheel}}"
+    },
+    "axis": {
+      "speed": "速度 · {{unit}}",
+      "cadence": "踏频（rpm）"
+    },
+    "gearAria": "{{ring}}×{{cog}}T · 齿比 {{ratio}} · {{speed}} {{unit}}",
+    "svg": {
+      "title": "齿比速度谱与踏频曲线",
+      "description": "按牙盘轨道显示各档位速度范围、当前踏频速度点以及基准对比。"
+    },
+    "inspector": {
+      "ariaLabel": "档位检视",
+      "hint": "悬停或点选任意档位，查看齿比、发展距离、速度与相邻档差。",
+      "preview": "示例 · 悬停或点选切换",
+      "crossChain": "交叉链",
+      "ratio": "齿比",
+      "rollout": "发展距离",
+      "development": "发展距离",
+      "gearInches": "齿轮英寸",
+      "equivalentRatio": "等效齿比",
+      "speed": "当前速度",
+      "band": "舒适区间",
+      "adjacentStep": "相邻档差",
+      "stepHarder": "加重 +{{value}}%",
+      "stepEasier": "减轻 -{{value}}%",
+      "step": "相邻档差",
+      "stepSummary": "最高 {{max}}% · 均 {{avg}}%",
+      "modes": {
+        "summary": "整套汇总 · 悬停或点选档位查看单档",
+        "hovered": "悬停预览 · 点击锁定",
+        "locked": "已锁定 · 再次点击取消"
+      }
+    },
+    "compareCallout": "{{cadence}}r·{{speed}}",
+    "compareCadences": "对比踏频"
+  },
+  "metrics": {
+    "sectionTitle": "齿比读数",
+    "sectionSubtitle": "{{state}}",
+    "live": "随参数实时更新",
+    "comparing": "正在与基准对比",
+    "delta": "Δ {{value}}",
+    "deltaAriaLabel": "相对基准的变化",
+    "gearRange": {
+      "label": "齿比范围",
+      "description": "最大与最小齿比跨度，以及最轻/最重档位组合",
+      "ratio": "齿比 {{min}}–{{max}}",
+      "teeth": "{{easiest}} ↔ {{hardest}}"
+    },
+    "speedSpan": {
+      "label": "踏频速度范围",
+      "description": "当前踏频下各档速度跨度，单位随速度设置切换",
+      "cadence": "@ {{cadence}} rpm",
+      "compare": "{{cadence}} rpm · {{min}}–{{max}} {{unit}}"
+    },
+    "rollout": {
+      "label": "发展距离与等效参考",
+      "description": "每圈行进距离、齿轮英寸及折算到参考轮组的等效齿比",
+      "gearInches": "齿轮英寸 {{min}}\"–{{max}}\"",
+      "equivalent": "等效 {{reference}} · 齿比 {{min}}–{{max}}"
+    },
+    "effective": {
+      "label": "有效档位与最大档差",
+      "description": "去除重复齿比后的有效档位数，以及相邻档位最大/平均跳变",
+      "usable": "{{count}} 个可用档位",
+      "steps": "最大档差 {{max}}% · 平均 {{avg}}%"
+    }
+  },
+  "matrix": {
+    "ariaLabel": "齿比矩阵",
+    "title": "交互式齿比矩阵",
+    "subtitle": "按牙盘与飞轮组合查看指标；点击锁定档位，悬停可与舞台联动。",
+    "metricLabel": "矩阵指标",
+    "metrics": {
+      "speed": "速度",
+      "ratio": "齿比",
+      "development": "发展距离",
+      "gearInches": "齿轮英寸",
+      "equivalentRatio": "等效齿比",
+      "stepPct": "档差 %"
+    },
+    "target": {
+      "label": "目标速度",
+      "inputLabel": "目标速度（{{unit}}）",
+      "placeholder": "例如 30",
+      "clear": "清除",
+      "hint": "输入目标速度，查找最合适的档位与所需踏频。",
+      "invalid": "请输入有效的正数目标速度。",
+      "outOfRange": "目标速度超出 40–130 rpm 可达范围。",
+      "recommendation": "{{ring}}×{{cog}}T · {{cadence}} rpm"
+    },
+    "scrollAriaLabel": "齿比矩阵横向滚动区域",
+    "headers": {
+      "ring": "牙盘 \\ 飞轮"
+    },
+    "cellAria": "{{ring}}×{{cog}}T · {{metric}} {{value}}"
+  },
+  "page": {
+    "title": "Cycle Kit — 齿比与速度",
+    "eyebrow": "GEARING STUDIO / LIVE MODEL",
+    "heroTitle": "把每一档齿比，",
+    "heroHighlight": "变成可比较的速度。",
+    "heroSubtitle": "组合牙盘、飞轮与轮径，实时查看齿比范围、踏频速度、基准差异与目标速度推荐。",
+    "setupLabel": "当前配置"
+  },
+  "mode": {
+    "label": "视图模式",
+    "quick": "简洁 Quick",
+    "detail": "详情 Detail"
+  },
+  "quick": {
+    "actionsAriaLabel": "快捷操作",
+    "share": "分享链接",
+    "reset": "重置",
+    "openDetail": "进入详细分析"
+  },
+  "toolbar": {
+    "ariaLabel": "齿比工具栏",
+    "undo": "撤销",
+    "redo": "重做",
+    "pinCompare": "固定对比",
+    "clearCompare": "清除对比",
+    "shareLink": "分享链接",
+    "importJson": "导入 JSON",
+    "exportJson": "导出 JSON",
+    "exportPng": "导出 PNG",
+    "exportSvg": "导出 SVG",
+    "reset": "重置",
+    "tooltips": {
+      "undo": "撤销上一步调整（Ctrl/Cmd + Z）",
+      "redo": "重做调整（Ctrl/Cmd + Shift + Z 或 Ctrl/Cmd + Y）",
+      "pinCompare": "固定当前配置为基准 B，用于舞台与 KPI 对比",
+      "clearCompare": "清除基准 B 对比",
+      "shareLink": "复制包含当前配置的分享链接",
+      "importJson": "导入 cycle-kit/gearing@1 JSON 配置",
+      "exportJson": "导出当前配置为 JSON 文件",
+      "exportPng": "导出当前舞台为 2x PNG 图像",
+      "exportSvg": "导出当前舞台为 SVG 矢量图",
+      "reset": "恢复全部默认齿比参数（可撤销）"
+    },
+    "errors": {
+      "INVALID_JSON": "JSON 文件格式无效。",
+      "UNSUPPORTED_FORMAT": "不支持的配置文件格式，仅支持 cycle-kit/gearing@1。",
+      "NO_VALID_PARAMETERS": "文件中没有可识别的齿比参数。",
+      "shareFailed": "复制分享链接失败，请手动复制地址栏链接。",
+      "exportJsonFailed": "导出 JSON 失败，请重试。",
+      "exportSvgFailed": "导出 SVG 失败，请确认舞台已加载。",
+      "exportPngFailed": "导出 PNG 失败，请重试。"
+    }
+  },
+  "toasts": {
+    "baselinePinned": "已固定当前配置为基准 B",
+    "baselineCleared": "已清除基准对比",
+    "shareLinkCopied": "分享链接已复制到剪贴板",
+    "imported": "已导入齿比配置",
+    "exportedJson": "已导出齿比配置 JSON",
+    "exportedSvg": "已导出 SVG 舞台图",
+    "exportedPng": "已导出 2× PNG 舞台图",
+    "resetDone": "已恢复默认齿比配置（可撤销）",
+    "sharedLoaded": "已载入分享链接中的配置",
+    "invalidShare": "分享链接无效，已保持当前配置"
+  }
+}

@@ -31,13 +31,15 @@
   },
   "tools": {
     "fitting": {
-      "title": "Fitting Studio"
+      "title": "Fitting Studio",
+      "shortTitle": "姿态"
     },
     "compare": {
       "title": "车架几何对比"
     },
     "gearing": {
-      "title": "齿比与速度"
+      "title": "齿比与速度",
+      "shortTitle": "齿比"
     },
     "tire-pressure": {
       "title": "胎压计算器"

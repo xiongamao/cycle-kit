@@ -1,17 +1,19 @@
 export type ToolId = 'fitting' | 'compare' | 'gearing' | 'tire-pressure'
 
-export type PlannedToolId = Exclude<ToolId, 'fitting'>
+export type LiveToolId = 'fitting' | 'gearing'
+
+export type PlannedToolId = Exclude<ToolId, LiveToolId>
 
 export type ToolStatus = 'live' | 'planned'
 
 export type ToolI18nKey = `tools.${ToolId}`
 
 export interface LiveToolDefinition {
-  id: ToolId
+  id: LiveToolId
   index: string
   status: 'live'
   i18nKey: ToolI18nKey
-  to: '/fitting'
+  to: '/fitting' | '/gearing'
 }
 
 export interface PlannedToolDefinition {
@@ -26,7 +28,7 @@ export type ToolDefinition = LiveToolDefinition | PlannedToolDefinition
 export const TOOL_REGISTRY = [
   { id: 'fitting', index: '01', status: 'live', i18nKey: 'tools.fitting', to: '/fitting' },
   { id: 'compare', index: '02', status: 'planned', i18nKey: 'tools.compare' },
-  { id: 'gearing', index: '03', status: 'planned', i18nKey: 'tools.gearing' },
+  { id: 'gearing', index: '03', status: 'live', i18nKey: 'tools.gearing', to: '/gearing' },
   { id: 'tire-pressure', index: '04', status: 'planned', i18nKey: 'tools.tire-pressure' },
 ] as const satisfies readonly ToolDefinition[]
 

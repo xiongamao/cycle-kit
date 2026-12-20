@@ -22,7 +22,7 @@
     "tools": {
       "value": "04",
       "label": "Workbench tools",
-      "detail": "1 live · 3 planned"
+      "detail": "2 live · 2 planned"
     },
     "local": {
       "value": "100%",
@@ -103,7 +103,7 @@
     "gearing": {
       "title": "Gear Ratio & Speed",
       "category": "Drivetrain",
-      "badge": "PLANNED",
+      "badge": "LIVE",
       "description": "Work out gear ratios, development and cruising speed for every gear from chainring, cassette and cadence.",
       "meta": "Coming soon",
       "tags": {
@@ -151,5 +151,21 @@
         "description": "No backend or account; every calculation and all data stay in your browser."
       }
     }
+  },
+  "featuredGearing": {
+    "subtitle": "A dual-view gear ratio and speed workbench",
+    "description": "Compare ratios, development, cadence speed and adjacent steps across chainrings, cassettes and wheel sizes — with 1×/2×/3× drivetrains, ETRTO wheels, Baseline B comparisons and target-speed lookup.",
+    "capabilitiesAriaLabel": "Core capabilities",
+    "tags": {
+      "ratio": "Gear range",
+      "cassette": "Custom cassettes",
+      "speed": "Spectrum & curves",
+      "baseline": "Baseline compare"
+    },
+    "cta": "Open gearing tool"
+  },
+  "previewGearing": {
+    "liveModel": "LIVE MODEL",
+    "readout": "{{range}}% RANGE · {{min}}–{{max}} KM/H"
   }
 }

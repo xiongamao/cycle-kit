@@ -15,7 +15,7 @@ A local-first, zero-backend cycling workbench connecting mechanical frame geomet
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 
-**[Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[Open Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)**
+**[Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[Open Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)** · **[Open Gear Ratio & Speed](https://xiongamao.github.io/cycle-kit/#/gearing)**
 
 </div>
 
@@ -35,7 +35,7 @@ Many bike geometry tools treat `Stack` and `Reach` as independent sliders, which
 | :---: | --- | :---: | --- |
 | `01` | **Fitting Studio** | Live | Mechanical frame geometry builder, 2D inverse-kinematics (IK) rider fit simulator, ghost comparison, and engineering exports |
 | `02` | **Frame Compare** | Planned | Multi-frame geometry overlay and key dimension diffing |
-| `03` | **Gearing & Speed** | Planned | Drivetrain gear ratios, cadence, and cruising speed calculator |
+| `03` | **[Gear Ratio & Speed](docs/gearing-model.md)** | Live | ETRTO wheel model, 1×/2×/3× drivetrains, custom cassette tools, dual-view spectrum/curves stage, KPI strip, interactive matrix and target-speed lookup |
 | `04` | **Tire Pressure** | Planned | Rider weight, tire width, and surface-tuned pressure calculator |
 
 ---
@@ -55,6 +55,19 @@ Many bike geometry tools treat `Stack` and `Reach` as independent sliders, which
 - **Bilingual & Local-First**
   Complete **English / 简体中文** interface with automatic persistence in `localStorage`—no login or server required.
 
+## Highlights (Gear Ratio & Speed)
+
+- **ETRTO Wheel & Tire Model**
+  Seven BSD standards (`700c`, `650b`, `26in`, `20-451`, `20-406`, `16-349`, `16-305`) with nominal outer diameter and circumference plus a measured-circumference override. Full reference wheel normalization lets you compare across wheel sizes.
+- **1× / 2× / 3× Drivetrain & Custom Cassettes**
+  11 bike presets, 37 cassette presets grouped by speed (7–14), and custom 1–15-speed cassettes with per-cog editing, duplicate protection, quick paste, and geometric spacing.
+- **Dual-View Deep-Carbon Stage & Interactive Matrix**
+  A variable-height speed spectrum with linear and log scales, a 1160×500 cadence chart, and a three-band inspector for setup and single-gear readings. Compare against Baseline B, check four live KPI cards, or find a gear for a target speed in the matrix.
+- **Share Links, JSON & ViewBox-Aware Exports**
+  Compact `?cfg=` links (`v: 1` diff), `cycle-kit/gearing@1` JSON import/export, local persistence, plus SVG and 2× PNG stage exports sized from each SVG `viewBox`.
+- **Gearing Documentation**
+  See the [product and interaction specification](docs/gearing-prd.md) for Quick and Detail workflows and the [gearing model](docs/gearing-model.md) for formulas, ranking, sharing, and persistence.
+
 ---
 
 ## Quick Start
@@ -73,7 +86,7 @@ Common scripts:
 
 ```bash
 pnpm typecheck   # Strict TypeScript checks (app + build config)
-pnpm test        # Run Vitest unit & integration suites (16 files / 233 tests)
+pnpm test        # Run Vitest unit & integration suites (27 files / 407 tests)
 pnpm build       # Build static production bundle into dist/
 pnpm preview     # Preview production build → http://localhost:4173/cycle-kit/
 ```
@@ -97,14 +110,15 @@ pnpm preview     # Preview production build → http://localhost:4173/cycle-kit/
 
 ```text
 src/
-├── routes/                  # TanStack Router file routes (Hub / Fitting Studio)
+├── routes/                  # TanStack Router file routes (Hub / Fitting Studio / Gearing)
 ├── tools/registry.ts        # Extensible multi-tool registry
 ├── features/
 │   ├── hub/                 # Hub homepage and live SVG preview
-│   └── fitting/
-│       ├── domain/          # Pure math engine (zero React / DOM dependencies)
-│       ├── store/           # Zustand store, undo/redo, ghost baseline & v1→v2 migration
-│       └── components/      # Control panel, layered SVG stage, KPI strip & toolbar
+│   ├── fitting/
+│   │   ├── domain/          # Pure math engine (zero React / DOM dependencies)
+│   │   ├── store/           # Zustand store, undo/redo, ghost baseline & v1→v2 migration
+│   │   └── components/      # Control panel, layered SVG stage, KPI strip & toolbar
+│   └── gearing/             # ETRTO/drivetrain domain, store, dual-view stage, matrix & views
 ├── components/              # AppShell layout & accessible Radix UI primitives
 ├── i18n/                    # Language detection, TypeScript types & en / zh-CN locales
 └── lib/                     # Utilities & offline SVG / 2x PNG export

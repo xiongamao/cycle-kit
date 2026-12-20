@@ -15,6 +15,7 @@ import {
   wheelSpec,
 } from '@/features/fitting/components/stage/stageGeometry'
 import { MiniBikePreview } from '@/features/hub/components/MiniBikePreview'
+import { MiniGearingPreview } from '@/features/hub/components/MiniGearingPreview'
 import i18n from '@/i18n'
 import { routeTree } from '@/routeTree.gen'
 import { TOOL_REGISTRY } from '@/tools/registry'
@@ -36,7 +37,7 @@ describe('HubPage', () => {
     await i18n.changeLanguage('zh-CN')
   })
 
-  it('renders the hero, featured Fitting Studio card and all planned tool cards', async () => {
+  it('renders the hero, both live tool cards and the two remaining planned tool cards', async () => {
     renderHub()
 
     expect(
@@ -46,13 +47,33 @@ describe('HubPage', () => {
     expect(screen.getByText('本地运算 · 零后端')).toBeInTheDocument()
 
     expect(screen.getByRole('heading', { level: 2, name: 'Fitting Studio' })).toBeInTheDocument()
-    const cta = screen.getByRole('link', { name: '进入工作台' })
-    expect(cta.getAttribute('href')).toMatch(/(#\/|\/)fitting$/)
-    expect(screen.getByText('LIVE MODEL')).toBeInTheDocument()
+    const fittingCta = screen.getByRole('link', { name: '进入工作台' })
+    expect(fittingCta.getAttribute('href')).toMatch(/(#\/|\/)fitting$/)
     expect(screen.getByText('STACK 521.8 · REACH 390.3')).toBeInTheDocument()
 
+    expect(screen.getByRole('heading', { level: 2, name: '齿比与速度' })).toBeInTheDocument()
+    const gearingCta = screen.getByRole('link', { name: '打开齿比工具' })
+    expect(gearingCta.getAttribute('href')).toMatch(/(#\/|\/)gearing$/)
+    const gearingCard = gearingCta.closest('article')
+    expect(gearingCard).not.toBeNull()
+    if (gearingCard) {
+      expect(
+        within(gearingCard).getByText(
+          i18n.t('featuredGearing.subtitle', { ns: 'hub' }),
+        ),
+      ).toBeInTheDocument()
+      expect(within(gearingCard).getByText('齿比范围')).toBeInTheDocument()
+      expect(within(gearingCard).getByText('自定义飞轮')).toBeInTheDocument()
+      expect(within(gearingCard).getByText('速度谱与曲线')).toBeInTheDocument()
+      expect(within(gearingCard).getByText('基准对比')).toBeInTheDocument()
+      expect(within(gearingCard).getByText('LIVE MODEL')).toBeInTheDocument()
+    }
+    expect(screen.getByText('455% 范围 · 11.5–52.3 km/h')).toBeInTheDocument()
+    expect(screen.getAllByText('LIVE MODEL').length).toBeGreaterThanOrEqual(2)
+
     const plannedTools = TOOL_REGISTRY.filter((tool) => tool.status === 'planned')
-    expect(plannedTools).toHaveLength(3)
+    expect(plannedTools.map((tool) => tool.id)).toEqual(['compare', 'tire-pressure'])
+    expect(plannedTools).toHaveLength(2)
     for (const tool of plannedTools) {
       const title = i18n.t(`tools.${tool.id}.title`, { ns: 'hub' })
       const heading = screen.getByRole('heading', { level: 3, name: title })
@@ -66,6 +87,9 @@ describe('HubPage', () => {
       expect(within(card).queryByRole('link')).toBeNull()
       expect(within(card).queryByRole('button')).toBeNull()
     }
+    expect(
+      screen.queryByRole('heading', { level: 3, name: '齿比与速度' }),
+    ).not.toBeInTheDocument()
 
     for (const principleTitle of [
       '毫米坐标精度',
@@ -76,6 +100,96 @@ describe('HubPage', () => {
       expect(screen.getByRole('heading', { level: 3, name: principleTitle })).toBeInTheDocument()
     }
     expect(document.title).toBe('Cycle Kit — 精密骑行工具箱')
+  })
+
+  it('uses responsive short mobile nav labels for the three header pills', async () => {
+    renderHub()
+    await screen.findByRole('heading', { level: 1, name: /把每一个毫米/ })
+
+    const nav = screen.getByRole('navigation', {
+      name: i18n.t('nav.ariaLabel', { ns: 'common' }),
+    })
+    const links = within(nav).getAllByRole('link')
+    expect(links).toHaveLength(3)
+    expect(links[0]).toHaveTextContent(i18n.t('nav.hub', { ns: 'common' }))
+    const gearingLink = within(nav).getByRole('link', {
+      name: i18n.t('tools.gearing.title', { ns: 'common' }),
+    })
+    const gearingSpans = [...gearingLink.querySelectorAll('span')]
+    expect(gearingSpans.map((span) => span.textContent)).toEqual([
+      i18n.t('tools.gearing.shortTitle', { ns: 'common' }),
+      i18n.t('tools.gearing.title', { ns: 'common' }),
+    ])
+    expect(gearingSpans[0].className).toContain('md:hidden')
+    expect(gearingSpans[1].className).toContain('hidden md:inline')
+
+    const home = screen.getByRole('link', {
+      name: i18n.t('brand.homeLabel', { ns: 'common' }),
+    })
+    expect(home.querySelector('[class*="min-[640px]:flex"]')).not.toBeNull()
+  })
+
+  it('renders MiniGearingPreview as a decorative SVG with finite coordinates, spectrum colors and unique useId defs', () => {
+    const { container } = render(
+      <>
+        <MiniGearingPreview />
+        <MiniGearingPreview />
+      </>,
+    )
+    const roots = [...container.querySelectorAll('[data-part="mini-gearing-preview"]')]
+    expect(roots).toHaveLength(2)
+    for (const root of roots) {
+      expect(root).toHaveAttribute('aria-hidden', 'true')
+      expect(within(root as HTMLElement).getByText('LIVE MODEL')).toBeInTheDocument()
+      expect(
+        within(root as HTMLElement).getByText('455% 范围 · 11.5–52.3 km/h'),
+      ).toBeInTheDocument()
+    }
+
+    const svgs = [...container.querySelectorAll('svg')]
+    expect(svgs).toHaveLength(2)
+    const haloIds: string[] = []
+    const gridIds: string[] = []
+    for (const svg of svgs) {
+      expect(svg).toHaveAttribute('viewBox', '0 0 560 360')
+      expect(svg.querySelector('pattern')).toHaveAttribute('width', '36')
+      expect(svg.querySelector('pattern')).toHaveAttribute('height', '36')
+      const defIds = [...svg.querySelectorAll('defs [id]')].map((node) => node.id)
+      expect(defIds.length).toBe(2)
+      for (const id of defIds) expect(id.startsWith('hub-gearing-preview-')).toBe(true)
+      haloIds.push(svg.querySelector('radialGradient')?.id ?? '')
+      gridIds.push(svg.querySelector('pattern')?.id ?? '')
+
+      const shapes = svg.querySelectorAll('line, circle, rect, polygon')
+      expect(shapes.length).toBeGreaterThan(40)
+      const numericAttributes = [
+        'x',
+        'y',
+        'x1',
+        'y1',
+        'x2',
+        'y2',
+        'cx',
+        'cy',
+        'r',
+        'width',
+        'height',
+      ]
+      for (const shape of shapes) {
+        for (const attribute of numericAttributes) {
+          if (!shape.hasAttribute(attribute)) continue
+          const raw = shape.getAttribute(attribute)
+          expect(Number.isFinite(Number(raw)), `${shape.tagName} ${attribute}=${raw}`).toBe(true)
+        }
+      }
+      expect(svg.querySelectorAll('[stroke="#338ced"]').length).toBeGreaterThanOrEqual(10)
+      expect(svg.querySelectorAll('[stroke="#e76624"]').length).toBeGreaterThanOrEqual(10)
+      expect(svg.querySelectorAll('[fill="#c9f56a"]').length).toBeGreaterThanOrEqual(20)
+    }
+    expect(new Set(haloIds).size).toBe(2)
+    expect(new Set(gridIds).size).toBe(2)
+    expect(haloIds.every(Boolean)).toBe(true)
+    expect(gridIds.every(Boolean)).toBe(true)
   })
 
   it('renders MiniBikePreview as a decorative SVG stage with finite coordinates', () => {
@@ -278,6 +392,20 @@ describe('HubPage', () => {
     expect(document.title).toBe('Cycle Kit — Fitting Studio')
   })
 
+  it('updates document.title when navigating from Hub to Gear Ratio & Speed', async () => {
+    renderHub()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /把每一个毫米/ }),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Cycle Kit — 精密骑行工具箱')
+
+    fireEvent.click(screen.getByRole('link', { name: '打开齿比工具' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /把每一档齿比/ }),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Cycle Kit — 齿比与速度')
+  })
+
   it('switches hub copy and document title cleanly between zh-CN and en', async () => {
     renderHub()
 
@@ -285,9 +413,12 @@ describe('HubPage', () => {
       await screen.findByRole('heading', { level: 1, name: /把每一个毫米/ }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '进入工作台' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '打开齿比工具' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '齿比与速度' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: '齿比与速度' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: '车架几何对比' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: '齿比与速度' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: '胎压计算器' })).toBeInTheDocument()
+    expect(screen.getByText('455% 范围 · 11.5–52.3 km/h')).toBeInTheDocument()
     expect(document.title).toBe('Cycle Kit — 精密骑行工具箱')
 
     await act(async () => {
@@ -300,9 +431,11 @@ describe('HubPage', () => {
     })
     expect(heading).toHaveTextContent(/Turn every millimetre into\s+a position you can see\./)
     expect(screen.getByRole('link', { name: 'Open Studio' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open gearing tool' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Gear Ratio & Speed' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: 'Frame Geometry Compare' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: 'Gear Ratio & Speed' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: 'Tire Pressure Calculator' })).toBeInTheDocument()
+    expect(screen.getByText('455% RANGE · 11.5–52.3 KM/H')).toBeInTheDocument()
     for (const principleTitle of [
       'Millimetre precision',
       'Shared frame presets',

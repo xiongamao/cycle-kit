@@ -31,13 +31,15 @@
   },
   "tools": {
     "fitting": {
-      "title": "Fitting Studio"
+      "title": "Fitting Studio",
+      "shortTitle": "Fit"
     },
     "compare": {
       "title": "Frame Geometry Compare"
     },
     "gearing": {
-      "title": "Gear Ratio & Speed"
+      "title": "Gear Ratio & Speed",
+      "shortTitle": "Gears"
     },
     "tire-pressure": {
       "title": "Tire Pressure Calculator"

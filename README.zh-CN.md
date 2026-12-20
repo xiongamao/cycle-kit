@@ -15,7 +15,7 @@
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 
-**[在线体验 Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[进入 Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)**
+**[在线体验 Live Demo](https://xiongamao.github.io/cycle-kit/)** · **[进入 Fitting Studio](https://xiongamao.github.io/cycle-kit/#/fitting)** · **[进入齿比与速度](https://xiongamao.github.io/cycle-kit/#/gearing)**
 
 </div>
 
@@ -35,7 +35,7 @@
 | :---: | --- | :---: | --- |
 | `01` | **Fitting Studio** | 已上线 | 纯物理车架几何建模、2D 骑手逆运动学（IK）姿态模拟、幽灵基准对比与工程图导出 |
 | `02` | **Frame Compare** | 规划中 | 多车架几何叠图与核心尺寸差异对照 |
-| `03` | **Gearing & Speed** | 规划中 | 齿比、踏频与巡航速度换算 |
+| `03` | **[齿比与速度](docs/gearing-model.md)** | 已上线 | ETRTO 轮组模型、1×/2×/3× 传动、自定义飞轮工具、双视图速度谱/曲线舞台、KPI 读数、交互式齿比矩阵与目标速度反查 |
 | `04` | **Tire Pressure** | 规划中 | 基于体重、胎宽与路况的胎压建议 |
 
 ---
@@ -55,6 +55,19 @@
 - **双语与本地持久化**
   完整支持 **简体中文 / English** 一键切换，所有配置与视图偏好自动保存在浏览器本地，无需账号或服务端。
 
+## 核心特性（Gearing & Speed · 齿比与速度）
+
+- **ETRTO 轮组与轮胎模型**
+  内置 7 种 BSD 规格（`700c`、`650b`、`26in`、`20-451`、`20-406`、`16-349`、`16-305`），按名义外径与周长推导，也支持实测周长覆盖；等效参考轮组让不同轮径的齿比可以直接对照。
+- **1× / 2× / 3× 传动与自定义飞轮**
+  内置 11 套整车预设、按速别分组的 37 套 7–14 速飞轮预设。自定义飞轮支持 1–15 速、逐片编辑、重复齿数保护、文本快贴与等比生成。
+- **深碳森林双视图舞台与交互矩阵**
+  动态高度速度谱支持线性与对数刻度，配合 1160×500 踏频曲线和三带检视条查看整套与单档读数。支持固定基准 B 对比、4 张实时 KPI 卡片与矩阵目标速度反查。
+- **分享链接、JSON 与自适应导出**
+  `?cfg=` 紧凑差异链接（`v: 1`）、`cycle-kit/gearing@1` JSON 导入导出、本地持久化，以及按 SVG `viewBox` 尺寸输出的 SVG / 2× PNG 舞台图。
+- **齿比与速度文档**
+  简洁与详情模式的操作流程见 [需求与交互设计](docs/gearing-prd.md)，计算公式、反查排序、分享编解码与持久化契约见 [齿比与轮组模型](docs/gearing-model.md)。
+
 ---
 
 ## 快速开始
@@ -73,7 +86,7 @@ pnpm dev
 
 ```bash
 pnpm typecheck   # TypeScript 严格类型检查（应用 + 构建配置）
-pnpm test        # 运行 Vitest 单元与集成测试（16 个测试文件 / 233 项用例）
+pnpm test        # 运行 Vitest 单元与集成测试（27 个测试文件 / 407 项用例）
 pnpm build       # 构建生产静态产物至 dist/
 pnpm preview     # 预览生产构建 → http://localhost:4173/cycle-kit/
 ```
@@ -97,14 +110,15 @@ pnpm preview     # 预览生产构建 → http://localhost:4173/cycle-kit/
 
 ```text
 src/
-├── routes/                  # TanStack Router 文件路由（Hub 首页 / Fitting Studio）
+├── routes/                  # TanStack Router 文件路由（Hub 首页 / Fitting Studio / Gearing）
 ├── tools/registry.ts        # 多工具注册表，便于持续扩展新工具
 ├── features/
 │   ├── hub/                 # 工具箱首页与实时矢量缩略图预览
-│   └── fitting/
-│       ├── domain/          # 纯数学计算引擎（零 React / DOM 依赖，支持独立复用）
-│       ├── store/           # Zustand 状态管理、撤销重做、基准对比与 v1→v2 迁移
-│       └── components/      # 控制面板、分层 SVG 舞台、KPI 读数与工具栏
+│   ├── fitting/
+│   │   ├── domain/          # 纯数学计算引擎（零 React / DOM 依赖，支持独立复用）
+│   │   ├── store/           # Zustand 状态管理、撤销重做、基准对比与 v1→v2 迁移
+│   │   └── components/      # 控制面板、分层 SVG 舞台、KPI 读数与工具栏
+│   └── gearing/             # ETRTO/传动领域层、store、双视图舞台、矩阵与页面视图
 ├── components/              # 通用布局（AppShell）与 Radix 无障碍基础组件
 ├── i18n/                    # 双语初始化、类型增强与 zh-CN / en 词典
 └── lib/                     # 通用工具与 SVG / 2x PNG 离线导出

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Cog, Gauge } from 'lucide-react'
+import { ArrowLeftRight, Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/Badge'
 import type { PlannedToolDefinition, PlannedToolId } from '@/tools/registry'
@@ -10,14 +10,6 @@ const CARD_META = {
       'tools.compare.tags.geometry',
       'tools.compare.tags.balance',
       'tools.compare.tags.compare',
-    ],
-  },
-  gearing: {
-    Icon: Cog,
-    tagKeys: [
-      'tools.gearing.tags.ratio',
-      'tools.gearing.tags.speed',
-      'tools.gearing.tags.cadence',
     ],
   },
   'tire-pressure': {
