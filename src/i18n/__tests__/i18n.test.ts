@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CONTROL_SECTIONS, FRAME_PRESETS } from '@/features/fitting/domain'
+import {
+  BIKE_GEARING_PRESETS,
+  CASSETTE_PRESETS,
+  REFERENCE_WHEEL_PRESETS,
+  RIM_STANDARDS,
+} from '@/features/gearing/domain'
 import i18n, {
   LANGUAGE_STORAGE_KEY,
   normalizeDetectedLanguage,
@@ -7,9 +13,11 @@ import i18n, {
 } from '../index'
 import commonEn from '../locales/en/common.json'
 import fittingEn from '../locales/en/fitting.json'
+import gearingEn from '../locales/en/gearing.json'
 import hubEn from '../locales/en/hub.json'
 import commonZh from '../locales/zh-CN/common.json'
 import fittingZh from '../locales/zh-CN/fitting.json'
+import gearingZh from '../locales/zh-CN/gearing.json'
 import hubZh from '../locales/zh-CN/hub.json'
 
 function flattenStrings(value: unknown, prefix = ''): Record<string, string> {
@@ -40,6 +48,7 @@ const LOCALES = {
   common: { zh: commonZh, en: commonEn },
   hub: { zh: hubZh, en: hubEn },
   fitting: { zh: fittingZh, en: fittingEn },
+  gearing: { zh: gearingZh, en: gearingEn },
 } as const
 
 for (const [namespace, locale] of Object.entries(LOCALES)) {
@@ -106,6 +115,76 @@ describe('fitting copy coverage', () => {
   })
 })
 
+describe('gearing copy coverage', () => {
+  it('covers every rim standard, bike preset, cassette preset and reference wheel in both locales', () => {
+    const locales = { 'zh-CN': gearingZh, en: gearingEn }
+
+    for (const [name, locale] of Object.entries(locales)) {
+      for (const rim of RIM_STANDARDS) {
+        expect(
+          typeof getEntry(locale.wheel.rims, rim.id),
+          `${name} rim ${rim.id}`,
+        ).toBe('string')
+        expect(
+          getEntry(locale.wheel.rims, rim.id)?.toString().trim().length,
+          `${name} rim ${rim.id}`,
+        ).toBeGreaterThan(0)
+      }
+
+      for (const preset of BIKE_GEARING_PRESETS) {
+        expect(
+          typeof getEntry(locale.presets.bike, `${preset.id}.name`),
+          `${name} bike preset ${preset.id} name`,
+        ).toBe('string')
+        expect(
+          typeof getEntry(locale.presets.bike, `${preset.id}.subtitle`),
+          `${name} bike preset ${preset.id} subtitle`,
+        ).toBe('string')
+        expect(
+          getEntry(locale.presets.bike, `${preset.id}.name`)?.toString().trim().length,
+          `${name} bike preset ${preset.id} name`,
+        ).toBeGreaterThan(0)
+        expect(
+          getEntry(locale.presets.bike, `${preset.id}.subtitle`)?.toString().trim().length,
+          `${name} bike preset ${preset.id} subtitle`,
+        ).toBeGreaterThan(0)
+      }
+
+      for (const preset of CASSETTE_PRESETS) {
+        expect(
+          typeof getEntry(locale.presets.cassettes, preset.id),
+          `${name} cassette preset ${preset.id}`,
+        ).toBe('string')
+        expect(
+          getEntry(locale.presets.cassettes, preset.id)?.toString().trim().length,
+          `${name} cassette preset ${preset.id}`,
+        ).toBeGreaterThan(0)
+      }
+
+      const referenceWheels = locale.presets.referenceWheels as Record<string, unknown>
+      for (const preset of REFERENCE_WHEEL_PRESETS) {
+        const label = referenceWheels[preset.id]
+        expect(typeof label, `${name} reference wheel ${preset.id}`).toBe('string')
+        expect(
+          typeof label === 'string' ? label.trim().length : 0,
+          `${name} reference wheel ${preset.id}`,
+        ).toBeGreaterThan(0)
+      }
+
+      for (const code of ['EMPTY', 'INVALID_TOKEN', 'OUT_OF_RANGE', 'TOO_MANY_COGS'] as const) {
+        expect(
+          typeof getEntry(locale.cassette.errors, code),
+          `${name} cassette error ${code}`,
+        ).toBe('string')
+        expect(
+          getEntry(locale.cassette.errors, code)?.toString().trim().length,
+          `${name} cassette error ${code}`,
+        ).toBeGreaterThan(0)
+      }
+    }
+  })
+})
+
 describe('i18n runtime', () => {
   it('normalizes detected language codes to supported locales', () => {
     expect(normalizeLanguage('zh')).toBe('zh-CN')
@@ -126,7 +205,7 @@ describe('i18n runtime', () => {
 
   it('syncs document lang and persists the language choice on change', async () => {
     expect(i18n.options.supportedLngs).toEqual(expect.arrayContaining(['zh-CN', 'en']))
-    expect(i18n.options.ns).toEqual(expect.arrayContaining(['common', 'hub', 'fitting']))
+    expect(i18n.options.ns).toEqual(expect.arrayContaining(['common', 'hub', 'fitting', 'gearing']))
     expect(i18n.options.defaultNS).toBe('common')
 
     await i18n.changeLanguage('en')

@@ -1,0 +1,214 @@
+{
+  "meta": {
+    "title": "Cycle Kit — 齿比计算器",
+    "description": "比较不同飞轮、牙盘与轮径组合下的齿比、发展距离、速度与踏频。"
+  },
+  "variants": {
+    "quick": "快速调整",
+    "detail": "详细参数",
+    "ariaLabel": "面板模式"
+  },
+  "panel": {
+    "ariaLabel": "齿比参数",
+    "eyebrow": "GEARING STUDIO",
+    "summary": "{{mode}} · {{speeds}} · {{wheel}}",
+    "tabsAriaLabel": "齿比参数分类",
+    "tabs": {
+      "drivetrain": "传动",
+      "wheel": "轮组",
+      "cadence": "踏频"
+    },
+    "sections": {
+      "drivetrain": {
+        "title": "传动系统",
+        "description": "选择单盘、双盘或三盘，并组合牙盘与飞轮齿数。"
+      },
+      "cassette": {
+        "title": "飞轮",
+        "description": "套用常见飞轮规格，或粘贴、逐片编辑与生成自定义齿数。"
+      },
+      "wheel": {
+        "title": "轮圈与轮胎",
+        "description": "按 ETRTO 规格计算外径与周长，也可切到实测周长。"
+      },
+      "referenceWheel": {
+        "title": "等效参考轮组",
+        "description": "把当前轮径折算到参考轮组，便于跨车型比较齿比。"
+      },
+      "cadence": {
+        "title": "踏频与速度",
+        "description": "设定目标踏频、舒适踏频区间与速度单位。"
+      },
+      "comfortBand": {
+        "title": "舒适踏频区间",
+        "description": "用于目标速度求解时优先匹配的踏频范围。"
+      },
+      "crossChain": {
+        "title": "交叉链提示",
+        "description": "在多盘系统中淡化外侧大飞轮与内侧小飞轮组合。"
+      }
+    }
+  },
+  "presets": {
+    "eyebrow": "PRESET LIBRARY",
+    "selectLabel": "整车预设",
+    "custom": "自定义",
+    "bike": {
+      "road-compact-2x": {
+        "name": "公路紧凑双盘",
+        "subtitle": "50/34 · 11–34 12 速 · 700×28c"
+      },
+      "road-race-2x": {
+        "name": "公路竞速双盘",
+        "subtitle": "52/36 · 11–30 12 速 · 700×28c"
+      },
+      "road-1x-13s": {
+        "name": "公路单盘 13 速",
+        "subtitle": "48 · 10–46 13 速 · 700×30c"
+      },
+      "aero-1x-14s": {
+        "name": "气动单盘 14 速",
+        "subtitle": "50 · 10–52 14 速 · 700×28c"
+      },
+      "gravel-1x": {
+        "name": "砾石单盘",
+        "subtitle": "42 · 10–45 12 速 · 700×40c"
+      },
+      "gravel-subcompact-2x": {
+        "name": "砾石超压缩双盘",
+        "subtitle": "46/30 · 11–36 11 速 · 650B×47c"
+      },
+      "mtb-1x-eagle": {
+        "name": "山地宽域单盘",
+        "subtitle": "32 · 10–52 12 速 · 29×2.25"
+      },
+      "touring-3x": {
+        "name": "旅行三盘",
+        "subtitle": "48/36/26 · 11–34 9 速 · 700×38c"
+      },
+      "folding-406-1x": {
+        "name": "小轮 406 单盘",
+        "subtitle": "53 · 11–28 10 速 · 20×406"
+      },
+      "folding-451-2x": {
+        "name": "小轮 451 双盘",
+        "subtitle": "53/39 · 11–28 11 速 · 20×451"
+      },
+      "brompton-349-1x": {
+        "name": "折叠 349 单盘",
+        "subtitle": "50 · 11–28 7 速 · 16×349"
+      }
+    },
+    "cassettes": {
+      "11-28-7s": "11–28 · 7 速",
+      "11-34-9s": "11–34 · 9 速",
+      "11-28-10s": "11–28 · 10 速",
+      "11-28-11s": "11–28 · 11 速",
+      "11-36-11s": "11–36 · 11 速",
+      "11-30-12s": "11–30 · 12 速",
+      "11-34-12s": "11–34 · 12 速",
+      "10-33-12s": "10–33 · 12 速",
+      "10-36-12s": "10–36 · 12 速",
+      "10-45-12s": "10–45 · 12 速",
+      "10-51-12s": "10–51 · 12 速",
+      "10-52-12s": "10–52 · 12 速",
+      "10-46-13s": "10–46 · 13 速",
+      "10-50-13s": "10–50 · 13 速",
+      "10-52-13s": "10–52 · 13 速",
+      "11-50-13s": "11–50 · 13 速",
+      "10-52-14s": "10–52 · 14 速"
+    },
+    "referenceWheels": {
+      "700x25c": "700×25c",
+      "700x28c": "700×28c（基准）",
+      "700x32c": "700×32c",
+      "700x40c": "700×40c",
+      "650bx47": "650B×47c",
+      "29x2.25": "29×2.25",
+      "20-406x35": "20×406（35c）"
+    }
+  },
+  "drivetrain": {
+    "modeLabel": "传动形式",
+    "modes": {
+      "1x": "1×",
+      "2x": "2×",
+      "3x": "3×"
+    },
+    "ringRoles": {
+      "single": "单盘片",
+      "outer": "外侧盘片",
+      "middle": "中间盘片",
+      "inner": "内侧盘片"
+    },
+    "chainringPresets": "牙盘预设",
+    "ringInputAria": "{{role}}齿数"
+  },
+  "cassette": {
+    "presetLabel": "飞轮预设",
+    "customOption": "自定义飞轮",
+    "customToggle": "自定义飞轮编辑",
+    "speedsShort": "{{count}}速",
+    "cogInputAria": "第 {{index}} 片飞轮齿数",
+    "removeCogAria": "移除第 {{index}} 片飞轮（{{teeth}}T）",
+    "addCog": "添加飞轮片",
+    "pasteLabel": "快速粘贴",
+    "pastePlaceholder": "10, 11, 12, ...",
+    "pasteApply": "应用",
+    "errors": {
+      "EMPTY": "请输入至少一个飞轮齿数。",
+      "INVALID_TOKEN": "齿数必须是整数，并用逗号、空格或斜杠分隔。",
+      "OUT_OF_RANGE": "飞轮齿数必须在 9–60T 之间。",
+      "TOO_MANY_COGS": "最多支持 15 片飞轮。"
+    },
+    "generator": {
+      "title": "几何齿比生成",
+      "speeds": "速别（1–15）",
+      "min": "最小齿（9–60T）",
+      "max": "最大齿（9–60T）",
+      "generate": "生成"
+    }
+  },
+  "wheel": {
+    "rimLabel": "轮圈规格",
+    "rims": {
+      "700c": "700C",
+      "650b": "650B",
+      "26in": "26 英寸",
+      "20-451": "20 英寸 451",
+      "20-406": "20 英寸 406",
+      "16-349": "16 英寸 349",
+      "16-305": "16 英寸 305"
+    },
+    "rimOption": "{{rim}} · {{bsd}} mm",
+    "tireWidth": "胎宽",
+    "tireWidthLabel": "胎宽（mm）",
+    "tireWidthChipAria": "{{width}} mm 胎宽",
+    "commonWidths": "常用胎宽",
+    "etrto": "ETRTO",
+    "outerDiameter": "外径",
+    "circumference": "周长",
+    "readout": "ETRTO {{etrto}} · 周长 = {{circumference}} mm",
+    "compactWheel": "{{rim}} × {{width}}mm",
+    "summaryTitle": "轮组数据",
+    "manualCircumference": "实测周长",
+    "manualCircumferenceLabel": "实测周长（mm）",
+    "referenceWheelLabel": "等效参考轮组"
+  },
+  "cadence": {
+    "target": "目标踏频",
+    "targetLabel": "目标踏频（rpm）",
+    "quickPillsLabel": "快捷踏频",
+    "comfortBand": "舒适踏频区间",
+    "min": "最低踏频",
+    "max": "最高踏频",
+    "minLabel": "舒适区间最低踏频（rpm）",
+    "maxLabel": "舒适区间最高踏频（rpm）",
+    "speedUnit": "速度单位",
+    "units": {
+      "kmh": "km/h",
+      "mph": "mph"
+    },
+    "dimCrossChain": "淡化交叉链档位"
+  }
+}

@@ -1,0 +1,214 @@
+{
+  "meta": {
+    "title": "Cycle Kit — Gearing Calculator",
+    "description": "Compare gear ratios, development, speed and cadence across cassettes, chainrings and wheel sizes."
+  },
+  "variants": {
+    "quick": "Quick setup",
+    "detail": "Detailed controls",
+    "ariaLabel": "Panel mode"
+  },
+  "panel": {
+    "ariaLabel": "Gearing parameters",
+    "eyebrow": "GEARING STUDIO",
+    "summary": "{{mode}} · {{speeds}} · {{wheel}}",
+    "tabsAriaLabel": "Gearing parameter categories",
+    "tabs": {
+      "drivetrain": "Drivetrain",
+      "wheel": "Wheel",
+      "cadence": "Cadence"
+    },
+    "sections": {
+      "drivetrain": {
+        "title": "Drivetrain",
+        "description": "Choose 1×, 2× or 3× and combine chainring and cassette tooth counts."
+      },
+      "cassette": {
+        "title": "Cassette",
+        "description": "Pick a common cassette, paste a list, edit cogs individually or generate a custom spread."
+      },
+      "wheel": {
+        "title": "Rim & tire",
+        "description": "Calculate diameter and circumference from ETRTO sizing, or switch to a measured circumference."
+      },
+      "referenceWheel": {
+        "title": "Equivalent reference wheel",
+        "description": "Normalise the current wheel size to a reference wheel for comparisons across bikes."
+      },
+      "cadence": {
+        "title": "Cadence & speed",
+        "description": "Set target cadence, the comfort cadence band and speed units."
+      },
+      "comfortBand": {
+        "title": "Comfort cadence band",
+        "description": "Target speed solving prefers gears that land inside this cadence range."
+      },
+      "crossChain": {
+        "title": "Cross-chain hints",
+        "description": "Dim the largest cassette cogs on the outer ring and the smallest cogs on the inner ring."
+      }
+    }
+  },
+  "presets": {
+    "eyebrow": "PRESET LIBRARY",
+    "selectLabel": "Bike preset",
+    "custom": "Custom",
+    "bike": {
+      "road-compact-2x": {
+        "name": "Road compact 2×",
+        "subtitle": "50/34 · 11–34 12-speed · 700×28c"
+      },
+      "road-race-2x": {
+        "name": "Road race 2×",
+        "subtitle": "52/36 · 11–30 12-speed · 700×28c"
+      },
+      "road-1x-13s": {
+        "name": "Road 1× 13-speed",
+        "subtitle": "48 · 10–46 13-speed · 700×30c"
+      },
+      "aero-1x-14s": {
+        "name": "Aero 1× 14-speed",
+        "subtitle": "50 · 10–52 14-speed · 700×28c"
+      },
+      "gravel-1x": {
+        "name": "Gravel 1×",
+        "subtitle": "42 · 10–45 12-speed · 700×40c"
+      },
+      "gravel-subcompact-2x": {
+        "name": "Gravel sub-compact 2×",
+        "subtitle": "46/30 · 11–36 11-speed · 650B×47c"
+      },
+      "mtb-1x-eagle": {
+        "name": "MTB wide-range 1×",
+        "subtitle": "32 · 10–52 12-speed · 29×2.25"
+      },
+      "touring-3x": {
+        "name": "Touring 3×",
+        "subtitle": "48/36/26 · 11–34 9-speed · 700×38c"
+      },
+      "folding-406-1x": {
+        "name": "20-inch 406 1×",
+        "subtitle": "53 · 11–28 10-speed · 20×406"
+      },
+      "folding-451-2x": {
+        "name": "20-inch 451 2×",
+        "subtitle": "53/39 · 11–28 11-speed · 20×451"
+      },
+      "brompton-349-1x": {
+        "name": "Folder 349 1×",
+        "subtitle": "50 · 11–28 7-speed · 16×349"
+      }
+    },
+    "cassettes": {
+      "11-28-7s": "11–28 · 7-speed",
+      "11-34-9s": "11–34 · 9-speed",
+      "11-28-10s": "11–28 · 10-speed",
+      "11-28-11s": "11–28 · 11-speed",
+      "11-36-11s": "11–36 · 11-speed",
+      "11-30-12s": "11–30 · 12-speed",
+      "11-34-12s": "11–34 · 12-speed",
+      "10-33-12s": "10–33 · 12-speed",
+      "10-36-12s": "10–36 · 12-speed",
+      "10-45-12s": "10–45 · 12-speed",
+      "10-51-12s": "10–51 · 12-speed",
+      "10-52-12s": "10–52 · 12-speed",
+      "10-46-13s": "10–46 · 13-speed",
+      "10-50-13s": "10–50 · 13-speed",
+      "10-52-13s": "10–52 · 13-speed",
+      "11-50-13s": "11–50 · 13-speed",
+      "10-52-14s": "10–52 · 14-speed"
+    },
+    "referenceWheels": {
+      "700x25c": "700×25c",
+      "700x28c": "700×28c (reference)",
+      "700x32c": "700×32c",
+      "700x40c": "700×40c",
+      "650bx47": "650B×47c",
+      "29x2.25": "29×2.25",
+      "20-406x35": "20×406 (35c)"
+    }
+  },
+  "drivetrain": {
+    "modeLabel": "Drivetrain layout",
+    "modes": {
+      "1x": "1×",
+      "2x": "2×",
+      "3x": "3×"
+    },
+    "ringRoles": {
+      "single": "Single ring",
+      "outer": "Outer ring",
+      "middle": "Middle ring",
+      "inner": "Inner ring"
+    },
+    "chainringPresets": "Chainring presets",
+    "ringInputAria": "{{role}} teeth"
+  },
+  "cassette": {
+    "presetLabel": "Cassette preset",
+    "customOption": "Custom cassette",
+    "customToggle": "Custom cassette editor",
+    "speedsShort": "{{count}}s",
+    "cogInputAria": "Cog {{index}} teeth",
+    "removeCogAria": "Remove cog {{index}} ({{teeth}}T)",
+    "addCog": "Add cog",
+    "pasteLabel": "Quick paste",
+    "pastePlaceholder": "10, 11, 12, ...",
+    "pasteApply": "Apply",
+    "errors": {
+      "EMPTY": "Enter at least one cog tooth count.",
+      "INVALID_TOKEN": "Teeth must be integers separated by commas, spaces or slashes.",
+      "OUT_OF_RANGE": "Cog teeth must stay between 9T and 60T.",
+      "TOO_MANY_COGS": "A cassette can have at most 15 cogs."
+    },
+    "generator": {
+      "title": "Geometric spread",
+      "speeds": "Speeds (1–15)",
+      "min": "Min (9–60T)",
+      "max": "Max (9–60T)",
+      "generate": "Generate"
+    }
+  },
+  "wheel": {
+    "rimLabel": "Rim standard",
+    "rims": {
+      "700c": "700C",
+      "650b": "650B",
+      "26in": "26 in",
+      "20-451": "20 in 451",
+      "20-406": "20 in 406",
+      "16-349": "16 in 349",
+      "16-305": "16 in 305"
+    },
+    "rimOption": "{{rim}} · {{bsd}} mm",
+    "tireWidth": "Tire width",
+    "tireWidthLabel": "Tire width (mm)",
+    "tireWidthChipAria": "{{width}} mm tire",
+    "commonWidths": "Common widths",
+    "etrto": "ETRTO",
+    "outerDiameter": "Outer diameter",
+    "circumference": "Circumference",
+    "readout": "ETRTO {{etrto}} · C = {{circumference}} mm",
+    "compactWheel": "{{rim}} × {{width}}mm",
+    "summaryTitle": "Wheel metrics",
+    "manualCircumference": "Measured circumference",
+    "manualCircumferenceLabel": "Measured circumference (mm)",
+    "referenceWheelLabel": "Equivalent reference wheel"
+  },
+  "cadence": {
+    "target": "Target cadence",
+    "targetLabel": "Target cadence (rpm)",
+    "quickPillsLabel": "Quick cadence",
+    "comfortBand": "Comfort cadence band",
+    "min": "Min cadence",
+    "max": "Max cadence",
+    "minLabel": "Minimum comfort cadence (rpm)",
+    "maxLabel": "Maximum comfort cadence (rpm)",
+    "speedUnit": "Speed unit",
+    "units": {
+      "kmh": "km/h",
+      "mph": "mph"
+    },
+    "dimCrossChain": "Dim cross-chain gears"
+  }
+}

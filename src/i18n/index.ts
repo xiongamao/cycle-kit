@@ -3,9 +3,11 @@ import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
 import commonEn from './locales/en/common.json'
 import fittingEn from './locales/en/fitting.json'
+import gearingEn from './locales/en/gearing.json'
 import hubEn from './locales/en/hub.json'
 import commonZh from './locales/zh-CN/common.json'
 import fittingZh from './locales/zh-CN/fitting.json'
+import gearingZh from './locales/zh-CN/gearing.json'
 import hubZh from './locales/zh-CN/hub.json'
 import './types'
 
@@ -14,11 +16,11 @@ export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
 export const DEFAULT_LANGUAGE: SupportedLanguage = 'zh-CN'
 export const LANGUAGE_STORAGE_KEY = 'cycle-kit-lang'
 
-export const NAMESPACES = ['common', 'hub', 'fitting'] as const
+export const NAMESPACES = ['common', 'hub', 'fitting', 'gearing'] as const
 
 export const resources = {
-  'zh-CN': { common: commonZh, hub: hubZh, fitting: fittingZh },
-  en: { common: commonEn, hub: hubEn, fitting: fittingEn },
+  'zh-CN': { common: commonZh, hub: hubZh, fitting: fittingZh, gearing: gearingZh },
+  en: { common: commonEn, hub: hubEn, fitting: fittingEn, gearing: gearingEn },
 } as const
 
 /**
