@@ -4,7 +4,7 @@
 
 ---
 
-## 1. 坐标系与单位约定
+## 1. 物理量与单位约定
 
 - 齿比领域层不依赖 React、DOM 或界面文案，可在测试与任意渲染端独立复用。
 - 全部长度与速度输入采用公制基准：
@@ -46,6 +46,7 @@
 - `CUSTOM_CIRCUMFERENCE_BOUNDS = { min: 900, max: 2600 }`（mm，取整后夹取）
 - `DEFAULT_REFERENCE_WHEEL = { rimId: '700c', tireWidthMm: 28, customCircumferenceMm: null }`
 - 参考轮组默认外径 `D = 622 + 2 × 28 = 678 mm`，周长 `C = π × 678 mm`。
+- `REFERENCE_WHEEL_PRESETS` 提供 7 个等效换算基准，分别为 `700x25c`、`700x28c`、`700x32c`、`700x40c`、`650bx47`、`29x2.25` 和 `20-406x35`。当前轮与参考轮分别调用 `resolveWheelMetrics`。
 
 ### 2.2 名义外径与自定义周长覆盖
 
@@ -92,17 +93,28 @@ isCustomCircumference = true
 - `sanitizeCogs(cogs)`：
   1. 过滤非有限数，取整并夹取到 `[9, 60]`；
   2. 去重并按升序排列（小飞轮在前，对应高速/重齿比）；
-  3. 超过 15 片时截断为 15 片；为空时回落到默认 12× `11-34`：`[11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34]`。
+  3. 超过 15 片时截断为 15 片，空序列回落到默认 12 速 `11-34` 组合 `[11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30, 34]`。
 - `parseCassetteText(input)`：支持逗号、空白、分号、斜杠分隔，要求整数 token；错误码优先顺序为 `EMPTY`、`INVALID_TOKEN`、`OUT_OF_RANGE`、`TOO_MANY_COGS`（去重后超过 15 片）。
 - `sanitizeCompareCadences(input, fallback?)`：
   1. 若 `input` 为数组：保留有限数值，取整并夹取到 `[40, 130] rpm`，按首次出现顺序去重（**不重新排序**，保留显式槽位顺序），最多保留前 2 个；
-  2. 空数组 `[]` 是合法值，表示不启用任何额外对比踏频；但非空数组若完全不含有限数值（如 `[null]`、`["bad"]`）不构成有效配置字段；
+  2. `[]` 表示关闭全部对比踏频。清洗函数会将 `[null]`、`["bad"]` 等无有限数值的数组清洗为 `[]`。JSON 导入与基准 B 恢复另有字段有效性检查，见第 7、8 节。
   3. 若 `input` 不是数组，则回落至 `fallback`（默认 `DEFAULT_GEARING_CONFIG.compareCadencesRpm = [60, 110]`）并按同一规则清洗；
-  4. `splitCompareCadenceSlots(cadences)` 直接按数组位置返回 `[slot0 ?? null, slot1 ?? null]`，不再使用 85 rpm 阈值启发式。
+  4. `splitCompareCadenceSlots(cadences)` 按清洗后的数组位置返回 `[slot0 ?? null, slot1 ?? null]`。槽位与 85 rpm 阈值无关，例如 `[110]` 对应 `[110, null]`，`[105, 65]` 保持原顺序。
+- `normalizeGearingConfig` 将主踏频和舒适区间端点分别夹取到 `[40, 130] rpm`，保留小数，端点逆序时交换。主踏频可落在舒适区间外。
 - 传动模式切换时的默认牙盘：`1x → [48]`、`2x → [50, 34]`、`3x → [48, 36, 26]`。
-- 内置预设：15 个 1×、9 个 2×、4 个 3× 牙盘预设；37 组 7s–14s 飞轮预设（覆盖 7/8/9/10/11/12/13/14 速，含全部常见 8s/9s/10s/11s/12s 选项，每项均为严格递增整数且齿数个数与速度数一致）；11 组完整整车预设（默认 `road-compact-2x` = 2× `50/34`、`11-34 12s`、`700×28c`）。
 
-### 3.3 几何飞轮生成算法（`generateGeometricCassette`）
+### 3.3 预设与匹配
+
+- `CHAINRING_PRESETS` 为 1×、2×、3× 分别提供 15、9、4 组牙盘。
+- `CASSETTE_PRESETS` 共 37 组，每组齿数严格递增。`CassettePresetSelect` 按 `cogs.length` 升序分组，组间插入分隔线。`matchCassettePresetId` 比对完整齿数序列。
+
+| 速别 | 7s | 8s | 9s | 10s | 11s | 12s | 13s | 14s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 预设数 | 1 | 3 | 4 | 6 | 7 | 11 | 4 | 1 |
+
+`BIKE_GEARING_PRESETS` 共 11 套，默认 `road-compact-2x` 使用 `50/34T`、`11–34T 12s` 与 `700×28c`。`matchBikePresetId` 比对传动模式、牙盘、飞轮和当前轮组（含实测滚周）。参考轮、踏频、速度单位和交叉链淡化选项独立于整车预设。
+
+### 3.4 几何飞轮生成算法（`generateGeometricCassette`）
 
 给定目标片数 `speeds` 与端点 `minCog` / `maxCog`：
 
@@ -170,7 +182,7 @@ rangePct = (maxRatio / minRatio - 1) × 100
 - `usableGearCount`：`!crossChain` 的可用档位数。
 - `min/maxRatio`、`min/maxDevelopmentM`、`min/maxGearInches`、`min/maxEquivalentRatio`：全档位极值。
 - `minSpeedKmh / maxSpeedKmh`、`minSpeedMph / maxSpeedMph`：舒适踏频区间速度包络（`min(speedMin) → max(speedMax)`）。
-- `maxAdjacentStepPct / avgAdjacentStepPct`：所有牙盘轨道内相邻飞轮档差的极值与均值（单飞轮或单档时为 0）。
+- `maxAdjacentStepPct / avgAdjacentStepPct`：各轨道相邻飞轮按加重方向（`stepPctToNextHarder`）统计的最大值与算术平均值。每对相邻档位计一次，单速时均为 0。
 - `easiestGear / hardestGear`：最小 / 最大发展距离对应档位（最小/最大齿比）。
 
 ### 4.4 交叉链规则（`isCrossChain`）
@@ -200,13 +212,13 @@ return false                       // 三盘中间盘永不标记
 
 ### 4.6 多踏频对比场景（`GearingResult.compareCadences`）
 
-- `GearingConfiguration.compareCadencesRpm` 保存 0–2 个额外参考踏频，默认 `[60, 110]`（与默认主踏频 `90 rpm` 组成 Climb `60` / Cruise `90` / Sprint `110` 三场景）。
+- `GearingConfiguration.compareCadencesRpm` 保存 0–2 个互不相同的 `40–130 rpm` 整数，默认 `[60, 110]`。主踏频默认 `90 rpm`，舒适区间默认 `80–100 rpm`。
 - 速度辅助函数：`speedAtCadenceKmh(developmentM, cadenceRpm) = developmentM × cadenceRpm × 0.06`。
 - `calculateGearing` 为每个**不等于主踏频 `config.cadenceRpm`** 的对比踏频生成 `GearingCadenceScenario`：
   - 若 `compareCadencesRpm` 中存在与主 `cadenceRpm` 相同的值，该场景在 `GearingResult.compareCadences` 中被去重过滤，避免在同一踏频重复绘制；
   - 每个场景包含 `{ cadenceRpm, minSpeedKmh, maxSpeedKmh, minSpeedMph, maxSpeedMph }`，其中速度极值由全档位最小/最大发展距离乘以该对比踏频得到（`km/h` 与 `km/h ÷ 1.609344`）；
   - 输出保持 `compareCadencesRpm` 的显式槽位顺序（不重新排序），最多 2 项；当 `compareCadencesRpm = []` 时输出空数组。
-- 舞台速度轴边界（`computeSpeedAxisBounds`）同时覆盖 `result.compareCadences` 的最小/最大速度，确保对比标记不会超出绘图区。统一颜色辅助函数 `compareCadenceColorFor(slotIndex)` 定义：槽位 0 为暖琥珀 `#f5b942`，其余（槽位 1）为天青 `#56d4ff`。`GearingControlPanel`、`GearingStage` 遥测条、`CurvesView` 与 `SpectrumView` 全部通过 `config.compareCadencesRpm.indexOf(scenario.cadenceRpm)` 使用同一槽位索引，因此即使只启用单个 `110 rpm`（索引 0）也在所有视图中一致显示为琥珀色。
+- `compareCadenceColorFor(slotIndex)` 为槽位 0、1 分别返回琥珀 `#f5b942`、天青 `#56d4ff`。面板直接使用槽位索引，舞台通过 `config.compareCadencesRpm.indexOf(scenario.cadenceRpm)` 找回配置中的位置。主踏频为 60 时，`[60, 110]` 仅绘制天青色的 110 场景。若配置改为 `[110]`，110 属于槽位 0，改用琥珀色。
 
 ---
 
@@ -258,7 +270,14 @@ sharedAxis = {
 }
 ```
 
-> 注意：KPI 卡片的“当前踏频速度跨度”展示的是 `config.cadenceRpm` 下的名义速度，其对比差值直接按两条结果的名义档位速度计算，而非舒适踏频包络极值。
+[MetricsStrip](../src/features/gearing/components/MetricsStrip.tsx) 的四张 KPI 卡片采用以下口径。所有差值均按 A 减 B 计算。
+
+| 卡片 | 主读数 | 可见 `Δ` |
+| --- | --- | --- |
+| 齿比范围 | `round(maxRatio / minRatio × 100)%` | `rangePct` 之差。两者各自减去的 100 个百分点在相减时抵消 |
+| 速度跨度 | 各自 `cadenceRpm` 下全档位名义速度范围，统一换算为 A 的单位 | 名义最高速度之差。`data-min-delta` 同时保留最低速度之差 |
+| 发展距离 | `minDevelopmentM` 到 `maxDevelopmentM` | 最大发展距离之差 |
+| 有效档位 | `effectiveGearCount / totalGears` | 有效档位数之差 |
 
 ---
 
@@ -294,14 +313,14 @@ sharedAxis = {
 - 含 `format` 且不等于 `cycle-kit/gearing@1` → `{ ok: false, errorCode: 'UNSUPPORTED_FORMAT' }`
 - 同时支持完整载荷 `{ format, configuration }` 与裸配置对象；若候选中不存在任何有效可识别字段 → `{ ok: false, errorCode: 'NO_VALID_PARAMETERS' }`
 - 合法时通过 `normalizeGearingConfig` 清洗（夹取边界、补齐牙盘、去重排序飞轮、清理轮组、规范踏频与对比踏频）并返回 `{ ok: true, configuration }`。
-- `compareCadencesRpm` 计入有效可识别字段：空数组 `[]` 有效，但非空且无任何有限数值的数组（如 `[null]`、`["bad"]`、`[NaN]`）不计为有效字段（仅含该字段时返回 `NO_VALID_PARAMETERS`）；旧版载荷省略该字段时会通过默认配置回填为 `[60, 110]`。
+- `compareCadencesRpm` 为 `[]` 或至少含一个有限数值的数组时，计为有效字段。仅含 `{"compareCadencesRpm":[null]}` 或 `{"compareCadencesRpm":["bad"]}` 的配置返回 `NO_VALID_PARAMETERS`。若另有有效字段，归一化会把这类数组清洗成 `[]`。旧版载荷缺省该字段时回填 `[60, 110]`。
 
 ### 7.2 紧凑查询参数 `?cfg=`（`v: 1` 差异编码）
 
 `encodeGearingToQuery(config)` 以 `DEFAULT_GEARING_CONFIG` 为基准生成紧凑 JSON：
 
 ```json
-{ "v": 1, "drivetrainMode": "1x", "chainrings": [48], "cogs": [10, 11, ...] }
+{ "v": 1, "drivetrainMode": "1x", "chainrings": [48], "compareCadencesRpm": [105, 65] }
 ```
 
 - 仅包含与默认值不同的标量字段；
@@ -310,6 +329,8 @@ sharedAxis = {
 - 解码旧版 `v: 1` 载荷时若缺少 `compareCadencesRpm`，自动回落默认 `[60, 110]`。
 
 `decodeGearingFromQuery(encoded)` 对 `base64url` 做严格校验与 UTF-8 解码，拒绝非法字符、长度异常、非法 UTF-8、非对象、`v !== 1` 或外来 `format`，否则在默认配置之上归一化还原完整 `GearingConfiguration`。
+
+查询载荷允许只有版本号。解码器提取白名单字段后直接归一化，因此 `{"v":1,"compareCadencesRpm":[null]}` 会还原为关闭对比的配置。`GearingPage` 成功加载时使用 `recordHistory: false`，失败时提示错误。两种情况下都以 `replace: true` 移除 `cfg`，详情模式保留 `view=detail`。
 
 ---
 
@@ -348,12 +369,52 @@ Store 使用 Zustand `persist` 中间件，持久化键固定为 **`cycle-kit-ge
   - 覆盖 `applyBikePreset`、`setDrivetrainMode`、`setChainrings`、`setChainringAt`、`applyCassettePreset`、`setCogs`、`addCog`、`removeCogAt`、`updateCogAt`（重复齿数时为无操作，不缩减片数）、`generateCassette`、`loadConfiguration`、`undo`、`redo`、`reset` 与 `cancelBatch`。
 - 仅修改 `wheel`、`referenceWheel`、`cadence*`（含 `compareCadencesRpm`）、`speedUnit` 或 `dimCrossChain` 时，`selectedGearId` 保持不变。
 - 对比踏频操作 `setCompareCadences`、`toggleCompareCadence`、`setCompareCadenceSlot` 均纳入撤销/重做历史；`applyBikePreset` 会保留现有 `compareCadencesRpm`；持久化 `partialize` 将 `compareCadencesRpm` 作为 `configuration` 字段一并写入 `cycle-kit-gearing-v1`。
-- `setCompareCadenceSlot(slotIndex: 0 | 1, rpm | null)`：`rpm = null` 时移除该槽位（若存在）；`rpm` 为有限值时取整夹取到 `[40, 130]`，若该值已存在于另一槽位则作为**无操作**拒绝（不改动槽位、不记历史，输入框回退到保留值），否则按显式槽位顺序写入而不重新排序；空数组启用槽位 0（例如 95）得到 `[95]` 且保持槽位 0。
+- `setCompareCadenceSlot(slotIndex: 0 | 1, rpm | null)` 按位置编辑。有限数值先取整并夹取到 `[40, 130]`，若与另一槽重复则保留原配置、跳过历史记录，数字框回退到原值。传入 `null` 删除该槽，后续值前移。例如从 `[60, 110]` 删除首槽得到 `[110]`。空数组写入任一槽均得到单元素数组。
+- `pinBaseline` 深拷贝当前配置，并保存预设标识和固定时间。`clearBaseline` 清除快照。固定与清除独立于配置历史栈，重置当前配置时仍保留基准 B。
 
 ---
 
-## 9. 舞台与导出约定（摘要）
+## 9. 舞台、检视条与导出约定
 
-- 深度碳森林双视图舞台采用动态高度 `viewBox="0 0 1160 ${stageHeight}"`：`SpectrumView` 按牙盘轨道绘制舒适踏频速度带、当前踏频节点、错行齿数标签与激活档位的对比踏频标记（无悬浮文字，使用顶部速度轴垂线、轴基线圆点与水平虚线茎连接空心标记），高度按 `computeSpectrumHeight(trackCount, baselineTrackCount)` 紧凑计算（1×/2×/3× 与基准 B 独立计算，最小 240）；`CurvesView` 使用固定分析高度 `500`（`1160 × 500`），在踏频 `40–130 rpm` 与速度 `0..maxSpeed` 平面绘制各档射线、基准 B 速度包络与对比踏频虚线光标/交点，顶部活跃踏频胶囊单行水平打包并保持高于数据区（偏移时用短引导线连回原始光标 X）。所有装饰层（速度带/文字）`pointer-events: none`，交互命中由上层紧凑节点圆负责；键盘焦点与指针 hover 独立显示。
-- 轨道配色：外侧盘片钴蓝 `#338ced`，中间盘片青柠 `#c9f56a`，内侧盘片陶土橙 `#e76624`，单盘复用钴蓝，基准 B 使用雾石板 `#93a89f`。
-- `exportPngFile` / `exportSvgFile` 解析目标 SVG 的 `viewBox`（有效正宽高时采用其宽高，否则回落 `1160 × 820`）作为导出尺寸、背景 `<rect>` 与 2× PNG 画布尺寸，同时保留 `data-export-exclude` / `data-export-only` 清理与内嵌字体样式。
+### 9.1 档位速度谱（`SpectrumView`）
+
+[stageLayout.ts](../src/features/gearing/components/stage/stageLayout.ts) 以 `1160` 为 SVG 宽度。设 A 有 `n` 条牙盘轨道、B 有 `b` 条（未固定时 `b = 0`），`computeSpectrumHeight(n, b)` 取 `computeSpectrumLayout` 返回的 `stageHeight`。
+
+```text
+rowHeight          = 118 (n = 1), 112 (n = 2), 104 (n = 3)
+baselineGap        = b > 0 ? 18 : 0
+baselineBandHeight = b > 0 ? max(96, 34 × b + 38) : 0
+stageHeight        = max(240, 82 + n × rowHeight + baselineGap + baselineBandHeight + 38)
+```
+
+无基准时 1×、2×、3× 的高度依次为 `240`、`344`、`432`。固定 B 后按其轨道数另计间距与基准带。例如 2× 对 2× 的高度为 `468`。
+
+- `computeSpeedAxisBounds` 汇集 A、B 的舒适区间、目标踏频节点、参考踏频极值和共享速度边界。线性与对数刻度均使用当前方案的速度单位。
+- `trackColorFor` 为单盘及外盘分配钴蓝 `#338ced`，中盘青柠 `#c9f56a`，内盘陶土橙 `#e76624`。基准 B 使用雾石板色 `#93a89f`。
+- 每条轨道显示舒适速度带、目标速度节点和错行齿数标签。标记按悬停、图内键盘焦点、锁定的顺序取激活档。参考踏频交点以水平虚线连接到当前节点上方，再由垂直虚线对齐顶部速度轴。装饰层跳过指针命中，透明命中圆按相邻节点间距调整半径。
+
+### 9.2 踏频–速度曲线（`CurvesView`）
+
+`viewBox="0 0 1160 500"`。`computeCurveGeometry` 以 `40–130 rpm` 为横轴，纵轴从零起，取 A 与 B 的最大发展距离在 130 rpm 下的速度再乘 `1.04` 作为上限。B 的最小、最大发展距离对应两条边界射线，围成基准包络。
+
+目标与参考踏频标尺穿过档位射线。顶部胶囊按标尺横坐标排序，尺寸 `98 × 30`、最小间距 `8`，下沿位于绘图区上方 `8` 个 SVG 单位。先从左向右拉开间距，再从右向左消除越界。胶囊始终单行，中心偏离标尺超过 `2` 个单位时绘制引导线。透明加宽线段负责射线命中。
+
+### 9.3 三带检视条（`GearingStage`）
+
+[GearingStage](../src/features/gearing/components/GearingStage.tsx) 从当前结果解析 `hoveredGearId` 和 `selectedGearId`。有效悬停档与锁定档不同时显示 `hovered`，否则优先显示有效锁定档 `locked`，两者皆空时显示 `summary`。悬停结束后自动恢复锁定档或整套汇总。
+
+`gear-inspector` 使用 `@container grid content-start items-start`，下列断点以检视条内容宽度为准。
+
+| 区域 | 内容与布局 |
+| --- | --- |
+| `data-band="header"` | 范围胶囊最小宽度 `8.5ch`，显示传动规格或单档齿数。中列为单行状态。若当前结果含交叉链档位，则始终分配右侧提示位，普通档和汇总状态使用 `invisible` 与 `aria-hidden` |
+| `data-band="speed"` | 目标与参考场景按踏频升序显示。1、2 个场景分别占 1、2 列，3 个场景在 `30rem` 以下堆叠，达到 `30rem` 后排为 3 列。达到 `48rem` 后速度标签与胶囊同行，胶囊内部改为横排 |
+| `data-band="metrics"` | `dl` 固定渲染齿比、发展距离、齿轮英寸、等效齿比、舒适区间、相邻档差六格。默认 2 列，达到 `30rem` 后 3 列，达到 `62rem` 后 6 列。标签和值各占一行 |
+
+汇总态速度取每个踏频下的全档位极值，舒适区间取整套速度包络，档差取最大值与均值。单档态速度取该档在各踏频下的值，档差按 `+加重 · -减轻` 展示，缺失的一侧保留 `—`。三带独立排布，切换档位只更新槽内内容与样式。固定配置和宽度时，检视条高度、各带及下方矩阵的纵向位置变化应为 `0px`。
+
+### 9.4 图像导出
+
+[exportImage.ts](../src/lib/exportImage.ts) 中的 `exportSvgFile` / `exportPngFile` 读取目标 SVG 的 `viewBox`，有效宽高决定导出尺寸与背景矩形，解析失败时回落 `1160 × 820`。导出副本移除 `data-export-exclude="true"` 元素、显示 `data-export-only="true"` 元素并内嵌字体样式。PNG 默认按 2 倍尺寸栅格化，例如 `1160 × 500` 的曲线图输出 `2320 × 1000` 像素。检视条、KPI 与矩阵位于 SVG 外。
+
+页面模式、交互流程与布局验收条件见 [齿比与速度工具需求与交互设计文档](./gearing-prd.md)。

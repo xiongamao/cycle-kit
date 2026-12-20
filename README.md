@@ -60,13 +60,13 @@ Many bike geometry tools treat `Stack` and `Reach` as independent sliders, which
 - **ETRTO Wheel & Tire Model**
   Seven BSD standards (`700c`, `650b`, `26in`, `20-451`, `20-406`, `16-349`, `16-305`) with nominal outer diameter and circumference plus a measured-circumference override. Full reference wheel normalization lets you compare across wheel sizes.
 - **1× / 2× / 3× Drivetrain & Custom Cassettes**
-  11 complete bike presets, 7–14-speed presets, 1–15-speed custom cassettes, per-cog editing with duplicate protection, quick text paste, and a geometric monotone integer cassette generator.
+  11 bike presets, 37 cassette presets grouped by speed (7–14), and custom 1–15-speed cassettes with per-cog editing, duplicate protection, quick paste, and geometric spacing.
 - **Dual-View Deep-Carbon Stage & Interactive Matrix**
-  A 1160×540 Spectrum/Curves stage with Linear/Log speed axes, Baseline B comparison, hover/click/keyboard gear inspection, 4 live KPI cards, and an interactive gear matrix with in-band/out-of-band target-speed lookup.
+  A variable-height speed spectrum with linear and log scales, a 1160×500 cadence chart, and a three-band inspector for setup and single-gear readings. Compare against Baseline B, check four live KPI cards, or find a gear for a target speed in the matrix.
 - **Share Links, JSON & ViewBox-Aware Exports**
   Compact `?cfg=` links (`v: 1` diff), `cycle-kit/gearing@1` JSON import/export, local persistence, plus SVG and 2× PNG stage exports sized from each SVG `viewBox`.
-- **Model Specification**
-  See [docs/gearing-model.md](docs/gearing-model.md) for the complete ETRTO, drivetrain, physics, target-speed ranking, share codec and persistence contract.
+- **Gearing Documentation**
+  See the [product and interaction specification](docs/gearing-prd.md) for Quick and Detail workflows and the [gearing model](docs/gearing-model.md) for formulas, ranking, sharing, and persistence.
 
 ---
 
