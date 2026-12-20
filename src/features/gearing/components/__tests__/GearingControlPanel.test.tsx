@@ -63,6 +63,34 @@ describe('GearingControlPanel', () => {
     await i18n.changeLanguage('zh-CN')
   })
 
+  it('centers tab triggers and renders native select scrolling without scroll buttons', async () => {
+    render(<GearingControlPanel variant="detail" />)
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs).toHaveLength(3)
+    for (const tab of tabs) {
+      expect(tab).toHaveClass('justify-center')
+    }
+
+    const trigger = screen.getByRole('combobox', { name: g('cassette.presetLabel') })
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    })
+    await screen.findByRole('option', { name: /11–32 · 8 速/ })
+    const viewport = document.querySelector('[data-radix-select-viewport]') as HTMLElement | null
+    expect(viewport).not.toBeNull()
+    expect(viewport).toHaveClass(
+      'max-h-[min(22rem,var(--radix-select-content-available-height))]',
+      'overflow-y-auto',
+      'p-1.5',
+    )
+    const scrollButtons = [
+      ...document.querySelectorAll('[data-radix-popper-content-wrapper] [aria-hidden="true"]'),
+    ].filter((element) => (element as HTMLElement).style.flexShrink === '0')
+    expect(scrollButtons).toHaveLength(0)
+  })
+
   it('renders the quick header, summary pill and bike preset select while preserving cadence preferences', async () => {
     act(() => {
       useGearingStore.getState().setCadence(95)
