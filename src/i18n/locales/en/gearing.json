@@ -291,13 +291,21 @@
       "crossChain": "Cross-chain",
       "ratio": "Ratio",
       "rollout": "Rollout",
+      "development": "Development",
       "gearInches": "Gear inches",
       "equivalentRatio": "Equiv. ratio",
       "speed": "Speed",
       "band": "Band",
       "adjacentStep": "Adjacent step",
       "stepHarder": "Harder +{{value}}%",
-      "stepEasier": "Easier -{{value}}%"
+      "stepEasier": "Easier -{{value}}%",
+      "step": "Adjacent step",
+      "stepSummary": "Max {{max}}% · Avg {{avg}}%",
+      "modes": {
+        "summary": "Setup summary · Hover or click any gear",
+        "hovered": "Hovering · Click to lock",
+        "locked": "Locked · Click again to unlock"
+      }
     },
     "compareCallout": "{{cadence}}r·{{speed}}",
     "compareCadences": "Compare cadences"

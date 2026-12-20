@@ -16,7 +16,7 @@ import {
 } from '@/features/gearing/store/useGearingStore'
 import i18n from '@/i18n'
 import { exportSvgFile } from '@/lib/exportImage'
-import { GearingStage, pickPreviewGear } from '../GearingStage'
+import { GearingStage } from '../GearingStage'
 import { compareCadenceColorFor, trackColorFor } from '../stage/stageLayout'
 
 function resetStore() {
@@ -200,39 +200,61 @@ describe('GearingStage', () => {
     if (!gear) return
     expect(gear.getAttribute('aria-label')).toContain('50×11T')
     expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
+    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
     expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
       'data-inspector-mode',
-      'preview',
+      'summary',
     )
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '2x·12s',
+    )
 
     fireEvent.mouseEnter(gear)
     expect(useGearingStore.getState().hoveredGearId).toBe('0-0')
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'hovered',
+    )
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '50×11T',
+    )
     expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain('4.55')
     const speedStat = container.querySelector('[data-stat="speed"]')?.textContent ?? ''
-    expect(speedStat).toContain('60 rpm · 34.9 km/h')
-    expect(speedStat).toContain('90 rpm · 52.3 km/h')
-    expect(speedStat).toContain('110 rpm · 63.9 km/h')
+    expect(speedStat).toContain('60 rpm')
+    expect(speedStat).toContain('34.9 km/h')
+    expect(speedStat).toContain('90 rpm')
+    expect(speedStat).toContain('52.3 km/h')
+    expect(speedStat).toContain('110 rpm')
+    expect(speedStat).toContain('63.9 km/h')
     expect(container.querySelector('[data-part="gear-halo"]')).not.toBeNull()
 
     fireEvent.mouseLeave(gear)
     expect(useGearingStore.getState().hoveredGearId).toBeNull()
-    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
     expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
       'data-inspector-mode',
-      'preview',
+      'summary',
     )
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '2x·12s',
+    )
 
     fireEvent.click(gear)
     expect(useGearingStore.getState().selectedGearId).toBe('0-0')
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'locked',
+    )
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '50×11T',
+    )
     expect(gear.getAttribute('aria-pressed')).toBe('true')
 
     fireEvent.click(gear)
     expect(useGearingStore.getState().selectedGearId).toBeNull()
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'summary',
+    )
 
     const keyboardGear = container.querySelector(
       '[data-layer="spectrum-gear"][data-gear-id="1-0"]',
@@ -244,11 +266,219 @@ describe('GearingStage', () => {
     expect(keyboardGear.querySelector('[data-part="gear-focus-ring"]')).not.toBeNull()
     fireEvent.keyDown(keyboardGear, { key: 'Enter' })
     expect(useGearingStore.getState().selectedGearId).toBe('1-0')
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'locked',
+    )
     fireEvent.keyDown(keyboardGear, { key: 'Escape' })
     expect(useGearingStore.getState().selectedGearId).toBeNull()
+    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
+      'data-inspector-mode',
+      'summary',
+    )
     fireEvent.blur(keyboardGear)
     expect(useGearingStore.getState().hoveredGearId).toBeNull()
     expect(keyboardGear.querySelector('[data-part="gear-focus-ring"]')).toBeNull()
+  })
+
+  it('renders a three-band summary inspector with setup aggregates when idle', () => {
+    const result = makeResult()
+    const { container } = render(<GearingStage result={result} />)
+    const inspector = container.querySelector('[data-part="gear-inspector"]') as HTMLElement | null
+    expect(inspector).not.toBeNull()
+    if (!inspector) return
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'summary')
+    expect(inspector).toHaveClass(
+      '@container',
+      'grid',
+      'min-w-0',
+      'content-start',
+      'items-start',
+      'gap-2.5',
+    )
+    expect(inspector).not.toHaveClass('justify-center')
+    expect(container.querySelector('[data-part="inspector-height-sizer"]')).toBeNull()
+    expect(inspector.children).toHaveLength(3)
+    expect([...inspector.children].map((child) => child.getAttribute('data-band'))).toEqual([
+      'header',
+      'speed',
+      'metrics',
+    ])
+
+    const header = inspector.querySelector('[data-band="header"]') as HTMLElement
+    expect(header).toHaveClass(
+      'grid',
+      'min-w-0',
+      'grid-cols-[max-content_minmax(0,1fr)_max-content]',
+      'items-center',
+      'gap-2',
+    )
+    const scopePill = header.querySelector('[data-part="inspector-scope-pill"]') as HTMLElement
+    expect(scopePill).toHaveTextContent('2x·12s')
+    expect(scopePill).toHaveClass(
+      'h-7',
+      'min-w-[8.5ch]',
+      'justify-center',
+      'whitespace-nowrap',
+      'tabular-nums',
+      'font-mono',
+      'text-[13px]',
+      'font-bold',
+      'rounded-full',
+      'border',
+      'border-stage-muted/35',
+      'bg-stage-raised/80',
+      'text-stage-ink',
+    )
+    const modeLabel = header.querySelector('[data-part="inspector-mode-label"]') as HTMLElement
+    expect(modeLabel).toHaveTextContent(g('stage.inspector.modes.summary'))
+    expect(modeLabel).toHaveAttribute('title', g('stage.inspector.modes.summary'))
+    expect(modeLabel).toHaveClass('min-w-0', 'truncate', 'font-mono', 'text-xs', 'leading-7')
+
+    const speedBand = inspector.querySelector('[data-band="speed"]') as HTMLElement
+    expect(speedBand).toHaveAttribute('data-stat', 'speed')
+    expect(speedBand).toHaveClass(
+      'grid',
+      'min-w-0',
+      'grid-cols-1',
+      '@min-[48rem]:grid-cols-[max-content_minmax(0,1fr)]',
+      '@min-[48rem]:items-center',
+      '@min-[48rem]:gap-2.5',
+    )
+    expect(speedBand.querySelector('[data-part="inspector-speed-label"]')?.textContent).toBe(
+      g('stage.inspector.speed'),
+    )
+    const speedPills = [
+      ...speedBand.querySelectorAll('[data-part="inspector-speed-pill"]'),
+    ] as HTMLElement[]
+    expect(speedPills).toHaveLength(3)
+    expect(speedPills.map((pill) => pill.getAttribute('data-cadence'))).toEqual(['60', '90', '110'])
+    expect(speedPills.map((pill) => pill.getAttribute('data-cadence-role'))).toEqual([
+      'compare',
+      'target',
+      'compare',
+    ])
+    expect(speedPills.map((pill) => pill.getAttribute('data-compare-slot'))).toEqual([
+      '0',
+      null,
+      '1',
+    ])
+    expect(speedPills[0].parentElement).toHaveClass(
+      'grid',
+      'grid-cols-1',
+      '@min-[30rem]:grid-cols-3',
+    )
+    for (const pill of speedPills) {
+      expect(pill).toHaveClass(
+        'flex',
+        'min-w-0',
+        'overflow-hidden',
+        'flex-col',
+        'items-start',
+        'justify-center',
+        'gap-0.5',
+        'rounded-xl',
+        'border',
+        'px-2.5',
+        'py-1.5',
+        '@min-[48rem]:h-8',
+        '@min-[48rem]:flex-row',
+        '@min-[48rem]:items-center',
+        '@min-[48rem]:justify-between',
+        '@min-[48rem]:gap-2',
+        '@min-[48rem]:px-3',
+        '@min-[48rem]:py-0',
+      )
+    }
+    const compare60 = result.compareCadences.find((scenario) => scenario.cadenceRpm === 60)
+    const compare110 = result.compareCadences.find((scenario) => scenario.cadenceRpm === 110)
+    expect(compare60).toBeDefined()
+    expect(compare110).toBeDefined()
+    expect(
+      speedPills[0].querySelector('[data-part="inspector-speed-value"]')?.textContent,
+    ).toBe(`${compare60?.minSpeedKmh.toFixed(1)}–${compare60?.maxSpeedKmh.toFixed(1)} km/h`)
+    const targetSummaryValue = speedPills[1].querySelector(
+      '[data-part="inspector-speed-value"]',
+    ) as HTMLElement | null
+    expect(targetSummaryValue).not.toBeNull()
+    expect(targetSummaryValue?.textContent).toBe('11.5–52.3 km/h')
+    expect(targetSummaryValue).toHaveAttribute('title', '11.5–52.3 km/h')
+    expect(targetSummaryValue).toHaveClass('min-w-0', 'max-w-full', 'truncate')
+    expect(
+      speedPills[2].querySelector('[data-part="inspector-speed-value"]')?.textContent,
+    ).toBe(`${compare110?.minSpeedKmh.toFixed(1)}–${compare110?.maxSpeedKmh.toFixed(1)} km/h`)
+
+    const metricsBand = inspector.querySelector('[data-band="metrics"]') as HTMLElement
+    expect(metricsBand.tagName).toBe('DL')
+    expect(metricsBand).toHaveClass(
+      'grid',
+      'min-w-0',
+      'grid-cols-2',
+      'gap-1.5',
+      '@min-[30rem]:grid-cols-3',
+      '@min-[62rem]:grid-cols-6',
+    )
+    const metricCells = [...metricsBand.querySelectorAll('[data-stat]')] as HTMLElement[]
+    expect(metricCells.map((cell) => cell.getAttribute('data-stat'))).toEqual([
+      'ratio',
+      'development',
+      'gearInches',
+      'equivalentRatio',
+      'band',
+      'step',
+    ])
+    for (const cell of metricCells) {
+      expect(cell).toHaveClass(
+        'flex',
+        'min-w-0',
+        'flex-col',
+        'gap-0.5',
+        'rounded-lg',
+        'border',
+        'border-stage-muted/15',
+        'bg-stage-raised/55',
+        'px-2.5',
+        'py-1.5',
+      )
+      expect(cell.querySelector('dt span:last-child')).toHaveClass('truncate')
+      expect(cell.querySelector('dd')).toHaveClass(
+        'min-w-0',
+        'truncate',
+        'tabular-nums',
+        'font-mono',
+        'text-[13px]',
+        'font-semibold',
+        'leading-5',
+        'text-stage-ink',
+      )
+    }
+    const summary = result.summary
+    const metricValue = (stat: string) =>
+      metricsBand.querySelector(`[data-stat="${stat}"] dd`)?.textContent
+    expect(metricValue('ratio')).toBe(
+      `${summary.minRatio.toFixed(2)}–${summary.maxRatio.toFixed(2)}`,
+    )
+    expect(metricValue('development')).toBe(
+      `${summary.minDevelopmentM.toFixed(2)}–${summary.maxDevelopmentM.toFixed(2)} m`,
+    )
+    expect(metricValue('gearInches')).toBe(
+      `${summary.minGearInches.toFixed(1)}–${summary.maxGearInches.toFixed(1)}"`,
+    )
+    expect(metricValue('equivalentRatio')).toBe(
+      `${summary.minEquivalentRatio.toFixed(2)}–${summary.maxEquivalentRatio.toFixed(2)}`,
+    )
+    expect(metricValue('band')).toBe(
+      `${summary.easiestGear.speedMinKmh.toFixed(1)}–${summary.hardestGear.speedMaxKmh.toFixed(1)} km/h`,
+    )
+    expect(metricValue('step')).toBe(
+      g('stage.inspector.stepSummary', {
+        max: summary.maxAdjacentStepPct.toFixed(1),
+        avg: summary.avgAdjacentStepPct.toFixed(1),
+      }),
+    )
+    expect(metricsBand.querySelector('[data-stat="step"] dd')?.getAttribute('aria-label')).toBeNull()
+    expect(metricsBand.textContent).toContain(g('stage.inspector.development'))
+    expect(metricsBand.textContent).toContain(g('stage.inspector.step'))
   })
 
   it('renders color-coded speed pills and a track-tinted gear badge in the inspector', () => {
@@ -265,7 +495,9 @@ describe('GearingStage', () => {
     if (!gear) return
     fireEvent.mouseEnter(gear)
 
-    const inspectorGear = container.querySelector('[data-part="inspector-gear"]') as HTMLElement | null
+    const inspectorGear = container.querySelector(
+      '[data-part="inspector-scope-pill"]',
+    ) as HTMLElement | null
     expect(inspectorGear).not.toBeNull()
     if (!inspectorGear) return
     const outerRingColor = trackColorFor(result.config.drivetrainMode, result.gears[0].ringIndex)
@@ -289,11 +521,17 @@ describe('GearingStage', () => {
       'compare',
     ])
     expect(pills.map((pill) => pill.getAttribute('data-compare-slot'))).toEqual(['0', null, '1'])
-    expect(pills.map((pill) => pill.textContent)).toEqual([
-      '60 rpm · 34.9 km/h',
-      '90 rpm · 52.3 km/h',
-      '110 rpm · 63.9 km/h',
-    ])
+    expect(
+      pills.map(
+        (pill) =>
+          pill.querySelector('[data-part="inspector-speed-cadence"]')?.textContent?.trim(),
+      ),
+    ).toEqual(['60 rpm', '90 rpm', '110 rpm'])
+    expect(
+      pills.map(
+        (pill) => pill.querySelector('[data-part="inspector-speed-value"]')?.textContent?.trim(),
+      ),
+    ).toEqual(['34.9 km/h', '52.3 km/h', '63.9 km/h'])
     expect(pills[0].style.borderColor).toBe(rgb(compareCadenceColorFor(0)))
     expect(pills[1].style.borderColor).toBe(rgb('#c9f56a'))
     expect(pills[1].style.backgroundColor).toBe('rgba(201, 245, 106, 0.14)')
@@ -328,289 +566,170 @@ describe('GearingStage', () => {
       fireEvent.mouseEnter(innerGear)
       expect(trackColorFor(result.config.drivetrainMode, 1)).toBe('#e76624')
       expect(
-        (container.querySelector('[data-part="inspector-gear"]') as HTMLElement).style.borderColor,
+        (container.querySelector('[data-part="inspector-scope-pill"]') as HTMLElement).style
+          .borderColor,
       ).toBe(rgb(trackColorFor(result.config.drivetrainMode, 1)))
       fireEvent.mouseLeave(innerGear)
     }
   })
 
-  it('shows a live median preview gear in the inspector and switches cleanly on hover and selection', () => {
+  it('transitions cleanly between hovered, locked and different-gear hover states', () => {
     const result = makeResult()
     const { container } = render(<GearingStage result={result} />)
-    const inspector = () => container.querySelector('[data-part="gear-inspector"]') as HTMLElement
-    const previewGear = result.gears.find(
-      (gear) => gear.ringTeeth === 50 && gear.cogTeeth === 17,
-    )
-    expect(previewGear).toBeDefined()
-    if (!previewGear) return
-    expect(pickPreviewGear(result)).toBe(previewGear)
-    const oneX = makeResult((config) => {
-      config.drivetrainMode = '1x'
-      config.chainrings = [46]
-      config.cogs = [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30]
-    })
-    expect(pickPreviewGear(oneX)?.ringTeeth).toBe(46)
-    expect(pickPreviewGear(oneX)?.cogTeeth).toBe(17)
-
-    expect(inspector()).toHaveAttribute('data-inspector-mode', 'preview')
-    const previewBadge = container.querySelector('[data-part="inspector-preview-badge"]')
-    expect(previewBadge).not.toBeNull()
-    expect(previewBadge?.textContent).toBe(g('stage.inspector.preview'))
-    expect(previewBadge).toHaveClass(
-      'border-stage-muted/25',
-      'bg-stage-raised/70',
-      'text-stage-muted',
-      'text-[11px]',
-    )
-    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
-    expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain(
-      previewGear.ratio.toFixed(2),
-    )
-    expect(container.querySelector('[data-stat="development"]')?.textContent).toContain(
-      `${previewGear.developmentM.toFixed(2)} m`,
-    )
-    expect(container.querySelector('[data-stat="gearInches"]')?.textContent).toContain(
-      `${previewGear.gearInches.toFixed(1)}"`,
-    )
-    expect(container.querySelector('[data-stat="equivalentRatio"]')?.textContent).toContain(
-      previewGear.equivalentRatio.toFixed(2),
-    )
-    expect(container.querySelector('[data-stat="band"]')?.textContent).toContain(
-      previewGear.speedMinKmh.toFixed(1),
-    )
-    expect(container.querySelector('[data-stat="step"]')?.textContent).toBeTruthy()
-    const previewSpeed = container.querySelector('[data-stat="speed"]')?.textContent ?? ''
-    expect(previewSpeed).toContain(
-      `60 rpm · ${(previewGear.developmentM * 60 * 0.06).toFixed(1)} km/h`,
-    )
-    expect(previewSpeed).toContain(`90 rpm · ${previewGear.speedKmh.toFixed(1)} km/h`)
-    expect(previewSpeed).toContain(
-      `110 rpm · ${(previewGear.developmentM * 110 * 0.06).toFixed(1)} km/h`,
-    )
-    expect(container.querySelectorAll('[data-part="inspector-speed-pill"]')).toHaveLength(3)
-    expect(container.querySelectorAll('[data-part="inspector-stat-dot"]')).toHaveLength(6)
-    expect(container.querySelectorAll('[data-part="inspector-height-sizer"] [data-stat]')).toHaveLength(
-      0,
-    )
-    const previewSvgGear = container.querySelector(
-      '[data-layer="spectrum-gear"][data-gear-id="0-5"]',
-    )
-    expect(previewSvgGear).not.toBeNull()
-    expect(previewSvgGear?.getAttribute('data-hovered')).toBeNull()
-    expect(previewSvgGear?.getAttribute('data-selected')).toBeNull()
-    expect(previewSvgGear?.querySelector('[data-part="gear-halo"]')).toBeNull()
-
-    const hoverGear = container.querySelector(
+    const inspector = container.querySelector('[data-part="gear-inspector"]') as HTMLElement
+    const modeLabel = () =>
+      container.querySelector('[data-part="inspector-mode-label"]') as HTMLElement
+    const lockedGearData = result.gears.find((gear) => gear.id === '0-1')
+    expect(lockedGearData).toBeDefined()
+    if (!lockedGearData) return
+    const lockedGear = container.querySelector(
+      '[data-layer="spectrum-gear"][data-gear-id="0-1"]',
+    ) as SVGGElement | null
+    const otherGear = container.querySelector(
       '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
     ) as SVGGElement | null
-    expect(hoverGear).not.toBeNull()
-    if (!hoverGear) return
-    fireEvent.mouseEnter(hoverGear)
-    expect(inspector()).toHaveAttribute('data-inspector-mode', 'active')
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
-    expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain('4.55')
-    expect(container.querySelector('[data-stat="speed"]')?.textContent).toContain(
-      '90 rpm · 52.3 km/h',
-    )
-    fireEvent.mouseLeave(hoverGear)
-    expect(inspector()).toHaveAttribute('data-inspector-mode', 'preview')
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+    expect(lockedGear).not.toBeNull()
+    expect(otherGear).not.toBeNull()
+    if (!lockedGear || !otherGear) return
 
-    fireEvent.click(hoverGear)
-    expect(inspector()).toHaveAttribute('data-inspector-mode', 'active')
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
+    fireEvent.mouseEnter(lockedGear)
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'hovered')
+    expect(modeLabel()).toHaveTextContent(g('stage.inspector.modes.hovered'))
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '50×12T',
+    )
+    expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain(
+      lockedGearData.ratio.toFixed(2),
+    )
+    expect(
+      container.querySelector('[data-stat="speed"] [data-part="inspector-speed-value"]')
+        ?.textContent,
+    ).toMatch(/\d+\.\d km\/h/)
+    const harder = lockedGearData.stepPctToNextHarder
+    const easier = lockedGearData.stepPctToNextEasier
+    expect(harder).not.toBeNull()
+    expect(easier).not.toBeNull()
+    if (harder === null || easier === null) return
+    expect(container.querySelector('[data-stat="step"] dd')?.textContent).toBe(
+      `+${harder.toFixed(1)}% · -${easier.toFixed(1)}%`,
+    )
+    expect(container.querySelector('[data-stat="step"] dd')?.getAttribute('aria-label')).toBe(
+      `${g('stage.inspector.stepHarder', { value: harder.toFixed(1) })} · ${g(
+        'stage.inspector.stepEasier',
+        { value: easier.toFixed(1) },
+      )}`,
+    )
+
+    fireEvent.click(lockedGear)
+    expect(useGearingStore.getState().selectedGearId).toBe('0-1')
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'locked')
+    expect(modeLabel()).toHaveTextContent(g('stage.inspector.modes.locked'))
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '50×12T',
+    )
+
+    fireEvent.mouseLeave(lockedGear)
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'locked')
+    fireEvent.mouseEnter(lockedGear)
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'locked')
+
+    fireEvent.mouseLeave(lockedGear)
+    fireEvent.mouseEnter(otherGear)
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'hovered')
+    expect(modeLabel()).toHaveTextContent(g('stage.inspector.modes.hovered'))
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '50×11T',
+    )
+    expect(container.querySelector('[data-stat="ratio"]')?.textContent).toContain('4.55')
+
+    fireEvent.mouseLeave(otherGear)
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'locked')
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '50×12T',
+    )
+
+    fireEvent.click(otherGear)
     expect(useGearingStore.getState().selectedGearId).toBe('0-0')
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
-    fireEvent.click(hoverGear)
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'locked')
+    fireEvent.click(otherGear)
     expect(useGearingStore.getState().selectedGearId).toBeNull()
-    expect(inspector()).toHaveAttribute('data-inspector-mode', 'preview')
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+    expect(inspector).toHaveAttribute('data-inspector-mode', 'summary')
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '2x·12s',
+    )
+    expect(container.querySelector('[data-part="inspector-height-sizer"]')).toBeNull()
   })
 
-  it('keeps the gear inspector height invariant with an invisible grid sizer in idle and active states', () => {
+  it('reserves the cross-chain slot only for configs containing cross-chain gears', () => {
     const result = makeResult()
-    const { container } = render(<GearingStage result={result} />)
-    const inspector = container.querySelector('[data-part="gear-inspector"]') as HTMLElement | null
-    const sizer = container.querySelector(
-      '[data-part="inspector-height-sizer"]',
+    const { container, unmount } = render(<GearingStage result={result} />)
+    const header = container.querySelector('[data-band="header"]') as HTMLElement
+    expect(header).toHaveClass('grid-cols-[max-content_minmax(0,1fr)_max-content]')
+    const crossSlot = container.querySelector(
+      '[data-part="inspector-cross-chain"]',
     ) as HTMLElement | null
-    expect(inspector).not.toBeNull()
-    expect(sizer).not.toBeNull()
-    if (!inspector || !sizer) return
-    expect(inspector).toHaveClass('grid', 'min-w-0')
-    expect(container.querySelectorAll('[data-part="inspector-height-sizer"]')).toHaveLength(1)
-
-    const validateSizer = () => {
-      const node = container.querySelector(
-        '[data-part="inspector-height-sizer"]',
-      ) as HTMLElement | null
-      expect(node).not.toBeNull()
-      if (!node) return
-      expect(node).toHaveAttribute('aria-hidden', 'true')
-      expect(node).toHaveClass(
-        'col-start-1',
-        'row-start-1',
-        'invisible',
-        'pointer-events-none',
-        'select-none',
-        'flex',
-        'min-w-0',
-        'flex-col',
-        'gap-2.5',
-      )
-      expect(node.querySelectorAll('[data-stat]')).toHaveLength(0)
-      expect(node.querySelectorAll('[data-part]')).toHaveLength(0)
-      expect(node.querySelectorAll('[data-cadence-role], [role]')).toHaveLength(0)
-      const text = node.textContent ?? ''
-      expect(text).toContain('88×88M')
-      expect(text).toContain('宽宽 · 宽宽宽宽宽宽宽')
-      expect(text).toContain('88 MMM · 88.8 MM/M')
-      expect(text).toContain('888 MMM · 88.8 MM/M')
-      expect(text).not.toMatch(/[0-79]/)
-      expect(text).not.toContain('50×11T')
-      expect(text).not.toContain('4.55')
-      expect(text).not.toContain('52.3')
-      expect(text).not.toContain(g('stage.inspector.ratio'))
-      expect(text).not.toContain(g('stage.inspector.speed'))
-      const content = node.nextElementSibling as HTMLElement | null
-      expect(content).not.toBeNull()
-      if (content) {
-        expect(content).toHaveClass(
-          'col-start-1',
-          'row-start-1',
-          'flex',
-          'min-w-0',
-          'flex-col',
-          'justify-center',
-          'gap-2.5',
-        )
-      }
-      return node
-    }
-
-    validateSizer()
-    const idleSizerHtml = sizer.innerHTML
-    expect(container.querySelector('[data-part="inspector-hint"]')).toBeNull()
-    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
-      'data-inspector-mode',
-      'preview',
+    expect(crossSlot).not.toBeNull()
+    if (!crossSlot) return
+    expect(crossSlot).toHaveClass(
+      'h-6',
+      'inline-flex',
+      'items-center',
+      'whitespace-nowrap',
+      'rounded-full',
+      'border',
+      'border-rider-terracotta/40',
+      'bg-rider-terracotta/15',
+      'px-2.5',
+      'font-mono',
+      'text-[11px]',
+      'font-semibold',
+      'leading-none',
+      'text-rider-terracotta',
+      'invisible',
     )
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
-    for (const key of [
-      'ratio',
-      'rollout',
-      'gearInches',
-      'equivalentRatio',
-      'band',
-      'adjacentStep',
-      'speed',
-    ]) {
-      expect(screen.getAllByText(g(`stage.inspector.${key}`))).toHaveLength(1)
-    }
+    expect(crossSlot).toHaveAttribute('aria-hidden', 'true')
+    expect(container.querySelector('[data-part="inspector-height-sizer"]')).toBeNull()
 
-    const gear = container.querySelector(
+    const normalGear = container.querySelector(
       '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
     ) as SVGGElement | null
-    expect(gear).not.toBeNull()
-    if (!gear) return
-    fireEvent.mouseEnter(gear)
-    const activeSizer = validateSizer()
-    expect(activeSizer?.innerHTML).toBe(idleSizerHtml)
-    expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
-      'data-inspector-mode',
-      'active',
-    )
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
-    for (const key of [
-      'ratio',
-      'rollout',
-      'gearInches',
-      'equivalentRatio',
-      'band',
-      'adjacentStep',
-      'speed',
-    ]) {
-      expect(screen.getAllByText(g(`stage.inspector.${key}`))).toHaveLength(1)
-    }
-
-    fireEvent.mouseLeave(gear)
     const crossGear = container.querySelector(
       '[data-layer="spectrum-gear"][data-gear-id="0-11"]',
     ) as SVGGElement | null
+    expect(normalGear).not.toBeNull()
     expect(crossGear).not.toBeNull()
-    if (!crossGear) return
+    if (!normalGear || !crossGear) return
+    fireEvent.mouseEnter(normalGear)
+    expect(crossSlot).toHaveClass('invisible')
+    expect(crossSlot).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.mouseLeave(normalGear)
     fireEvent.mouseEnter(crossGear)
-    validateSizer()
-    expect(container.querySelector('[data-part="inspector-height-sizer"]')?.innerHTML).toBe(
-      idleSizerHtml,
-    )
-    expect(screen.getAllByText(g('stage.inspector.crossChain'))).toHaveLength(1)
-  })
+    expect(crossSlot).not.toHaveClass('invisible')
+    expect(crossSlot.getAttribute('aria-hidden')).toBeNull()
+    fireEvent.mouseLeave(crossGear)
+    expect(crossSlot).toHaveClass('invisible')
+    expect(crossSlot).toHaveAttribute('aria-hidden', 'true')
+    unmount()
 
-  it('masks extreme 70×9T worst-case widths into the inspector sizer in both locales', async () => {
-    const extreme = makeResult((config) => {
-      config.drivetrainMode = '2x'
-      config.chainrings = [70, 34]
-      config.cogs = [9, 30, 60]
-      config.wheel = {
-        rimId: '700c',
-        tireWidthMm: 28,
-        customCircumferenceMm: 2600,
-      }
-      config.referenceWheel = {
-        rimId: '700c',
-        tireWidthMm: 28,
-        customCircumferenceMm: 900,
-      }
-      config.cadenceRpm = 125.5
-      config.cadenceMinRpm = 100
-      config.cadenceMaxRpm = 130
+    const oneX = makeResult((config) => {
+      config.drivetrainMode = '1x'
+      config.chainrings = [46]
     })
-
-    for (const locale of ['zh-CN', 'en'] as const) {
-      await i18n.changeLanguage(locale)
-      const { container, unmount } = render(<GearingStage result={extreme} />)
-      const sizer = container.querySelector(
-        '[data-part="inspector-height-sizer"]',
-      ) as HTMLElement | null
-      expect(sizer).not.toBeNull()
-      if (!sizer) return
-      expect(sizer).toHaveAttribute('aria-hidden', 'true')
-      expect(sizer.querySelectorAll('[data-stat]')).toHaveLength(0)
-      const text = sizer.textContent ?? ''
-      expect(text).toContain('88×88M')
-      expect(text).toContain('888.8 MMM · 888.8 MM/M')
-      expect(text).toContain('888.8–888.8 MM/M')
-      expect(text).toContain('+888.8%')
-      expect(text).toContain('-88.8%')
-      expect(text).toContain(
-        locale === 'zh-CN' ? '宽宽 · 宽宽宽宽宽宽宽' : 'MMMMMMM · MMMMM MM MMMMM',
-      )
-      expect(text).not.toContain('70×9T')
-      expect(text).not.toContain('152.3')
-      expect(text).not.toContain('233.3')
-      expect(text).not.toContain('22.47')
-
-      const gear = container.querySelector(
-        '[data-layer="spectrum-gear"][data-gear-id="0-0"]',
-      ) as SVGGElement | null
-      expect(gear).not.toBeNull()
-      if (!gear) return
-      const sizerHtml = sizer.innerHTML
-      fireEvent.mouseEnter(gear)
-      expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('70×9T')
-      expect(container.querySelector('[data-stat="speed"]')?.textContent).toContain('152.3 km/h')
-      expect(container.querySelector('[data-part="inspector-height-sizer"]')?.innerHTML).toBe(
-        sizerHtml,
-      )
-      fireEvent.mouseLeave(gear)
-      unmount()
-    }
-    await i18n.changeLanguage('zh-CN')
+    const oneXRender = render(<GearingStage result={oneX} />)
+    const oneXHeader = oneXRender.container.querySelector(
+      '[data-band="header"]',
+    ) as HTMLElement
+    expect(oneXHeader).toHaveClass('grid-cols-[max-content_minmax(0,1fr)]')
+    expect(oneXHeader).not.toHaveClass('grid-cols-[max-content_minmax(0,1fr)_max-content]')
+    expect(
+      oneXRender.container.querySelector('[data-part="inspector-cross-chain"]'),
+    ).toBeNull()
+    expect(
+      oneXRender.container.querySelector('[data-part="inspector-height-sizer"]'),
+    ).toBeNull()
+    expect(
+      oneXRender.container.querySelector('[data-part="inspector-scope-pill"]')?.textContent,
+    ).toBe('1x·12s')
   })
 
   it('highlights the target speed best match and cross-chain dimming', () => {
@@ -858,11 +977,11 @@ describe('GearingStage', () => {
 
     fireEvent.mouseEnter(firstRay)
     expect(useGearingStore.getState().hoveredGearId).toBe('0-0')
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe('50×11T')
     fireEvent.click(firstRay)
     expect(useGearingStore.getState().selectedGearId).toBe('0-0')
     fireEvent.mouseLeave(firstRay)
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×11T')
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe('50×11T')
   })
 
   it('computes compact dynamic SVG heights for spectrum topologies and curves view', () => {
@@ -1194,7 +1313,7 @@ describe('GearingStage', () => {
     ).toBe('#f5b942')
   })
 
-  it('returns to the preview gear when selection is cleared', () => {
+  it('returns to summary mode when selection is cleared', () => {
     const result = makeResult()
     const { container } = render(<GearingStage result={result} />)
     act(() => {
@@ -1202,18 +1321,20 @@ describe('GearingStage', () => {
     })
     expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
       'data-inspector-mode',
-      'active',
+      'locked',
     )
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('34×34T')
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).toBeNull()
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '34×34T',
+    )
     act(() => {
       useGearingStore.getState().setSelectedGearId(null)
     })
     expect(container.querySelector('[data-part="gear-inspector"]')).toHaveAttribute(
       'data-inspector-mode',
-      'preview',
+      'summary',
     )
-    expect(container.querySelector('[data-part="inspector-preview-badge"]')).not.toBeNull()
-    expect(container.querySelector('[data-part="inspector-gear"]')?.textContent).toBe('50×17T')
+    expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
+      '2x·12s',
+    )
   })
 })

@@ -291,13 +291,21 @@
       "crossChain": "交叉链",
       "ratio": "齿比",
       "rollout": "发展距离",
+      "development": "发展距离",
       "gearInches": "齿轮英寸",
       "equivalentRatio": "等效齿比",
       "speed": "当前速度",
       "band": "舒适区间",
       "adjacentStep": "相邻档差",
       "stepHarder": "加重 +{{value}}%",
-      "stepEasier": "减轻 -{{value}}%"
+      "stepEasier": "减轻 -{{value}}%",
+      "step": "相邻档差",
+      "stepSummary": "最高 {{max}}% · 均 {{avg}}%",
+      "modes": {
+        "summary": "整套汇总 · 悬停或点选档位查看单档",
+        "hovered": "悬停预览 · 点击锁定",
+        "locked": "已锁定 · 再次点击取消"
+      }
     },
     "compareCallout": "{{cadence}}r·{{speed}}",
     "compareCadences": "对比踏频"

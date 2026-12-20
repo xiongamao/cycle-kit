@@ -3,7 +3,6 @@ import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { kmhToUnit, speedAtCadenceKmh } from '@/features/gearing/domain'
 import type {
-  GearEntry,
   GearingComparison,
   GearingResult,
   TargetSpeedSolution,
@@ -40,25 +39,23 @@ function formatCadenceValue(value: number): string {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(1)))
 }
 
-function maskSizerText(text: string): string {
-  return text
-    .replace(/[0-9]/g, '8')
-    .replace(/[\u4e00-\u9fff]/g, '宽')
-    .replace(/[A-Za-z]/g, 'M')
+type InspectorSpeedRole = 'target' | 'compare'
+
+type InspectorSpeedEntry = {
+  key: string
+  role: InspectorSpeedRole
+  slotIndex: number | null
+  cadenceRpm: number
+  color: string
+  valueText: string
 }
 
-export function pickPreviewGear(result: GearingResult): GearEntry | null {
-  const primaryCruising = result.gears.filter(
-    (gear) => gear.ringIndex === 0 && !gear.crossChain,
-  )
-  const nonCrossChain = result.gears.filter((gear) => !gear.crossChain)
-  const candidates =
-    primaryCruising.length > 0
-      ? primaryCruising
-      : nonCrossChain.length > 0
-        ? nonCrossChain
-        : result.gears
-  return candidates[Math.floor(candidates.length / 2)] ?? null
+type InspectorMetric = {
+  stat: string
+  label: string
+  value: string
+  accent: InspectorAccent
+  ariaLabel?: string
 }
 
 function toggleClass(active: boolean): string {
@@ -78,35 +75,16 @@ const INSPECTOR_ACCENTS = {
 } as const
 type InspectorAccent = keyof typeof INSPECTOR_ACCENTS
 
-type InspectorSpeedPill = {
-  key: string
-  role: 'target' | 'compare'
-  slotIndex: number | null
-  cadenceRpm: number
-  speed: number
-  color: string
-}
-
-function InspectorStat({
-  stat,
-  label,
-  value,
-  accent,
-}: {
-  stat: string
-  label: string
-  value: string
-  accent: InspectorAccent
-}) {
-  const palette = INSPECTOR_ACCENTS[accent]
+function InspectorMetricCell({ metric }: { metric: InspectorMetric }) {
+  const palette = INSPECTOR_ACCENTS[metric.accent]
   return (
     <div
-      data-stat={stat}
-      data-accent={accent}
-      className="inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-lg border border-stage-muted/15 bg-stage-raised/55 px-2.5 py-1"
+      data-stat={metric.stat}
+      data-accent={metric.accent}
+      className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-stage-muted/15 bg-stage-raised/55 px-2.5 py-1.5"
     >
       <dt
-        className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium leading-none tracking-[0.06em]"
+        className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-medium leading-4"
         style={{ color: palette.label }}
       >
         <span
@@ -115,13 +93,14 @@ function InspectorStat({
           style={{ backgroundColor: palette.dot }}
           aria-hidden="true"
         />
-        {label}
+        <span className="min-w-0 truncate">{metric.label}</span>
       </dt>
       <dd
-        className="tabular-nums min-w-0 break-words font-mono text-[12px] font-semibold leading-none"
+        aria-label={metric.ariaLabel}
+        className="min-w-0 truncate tabular-nums font-mono text-[13px] font-semibold leading-5 text-stage-ink"
         style={{ color: palette.value }}
       >
-        {value}
+        {metric.value}
       </dd>
     </div>
   )
@@ -165,188 +144,162 @@ export function GearingStage({
     activeView === 'curves'
       ? CURVES_STAGE_HEIGHT
       : computeSpectrumHeight(result.tracks.length, baseline?.tracks.length ?? 0)
-  const activeId = hoveredGearId ?? selectedGearId
-  const activeGear = activeId
-    ? result.gears.find((gear) => gear.id === activeId) ?? null
+  const hoveredGear = hoveredGearId
+    ? result.gears.find((gear) => gear.id === hoveredGearId) ?? null
     : null
-  const previewGear = useMemo(() => pickPreviewGear(result), [result])
-  const displayedGear = activeGear ?? previewGear
-  const isPreview = activeGear === null && previewGear !== null
-
-  const worstCaseSizer = useMemo(() => {
-    const gears = result.gears
-    const longest = (values: string[]) =>
-      values.reduce((best, value) => (value.length > best.length ? value : best), '')
-    const activeCadences = [
-      ...result.compareCadences.map((scenario, resultIndex) => {
-        const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
-        return {
-          role: 'compare' as const,
-          slotIndex: slotIndexRaw >= 0 ? slotIndexRaw : resultIndex,
-          cadenceRpm: scenario.cadenceRpm,
-        }
-      }),
-      {
-        role: 'target' as const,
-        slotIndex: null as number | null,
-        cadenceRpm: config.cadenceRpm,
-      },
-    ].sort((a, b) => a.cadenceRpm - b.cadenceRpm)
-
-    const speedPills = activeCadences.map((cadence, index) => {
-      const longestSpeedText = longest(
-        gears.map(
-          (gear) =>
-            `${kmhToUnit(
-              speedAtCadenceKmh(gear.developmentM, cadence.cadenceRpm),
-              unit,
-            ).toFixed(1)} ${unitLabel}`,
-        ),
-      )
-      return {
-        key: `${cadence.role}-${cadence.cadenceRpm}-${index}`,
-        isTarget: cadence.role === 'target',
-        cadenceText: maskSizerText(
-          `${formatCadenceValue(cadence.cadenceRpm)} rpm · `,
-        ),
-        speedText: maskSizerText(longestSpeedText),
-      }
-    })
-
-    const stepTexts = gears.map(
-      (gear) =>
-        [
-          gear.stepPctToNextHarder !== null
-            ? t('stage.inspector.stepHarder', {
-                value: gear.stepPctToNextHarder.toFixed(1),
-              })
-            : null,
-          gear.stepPctToNextEasier !== null
-            ? t('stage.inspector.stepEasier', {
-                value: gear.stepPctToNextEasier.toFixed(1),
-              })
-            : null,
-        ]
-          .filter((part): part is string => part !== null)
-          .join(' · ') || '—',
-    )
-
-    const previewLabel = maskSizerText(t('stage.inspector.preview'))
-    const crossChainLabel = maskSizerText(t('stage.inspector.crossChain'))
-    const badgeLabel =
-      previewLabel.length > crossChainLabel.length ? previewLabel : crossChainLabel
-
-    return {
-      gearLabel: maskSizerText(
-        longest(gears.map((gear) => `${gear.ringTeeth}×${gear.cogTeeth}T`)),
-      ),
-      hasAnyCrossChain: gears.some((gear) => gear.crossChain),
-      badgeLabel,
-      speedLabel: maskSizerText(t('stage.inspector.speed')),
-      speedPills,
-      chips: [
-        {
-          label: maskSizerText(t('stage.inspector.ratio')),
-          value: maskSizerText(longest(gears.map((gear) => gear.ratio.toFixed(2)))),
-        },
-        {
-          label: maskSizerText(t('stage.inspector.rollout')),
-          value: maskSizerText(
-            longest(gears.map((gear) => `${gear.developmentM.toFixed(2)} m`)),
-          ),
-        },
-        {
-          label: maskSizerText(t('stage.inspector.gearInches')),
-          value: maskSizerText(
-            longest(gears.map((gear) => `${gear.gearInches.toFixed(1)}"`)),
-          ),
-        },
-        {
-          label: maskSizerText(t('stage.inspector.equivalentRatio')),
-          value: maskSizerText(
-            longest(gears.map((gear) => gear.equivalentRatio.toFixed(2))),
-          ),
-        },
-        {
-          label: maskSizerText(t('stage.inspector.band')),
-          value: maskSizerText(
-            longest(
-              gears.map(
-                (gear) =>
-                  `${kmhToUnit(gear.speedMinKmh, unit).toFixed(1)}–${kmhToUnit(
-                    gear.speedMaxKmh,
-                    unit,
-                  ).toFixed(1)} ${unitLabel}`,
-              ),
-            ),
-          ),
-        },
-        {
-          label: maskSizerText(t('stage.inspector.adjacentStep')),
-          value: maskSizerText(longest(stepTexts)),
-        },
-      ],
-    }
-  }, [
-    config.cadenceRpm,
-    config.compareCadencesRpm,
-    result.compareCadences,
-    result.gears,
-    t,
-    unit,
-    unitLabel,
-  ])
-
-  const stepText = displayedGear
-    ? [
-        displayedGear.stepPctToNextHarder !== null
-          ? t('stage.inspector.stepHarder', {
-              value: displayedGear.stepPctToNextHarder.toFixed(1),
-            })
-          : null,
-        displayedGear.stepPctToNextEasier !== null
-          ? t('stage.inspector.stepEasier', {
-              value: displayedGear.stepPctToNextEasier.toFixed(1),
-            })
-          : null,
-      ]
-        .filter((part): part is string => part !== null)
-        .join(' · ') || '—'
-    : '—'
-
-  const displayedSpeedUnit = displayedGear ? kmhToUnit(displayedGear.speedKmh, unit) : 0
-  const displayedBandMin = displayedGear ? kmhToUnit(displayedGear.speedMinKmh, unit) : 0
-  const displayedBandMax = displayedGear ? kmhToUnit(displayedGear.speedMaxKmh, unit) : 0
+  const selectedGear = selectedGearId
+    ? result.gears.find((gear) => gear.id === selectedGearId) ?? null
+    : null
+  const showingHovered =
+    hoveredGear !== null &&
+    (selectedGear === null || hoveredGear.id !== selectedGear.id)
+  const inspectorMode: 'summary' | 'hovered' | 'locked' = showingHovered
+    ? 'hovered'
+    : selectedGear
+      ? 'locked'
+      : 'summary'
+  const displayedGear = showingHovered ? hoveredGear : selectedGear
+  const hasAnyCrossChain = useMemo(
+    () => result.gears.some((gear) => gear.crossChain),
+    [result.gears],
+  )
+  const modeLabel = t(`stage.inspector.modes.${inspectorMode}`)
+  const summary = result.summary
   const displayedGearColor = displayedGear
     ? trackColorFor(config.drivetrainMode, displayedGear.ringIndex)
     : '#c5d7ce'
-  const displayedSpeedPills: InspectorSpeedPill[] = displayedGear
-    ? [
-        ...result.compareCadences.map((scenario, resultIndex) => {
-          const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
-          const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
-          return {
-            key: `compare-${scenario.cadenceRpm}-${slotIndex}`,
-            role: 'compare' as const,
-            slotIndex,
-            cadenceRpm: scenario.cadenceRpm,
-            speed: kmhToUnit(
-              speedAtCadenceKmh(displayedGear.developmentM, scenario.cadenceRpm),
-              unit,
-            ),
-            color: compareCadenceColorFor(slotIndex),
-          }
-        }),
-        {
-          key: 'target',
-          role: 'target' as const,
-          slotIndex: null,
-          cadenceRpm: config.cadenceRpm,
-          speed: displayedSpeedUnit,
-          color: '#c9f56a',
-        },
-      ].sort((a, b) => a.cadenceRpm - b.cadenceRpm)
-    : []
+  const displayedBandMin = displayedGear
+    ? kmhToUnit(displayedGear.speedMinKmh, unit)
+    : 0
+  const displayedBandMax = displayedGear
+    ? kmhToUnit(displayedGear.speedMaxKmh, unit)
+    : 0
+  const summaryBandMin = kmhToUnit(summary.easiestGear.speedMinKmh, unit)
+  const summaryBandMax = kmhToUnit(summary.hardestGear.speedMaxKmh, unit)
+  const harderPct = displayedGear ? displayedGear.stepPctToNextHarder : null
+  const easierPct = displayedGear ? displayedGear.stepPctToNextEasier : null
+  const stepHarderDisplay =
+    harderPct !== null ? `+${harderPct.toFixed(1)}%` : '—'
+  const stepEasierDisplay =
+    easierPct !== null ? `-${easierPct.toFixed(1)}%` : '—'
+  const activeStepDisplay = `${stepHarderDisplay} · ${stepEasierDisplay}`
+  const activeStepAriaLabel = [
+    harderPct !== null
+      ? t('stage.inspector.stepHarder', { value: harderPct.toFixed(1) })
+      : '—',
+    easierPct !== null
+      ? t('stage.inspector.stepEasier', { value: easierPct.toFixed(1) })
+      : '—',
+  ].join(' · ')
+
+  const speedEntries: InspectorSpeedEntry[] = [
+    ...result.compareCadences.map((scenario, resultIndex) => {
+      const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+      const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+      const minSpeed = kmhToUnit(scenario.minSpeedKmh, unit)
+      const maxSpeed = kmhToUnit(scenario.maxSpeedKmh, unit)
+      const activeSpeed = displayedGear
+        ? kmhToUnit(
+            speedAtCadenceKmh(displayedGear.developmentM, scenario.cadenceRpm),
+            unit,
+          )
+        : null
+      return {
+        key: `compare-${scenario.cadenceRpm}-${slotIndex}`,
+        role: 'compare' as const,
+        slotIndex,
+        cadenceRpm: scenario.cadenceRpm,
+        color: compareCadenceColorFor(slotIndex),
+        valueText:
+          activeSpeed !== null
+            ? activeSpeed.toFixed(1)
+            : `${minSpeed.toFixed(1)}–${maxSpeed.toFixed(1)}`,
+      }
+    }),
+    {
+      key: 'target',
+      role: 'target' as const,
+      slotIndex: null,
+      cadenceRpm: config.cadenceRpm,
+      color: '#c9f56a',
+      valueText: displayedGear
+        ? kmhToUnit(displayedGear.speedKmh, unit).toFixed(1)
+        : `${kmhToUnit(summary.easiestGear.speedKmh, unit).toFixed(1)}–${kmhToUnit(
+            summary.hardestGear.speedKmh,
+            unit,
+          ).toFixed(1)}`,
+    },
+  ].sort((a, b) => a.cadenceRpm - b.cadenceRpm)
+  const speedGridColsClass =
+    speedEntries.length === 1
+      ? 'grid-cols-1'
+      : speedEntries.length === 2
+        ? 'grid-cols-2'
+        : 'grid-cols-1 @min-[30rem]:grid-cols-3'
+
+  const metrics: InspectorMetric[] = [
+    {
+      stat: 'ratio',
+      accent: 'cobalt',
+      label: t('stage.inspector.ratio'),
+      value: displayedGear
+        ? displayedGear.ratio.toFixed(2)
+        : `${summary.minRatio.toFixed(2)}–${summary.maxRatio.toFixed(2)}`,
+    },
+    {
+      stat: 'development',
+      accent: 'neutral',
+      label: t('stage.inspector.development'),
+      value: displayedGear
+        ? `${displayedGear.developmentM.toFixed(2)} m`
+        : `${summary.minDevelopmentM.toFixed(2)}–${summary.maxDevelopmentM.toFixed(
+            2,
+          )} m`,
+    },
+    {
+      stat: 'gearInches',
+      accent: 'neutral',
+      label: t('stage.inspector.gearInches'),
+      value: displayedGear
+        ? `${displayedGear.gearInches.toFixed(1)}"`
+        : `${summary.minGearInches.toFixed(1)}–${summary.maxGearInches.toFixed(1)}"`,
+    },
+    {
+      stat: 'equivalentRatio',
+      accent: 'cobalt',
+      label: t('stage.inspector.equivalentRatio'),
+      value: displayedGear
+        ? displayedGear.equivalentRatio.toFixed(2)
+        : `${summary.minEquivalentRatio.toFixed(2)}–${summary.maxEquivalentRatio.toFixed(
+            2,
+          )}`,
+    },
+    {
+      stat: 'band',
+      accent: 'lime',
+      label: t('stage.inspector.band'),
+      value: displayedGear
+        ? `${displayedBandMin.toFixed(1)}–${displayedBandMax.toFixed(1)} ${unitLabel}`
+        : `${summaryBandMin.toFixed(1)}–${summaryBandMax.toFixed(
+            1,
+          )} ${unitLabel}`,
+    },
+    {
+      stat: 'step',
+      accent: 'warm',
+      label: t('stage.inspector.step'),
+      value: displayedGear
+        ? activeStepDisplay
+        : t('stage.inspector.stepSummary', {
+            max: summary.maxAdjacentStepPct.toFixed(1),
+            avg: summary.avgAdjacentStepPct.toFixed(1),
+          }),
+      ariaLabel: displayedGear ? activeStepAriaLabel : undefined,
+    },
+  ]
+  const scopePillText = displayedGear
+    ? `${displayedGear.ringTeeth}×${displayedGear.cogTeeth}T`
+    : `${config.drivetrainMode}·${config.cogs.length}s`
 
   return (
     <section
@@ -562,235 +515,124 @@ export function GearingStage({
         role="region"
         aria-label={t('stage.inspector.ariaLabel')}
         data-part="gear-inspector"
-        data-inspector-mode={isPreview ? 'preview' : activeGear ? 'active' : 'empty'}
-        className="grid min-w-0 border-t border-stage-muted/15 bg-stage-raised/30 px-4 py-3 sm:px-5"
+        data-inspector-mode={inspectorMode}
+        className="@container grid min-w-0 content-start items-start gap-2.5 border-t border-stage-muted/15 bg-stage-raised/30 px-4 py-3 sm:px-5"
       >
         <div
-          aria-hidden="true"
-          data-part="inspector-height-sizer"
-          className="col-start-1 row-start-1 invisible pointer-events-none select-none flex min-w-0 flex-col gap-2.5"
+          data-band="header"
+          className={cn(
+            'grid min-w-0 items-center gap-2',
+            hasAnyCrossChain
+              ? 'grid-cols-[max-content_minmax(0,1fr)_max-content]'
+              : 'grid-cols-[max-content_minmax(0,1fr)]',
+          )}
         >
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="tabular-nums inline-flex h-7 items-center rounded-full border px-2.5 font-mono text-sm font-bold leading-none">
-                {worstCaseSizer.gearLabel}
-              </span>
-              {previewGear !== null ||
-              config.drivetrainMode !== '1x' ||
-              worstCaseSizer.hasAnyCrossChain ? (
-                <span className="inline-flex h-5 items-center rounded-full border border-stage-muted/25 bg-stage-raised/70 px-2 font-mono text-[11px] font-semibold leading-none text-stage-muted">
-                  {worstCaseSizer.badgeLabel}
-                </span>
-              ) : null}
-            </div>
-
-            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-              <span className="font-mono text-[11px] font-medium tracking-[0.06em] text-stage-muted">
-                {worstCaseSizer.speedLabel}
-              </span>
-              {worstCaseSizer.speedPills.map((pill) => {
-                const isTarget = pill.isTarget
-                return (
-                  <span
-                    key={pill.key}
-                    className={cn(
-                      'tabular-nums inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border font-mono leading-none',
-                      isTarget
-                        ? 'h-7 px-2.5 shadow-[0_0_0_1px_rgba(201,245,106,0.12)]'
-                        : 'h-6 px-2',
-                    )}
-                  >
-                    <span className="size-1.5 shrink-0 rounded-full" />
-                    <span
-                      className={cn(
-                        'font-semibold',
-                        isTarget ? 'text-[12px]' : 'text-[11px]',
-                      )}
-                    >
-                      {pill.cadenceText}
-                    </span>
-                    <span
-                      className={cn(
-                        'font-bold',
-                        isTarget ? 'text-[13px]' : 'text-[12px]',
-                      )}
-                    >
-                      {pill.speedText}
-                    </span>
-                  </span>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-            {worstCaseSizer.chips.map((chip, index) => (
-              <div
-                key={index}
-                className="inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-lg border border-stage-muted/15 bg-stage-raised/55 px-2.5 py-1"
-              >
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium leading-none tracking-[0.06em]">
-                  <span className="size-1.5 shrink-0 rounded-full" />
-                  {chip.label}
-                </span>
-                <span className="tabular-nums min-w-0 break-words font-mono text-[12px] font-semibold leading-none">
-                  {chip.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-2.5">
-        {displayedGear ? (
-          <>
-            <div
-              data-part="inspector-row-main"
-              className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2"
-            >
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span
-                  data-part="inspector-gear"
-                  className="tabular-nums inline-flex h-7 items-center rounded-full border px-2.5 font-mono text-sm font-bold leading-none"
-                  style={{
+          <span
+            data-part="inspector-scope-pill"
+            className={cn(
+              'tabular-nums inline-flex h-7 min-w-[8.5ch] items-center justify-center whitespace-nowrap rounded-full border px-2.5 font-mono text-[13px] font-bold leading-none',
+              displayedGear ? '' : 'border-stage-muted/35 bg-stage-raised/80 text-stage-ink',
+            )}
+            style={
+              displayedGear
+                ? {
                     borderColor: displayedGearColor,
                     color: displayedGearColor,
                     backgroundColor: `${displayedGearColor}24`,
-                  }}
-                >
-                  {displayedGear.ringTeeth}×{displayedGear.cogTeeth}T
-                </span>
-                {isPreview ? (
-                  <span
-                    data-part="inspector-preview-badge"
-                    className="inline-flex h-5 items-center rounded-full border border-stage-muted/25 bg-stage-raised/70 px-2 font-mono text-[11px] font-semibold leading-none text-stage-muted"
-                  >
-                    {t('stage.inspector.preview')}
-                  </span>
-                ) : displayedGear.crossChain ? (
-                  <span
-                    data-part="inspector-cross-chain"
-                    className="inline-flex h-5 items-center rounded-full border border-[#e76624]/35 bg-[#e76624]/10 px-2 font-mono text-[11px] font-semibold leading-none text-[#ffb48a]"
-                  >
-                    {t('stage.inspector.crossChain')}
-                  </span>
-                ) : null}
-              </div>
-
-              <div
-                data-stat="speed"
-                aria-label={t('stage.inspector.speed')}
-                className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5"
-              >
-                <span
-                  data-part="inspector-speed-label"
-                  className="font-mono text-[11px] font-medium tracking-[0.06em] text-stage-muted"
-                >
-                  {t('stage.inspector.speed')}
-                </span>
-                {displayedSpeedPills.map((pill) => {
-                  const isTarget = pill.role === 'target'
-                  const cadenceColor = isTarget ? '#c9f56a' : pill.color
-                  return (
-                    <span
-                      key={pill.key}
-                      data-part="inspector-speed-pill"
-                      data-cadence-role={pill.role}
-                      data-cadence={pill.cadenceRpm}
-                      data-compare-slot={pill.slotIndex ?? undefined}
-                      style={{
-                        borderColor: isTarget ? '#c9f56a' : pill.color,
-                        backgroundColor: isTarget
-                          ? 'rgba(201, 245, 106, 0.14)'
-                          : `${pill.color}1a`,
-                      }}
-                      className={cn(
-                        'tabular-nums inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border font-mono leading-none',
-                        isTarget
-                          ? 'h-7 px-2.5 shadow-[0_0_0_1px_rgba(201,245,106,0.12)]'
-                          : 'h-6 px-2',
-                      )}
-                    >
-                      <span
-                        data-part="inspector-speed-dot"
-                        className="size-1.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: cadenceColor }}
-                        aria-hidden="true"
-                      />
-                      <span
-                        data-part="inspector-speed-cadence"
-                        className={cn(
-                          'font-semibold',
-                          isTarget ? 'text-[12px]' : 'text-[11px]',
-                        )}
-                        style={{ color: cadenceColor }}
-                      >
-                        {`${formatCadenceValue(pill.cadenceRpm)} rpm · `}
-                      </span>
-                      <span
-                        data-part="inspector-speed-value"
-                        className={cn(
-                          'font-bold',
-                          isTarget ? 'text-[13px]' : 'text-[12px]',
-                        )}
-                        style={{ color: '#edf4f0' }}
-                      >
-                        {`${pill.speed.toFixed(1)} ${unitLabel}`}
-                      </span>
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-
-            <dl
-              data-part="inspector-stats"
-              className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5"
+                  }
+                : undefined
+            }
+          >
+            {scopePillText}
+          </span>
+          <span
+            data-part="inspector-mode-label"
+            title={modeLabel}
+            className="min-w-0 truncate font-mono text-xs leading-7 text-stage-muted"
+          >
+            {modeLabel}
+          </span>
+          {hasAnyCrossChain ? (
+            <span
+              data-part="inspector-cross-chain"
+              aria-hidden={displayedGear?.crossChain ? undefined : 'true'}
+              className={cn(
+                'h-6 inline-flex items-center whitespace-nowrap rounded-full border border-rider-terracotta/40 bg-rider-terracotta/15 px-2.5 font-mono text-[11px] font-semibold leading-none text-rider-terracotta',
+                displayedGear?.crossChain ? '' : 'invisible',
+              )}
             >
-              <InspectorStat
-                stat="ratio"
-                accent="cobalt"
-                label={t('stage.inspector.ratio')}
-                value={displayedGear.ratio.toFixed(2)}
-              />
-              <InspectorStat
-                stat="development"
-                accent="neutral"
-                label={t('stage.inspector.rollout')}
-                value={`${displayedGear.developmentM.toFixed(2)} m`}
-              />
-              <InspectorStat
-                stat="gearInches"
-                accent="neutral"
-                label={t('stage.inspector.gearInches')}
-                value={`${displayedGear.gearInches.toFixed(1)}"`}
-              />
-              <InspectorStat
-                stat="equivalentRatio"
-                accent="cobalt"
-                label={t('stage.inspector.equivalentRatio')}
-                value={displayedGear.equivalentRatio.toFixed(2)}
-              />
-              <InspectorStat
-                stat="band"
-                accent="lime"
-                label={t('stage.inspector.band')}
-                value={`${displayedBandMin.toFixed(1)}–${displayedBandMax.toFixed(1)} ${unitLabel}`}
-              />
-              <InspectorStat
-                stat="step"
-                accent="warm"
-                label={t('stage.inspector.adjacentStep')}
-                value={stepText}
-              />
-            </dl>
-          </>
-        ) : (
-          <p data-part="inspector-hint" className="text-[11px] leading-snug text-stage-muted">
-            {t('stage.inspector.hint')}
-          </p>
-        )}
+              {t('stage.inspector.crossChain')}
+            </span>
+          ) : null}
         </div>
+
+        <div
+          data-band="speed"
+          data-stat="speed"
+          aria-label={t('stage.inspector.speed')}
+          className="grid min-w-0 grid-cols-1 gap-1.5 @min-[48rem]:grid-cols-[max-content_minmax(0,1fr)] @min-[48rem]:items-center @min-[48rem]:gap-2.5"
+        >
+          <span
+            data-part="inspector-speed-label"
+            className="font-mono text-xs font-medium whitespace-nowrap text-stage-muted"
+          >
+            {t('stage.inspector.speed')}
+          </span>
+          <div className={cn('grid min-w-0 gap-1.5', speedGridColsClass)}>
+            {speedEntries.map((entry) => {
+              const isTarget = entry.role === 'target'
+              const accentColor = isTarget ? '#c9f56a' : entry.color
+              const fullValueText = `${entry.valueText} ${unitLabel}`
+              return (
+                <span
+                  key={entry.key}
+                  data-part="inspector-speed-pill"
+                  data-cadence-role={entry.role}
+                  data-cadence={entry.cadenceRpm}
+                  data-compare-slot={entry.slotIndex ?? undefined}
+                  style={{
+                    borderColor: isTarget ? '#c9f56a' : entry.color,
+                    backgroundColor: isTarget
+                      ? 'rgba(201, 245, 106, 0.14)'
+                      : `${entry.color}1a`,
+                  }}
+                  className="flex min-w-0 max-w-full flex-col items-start justify-center gap-0.5 overflow-hidden rounded-xl border px-2.5 py-1.5 font-mono leading-none @min-[48rem]:h-8 @min-[48rem]:flex-row @min-[48rem]:items-center @min-[48rem]:justify-between @min-[48rem]:gap-2 @min-[48rem]:px-3 @min-[48rem]:py-0"
+                >
+                  <span
+                    data-part="inspector-speed-cadence"
+                    className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-4 text-[11px] font-semibold"
+                    style={{ color: accentColor }}
+                  >
+                    <span
+                      data-part="inspector-speed-dot"
+                      className="size-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: accentColor }}
+                      aria-hidden="true"
+                    />
+                    {`${formatCadenceValue(entry.cadenceRpm)} rpm`}
+                  </span>
+                  <span
+                    data-part="inspector-speed-value"
+                    title={fullValueText}
+                    className="min-w-0 max-w-full truncate whitespace-nowrap tabular-nums leading-4 text-[12px] font-bold text-stage-ink @min-[48rem]:text-[13px]"
+                    style={{ color: '#edf4f0' }}
+                  >
+                    {fullValueText}
+                  </span>
+                </span>
+              )
+            })}
+          </div>
+        </div>
+
+        <dl
+          data-band="metrics"
+          className="grid min-w-0 grid-cols-2 gap-1.5 @min-[30rem]:grid-cols-3 @min-[62rem]:grid-cols-6"
+        >
+          {metrics.map((metric) => (
+            <InspectorMetricCell key={metric.stat} metric={metric} />
+          ))}
+        </dl>
       </div>
     </section>
   )
