@@ -358,4 +358,50 @@ describe('gearing query codec', () => {
     )
     expect(acceptedFormat?.speedUnit).toBe('mph')
   })
+
+  it('round-trips climbing diffs, omits defaults and preserves legacy @1 payloads', () => {
+    const defaultPayload = JSON.parse(
+      decodeBase64Url(encodeGearingToQuery(cloneGearingConfig(DEFAULT_GEARING_CONFIG))),
+    ) as Record<string, unknown>
+    expect(defaultPayload).not.toHaveProperty('climbing')
+
+    const custom = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    custom.climbing = {
+      ...custom.climbing,
+      gradientPct: 12.5,
+      effortMode: 'watts',
+      customPowerW: 215,
+      surface: 'gravel',
+    }
+    const encoded = encodeGearingToQuery(custom)
+    const diffPayload = JSON.parse(decodeBase64Url(encoded)) as Record<string, unknown>
+    expect(diffPayload.climbing).toEqual({
+      gradientPct: 12.5,
+      effortMode: 'watts',
+      customPowerW: 215,
+      surface: 'gravel',
+    })
+    expect(decodeGearingFromQuery(encoded)?.climbing).toEqual(custom.climbing)
+
+    // Legacy JSON without climbing hydrates with defaults
+    const legacy = cloneGearingConfig(DEFAULT_GEARING_CONFIG) as unknown as Record<string, unknown>
+    delete legacy.climbing
+    const parsedLegacy = parseGearingJson(
+      JSON.stringify({ format: GEARING_SHARE_FORMAT, configuration: legacy }),
+    )
+    expect(parsedLegacy.ok).toBe(true)
+    if (parsedLegacy.ok) {
+      expect(parsedLegacy.configuration.climbing).toEqual(DEFAULT_GEARING_CONFIG.climbing)
+    }
+
+    // Invalid climbing-only payload rejected
+    expect(parseGearingJson('{"climbing":{"gradientPct":"bad"}}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+    expect(parseGearingJson('{"climbing":{}}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+  })
 })

@@ -39,6 +39,101 @@ export type DrivetrainMode = '1x' | '2x' | '3x'
 
 export type SpeedUnit = 'kmh' | 'mph'
 
+export type ClimbingEffortMode = 'flatSpeed' | 'watts'
+
+export type ClimbingSurfaceId = 'asphalt' | 'rough' | 'gravel'
+
+export type ClimbingFitnessPresetId = 'casual' | 'regular' | 'trained' | 'strong'
+
+export type ClimbingGradeScenarioId = 'overpass' | 'mountainPass' | 'steepRamp' | 'wall'
+
+export type ClimbingZone = 'comfortable' | 'steady' | 'standing' | 'grinding' | 'spinningOut'
+
+export interface ClimbingConfig {
+  gradientPct: number
+  effortMode: ClimbingEffortMode
+  flatCruiseKmh: number
+  customPowerW: number
+  targetCadenceRpm: number
+  riderWeightKg: number
+  bikeWeightKg: number
+  surface: ClimbingSurfaceId
+  crankLengthMm: number
+}
+
+export interface ClimbingFitnessPreset {
+  id: ClimbingFitnessPresetId
+  flatCruiseKmh: number
+}
+
+export interface ClimbingGradeScenario {
+  id: ClimbingGradeScenarioId
+  gradientPct: number
+}
+
+export interface ClimbingGearEvaluation {
+  gear: GearEntry
+  requiredCadenceRpm: number
+  zone: ClimbingZone
+  crankTorqueNm: number
+  pedalForceKgf: number
+  maxComfortableGradientPct: number
+  maxStandingGradientPct: number
+}
+
+export interface ClimbingRecommendation {
+  requiredDevelopmentM: number
+  requiredRatio: number
+  requiredEquivalentRatio: number
+  minCogForSmallestRing: number
+  exceedsCassetteBounds: boolean
+  maxRingForLargestCog: number
+  belowChainringBounds: boolean
+  gapPct: number
+  isComfortable: boolean
+}
+
+export interface ClimbingGradeRow {
+  gradientPct: number
+  speedKmh: number
+  speedMph: number
+  vamMh: number
+  balanceWarning: boolean
+  bestGear: ClimbingGearEvaluation
+  easiestGear: ClimbingGearEvaluation
+}
+
+export interface ClimbingRelativeComparison {
+  currentEasiest: GearEntry
+  baselineEasiest: GearEntry
+  cadenceGainPct: number
+  pedalForceDeltaPct: number
+  equivalentGradientPct: number
+}
+
+export interface ClimbingCurvePoint {
+  gradientPct: number
+  cadenceRpm: number
+  speedKmh: number
+}
+
+export interface ClimbingResult {
+  config: ClimbingConfig
+  effectivePowerW: number
+  totalMassKg: number
+  crr: number
+  speedKmh: number
+  speedMph: number
+  vamMh: number
+  balanceWarning: boolean
+  gears: ClimbingGearEvaluation[]
+  byGearId: Record<string, ClimbingGearEvaluation>
+  easiestGear: ClimbingGearEvaluation
+  bestGear: ClimbingGearEvaluation
+  recommendation: ClimbingRecommendation
+  gradeTable: ClimbingGradeRow[]
+}
+
 export type CassettePresetId =
   | '11-28-7s'
   | '11-28-8s'
@@ -116,6 +211,7 @@ export interface GearingConfiguration {
   compareCadencesRpm: number[]
   speedUnit: SpeedUnit
   dimCrossChain: boolean
+  climbing: ClimbingConfig
 }
 
 export interface GearEntry {

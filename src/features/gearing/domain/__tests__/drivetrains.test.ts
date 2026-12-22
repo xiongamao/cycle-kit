@@ -423,11 +423,13 @@ describe('configuration defaults, normalization, cloning and matching', () => {
     clone.wheel.tireWidthMm = 40
     clone.referenceWheel.rimId = '650b'
     clone.compareCadencesRpm.push(75)
+    clone.climbing.gradientPct = 15
     expect(DEFAULT_GEARING_CONFIG.chainrings[0]).toBe(50)
     expect(DEFAULT_GEARING_CONFIG.cogs).not.toContain(36)
     expect(DEFAULT_GEARING_CONFIG.wheel.tireWidthMm).toBe(28)
     expect(DEFAULT_GEARING_CONFIG.referenceWheel.rimId).toBe('700c')
     expect(DEFAULT_GEARING_CONFIG.compareCadencesRpm).toEqual([60, 110])
+    expect(DEFAULT_GEARING_CONFIG.climbing.gradientPct).toBe(8)
   })
 
   it('normalizes partial and invalid configurations deterministically', () => {
@@ -456,6 +458,7 @@ describe('configuration defaults, normalization, cloning and matching', () => {
       compareCadencesRpm: [60, 110],
       speedUnit: 'mph',
       dimCrossChain: false,
+      climbing: { ...DEFAULT_GEARING_CONFIG.climbing },
     })
 
     const swapped = normalizeGearingConfig({

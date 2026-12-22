@@ -1,3 +1,4 @@
+import { DEFAULT_CLIMBING_CONFIG, hasValidClimbingField } from './climbing'
 import {
   DEFAULT_GEARING_CONFIG,
   cloneGearingConfig,
@@ -27,6 +28,7 @@ const GEARING_CONFIG_KEYS = [
   'compareCadencesRpm',
   'speedUnit',
   'dimCrossChain',
+  'climbing',
 ] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,7 +74,8 @@ function hasValidConfigurationField(source: Record<string, unknown>): boolean {
     hasValidCompareCadencesField(source.compareCadencesRpm) ||
     source.speedUnit === 'kmh' ||
     source.speedUnit === 'mph' ||
-    typeof source.dimCrossChain === 'boolean'
+    typeof source.dimCrossChain === 'boolean' ||
+    hasValidClimbingField(source.climbing)
   )
 }
 
@@ -197,6 +200,40 @@ export function encodeGearingToQuery(config: GearingConfiguration): string {
   }
   if (normalized.dimCrossChain !== DEFAULT_GEARING_CONFIG.dimCrossChain) {
     payload.dimCrossChain = normalized.dimCrossChain
+  }
+
+  const climbingDiff: Record<string, unknown> = {}
+  const climbing = normalized.climbing
+  const defaultClimbing = DEFAULT_CLIMBING_CONFIG
+  if (climbing.gradientPct !== defaultClimbing.gradientPct) {
+    climbingDiff.gradientPct = climbing.gradientPct
+  }
+  if (climbing.effortMode !== defaultClimbing.effortMode) {
+    climbingDiff.effortMode = climbing.effortMode
+  }
+  if (climbing.flatCruiseKmh !== defaultClimbing.flatCruiseKmh) {
+    climbingDiff.flatCruiseKmh = climbing.flatCruiseKmh
+  }
+  if (climbing.customPowerW !== defaultClimbing.customPowerW) {
+    climbingDiff.customPowerW = climbing.customPowerW
+  }
+  if (climbing.targetCadenceRpm !== defaultClimbing.targetCadenceRpm) {
+    climbingDiff.targetCadenceRpm = climbing.targetCadenceRpm
+  }
+  if (climbing.riderWeightKg !== defaultClimbing.riderWeightKg) {
+    climbingDiff.riderWeightKg = climbing.riderWeightKg
+  }
+  if (climbing.bikeWeightKg !== defaultClimbing.bikeWeightKg) {
+    climbingDiff.bikeWeightKg = climbing.bikeWeightKg
+  }
+  if (climbing.surface !== defaultClimbing.surface) {
+    climbingDiff.surface = climbing.surface
+  }
+  if (climbing.crankLengthMm !== defaultClimbing.crankLengthMm) {
+    climbingDiff.crankLengthMm = climbing.crankLengthMm
+  }
+  if (Object.keys(climbingDiff).length > 0) {
+    payload.climbing = climbingDiff
   }
 
   const bytes = new TextEncoder().encode(JSON.stringify(payload))

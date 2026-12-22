@@ -1,5 +1,6 @@
 export * from './types'
 export * from './wheels'
+export * from './climbing'
 export * from './drivetrains'
 export * from './calculator'
 export * from './share'
