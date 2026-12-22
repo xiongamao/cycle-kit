@@ -302,7 +302,18 @@ sharedAxis = {
     "cadenceMaxRpm": 100,
     "compareCadencesRpm": [60, 110],
     "speedUnit": "kmh",
-    "dimCrossChain": true
+    "dimCrossChain": true,
+    "climbing": {
+      "gradientPct": 8,
+      "effortMode": "flatSpeed",
+      "flatCruiseKmh": 28,
+      "customPowerW": 160,
+      "targetCadenceRpm": 75,
+      "riderWeightKg": 68,
+      "bikeWeightKg": 9,
+      "surface": "asphalt",
+      "crankLengthMm": 170
+    }
   }
 }
 ```
@@ -312,25 +323,25 @@ sharedAxis = {
 - 非法 JSON / 空文本 → `{ ok: false, errorCode: 'INVALID_JSON' }`
 - 含 `format` 且不等于 `cycle-kit/gearing@1` → `{ ok: false, errorCode: 'UNSUPPORTED_FORMAT' }`
 - 同时支持完整载荷 `{ format, configuration }` 与裸配置对象；若候选中不存在任何有效可识别字段 → `{ ok: false, errorCode: 'NO_VALID_PARAMETERS' }`
-- 合法时通过 `normalizeGearingConfig` 清洗（夹取边界、补齐牙盘、去重排序飞轮、清理轮组、规范踏频与对比踏频）并返回 `{ ok: true, configuration }`。
+- 合法时通过 `normalizeGearingConfig` 清洗（夹取边界、补齐牙盘、去重排序飞轮、清理轮组、规范踏频、对比踏频与 `climbing` 爬坡参数）并返回 `{ ok: true, configuration }`。
 - `compareCadencesRpm` 为 `[]` 或至少含一个有限数值的数组时，计为有效字段。仅含 `{"compareCadencesRpm":[null]}` 或 `{"compareCadencesRpm":["bad"]}` 的配置返回 `NO_VALID_PARAMETERS`。若另有有效字段，归一化会把这类数组清洗成 `[]`。旧版载荷缺省该字段时回填 `[60, 110]`。
+- `climbing` 对象通过 `hasValidClimbingField` 校验，至少包含一个合法的爬坡子字段才计为有效字段；仅含 `{"climbing":{}}` 或 `{"climbing":{"gradientPct":"bad"}}` 返回 `NO_VALID_PARAMETERS`。旧版 `@1` 载荷缺省 `climbing` 时自动无损回填 `DEFAULT_CLIMBING_CONFIG`。
 
 ### 7.2 紧凑查询参数 `?cfg=`（`v: 1` 差异编码）
 
 `encodeGearingToQuery(config)` 以 `DEFAULT_GEARING_CONFIG` 为基准生成紧凑 JSON：
 
 ```json
-{ "v": 1, "drivetrainMode": "1x", "chainrings": [48], "compareCadencesRpm": [105, 65] }
+{ "v": 1, "drivetrainMode": "1x", "chainrings": [48], "compareCadencesRpm": [105, 65], "climbing": { "gradientPct": 12 } }
 ```
 
 - 仅包含与默认值不同的标量字段；
 - 数组字段 `chainrings` / `cogs` / `compareCadencesRpm`、嵌套对象 `wheel` / `referenceWheel` 仅在整体不同时整段写入；默认 `[60, 110]` 不写入差异载荷，空数组 `[]`、单值 `[60]`、双值 `[65, 105]` 均可完整往返；
+- `climbing` 按子键做差异编码，全部等于默认值时完全省略（保持历史默认链接字节一致）；仅将偏离默认值的子键写入 `payload.climbing`；
 - 默认配置编码结果为 `base64url(JSON.stringify({ "v": 1 }))`；
-- 解码旧版 `v: 1` 载荷时若缺少 `compareCadencesRpm`，自动回落默认 `[60, 110]`。
+- 解码旧版 `v: 1` 载荷时若缺少 `compareCadencesRpm` 或 `climbing`，自动回落默认 `[60, 110]` 与 `DEFAULT_CLIMBING_CONFIG`。
 
-`decodeGearingFromQuery(encoded)` 对 `base64url` 做严格校验与 UTF-8 解码，拒绝非法字符、长度异常、非法 UTF-8、非对象、`v !== 1` 或外来 `format`，否则在默认配置之上归一化还原完整 `GearingConfiguration`。
-
-查询载荷允许只有版本号。解码器提取白名单字段后直接归一化，因此 `{"v":1,"compareCadencesRpm":[null]}` 会还原为关闭对比的配置。`GearingPage` 成功加载时使用 `recordHistory: false`，失败时提示错误。两种情况下都以 `replace: true` 移除 `cfg`，详情模式保留 `view=detail`。
+`decodeGearingFromQuery(encoded)` 对 `base64url` 做严格校验与 UTF-8 解码，拒绝非法字符、长度异常、非法 UTF-8、非对象、`v !== 1` 或外来 `format`。提取白名单字段后，若载荷非空（`Object.keys(candidate).length > 0`）且 `hasValidConfigurationField(candidate)` 为 `false`（例如 `{"v":1,"climbing":{"gradientPct":"bad"}}`），直接返回 `null`；仅含 `{"v":1}` 的裸版本载荷仍允许还原为默认配置。`GearingPage` 成功加载时使用 `recordHistory: false`，失败时弹出错误提示并保持当前配置不变（不写入历史）。两种情况下都以 `replace: true` 移除 `cfg`，详情模式保留 `view=detail`。
 
 ---
 
@@ -348,16 +359,16 @@ Store 使用 Zustand `persist` 中间件，持久化键固定为 **`cycle-kit-ge
 }
 ```
 
-明确排除瞬时/交互状态：`past`、`future`、`batchStart`、`batchOwner`、`selectedGearId`、`hoveredGearId`。
+明确排除瞬时/交互状态：`past`、`future`、`batchStart`、`batchOwner`、`selectedGearId`、`hoveredGearId`、`stageView`（`'spectrum' | 'curves' | 'climbing'`）。
 
 ### 8.2 防御性 rehydrate 与基准校验
 
 `merge` 阶段对持久化数据重新归一化：
 
-- `configuration` 经 `normalizeGearingConfig` 清洗（包含 `compareCadencesRpm`；旧版持久化配置缺失该字段时回填默认 `[60, 110]`；保留显式槽位顺序）；
-- `selectedPresetId` 由 `matchBikePresetId(configuration)` 重新推导（无法匹配则 `'custom'`）；
-- `baseline` 需存在配置对象且至少包含一个有效可识别字段，否则丢弃为 `null`（仅含 `{ compareCadencesRpm: [null] }` 等无效非空数组的 baseline 会被丢弃，空数组 `[]` 则视为有效字段）；有效时归一化配置、重新推导 `presetId` 并保留/补齐 `pinnedAt`；
-- 历史栈、批处理与选中/悬停状态在 rehydrate 后一律重置为空。
+- `configuration` 经 `normalizeGearingConfig` 清洗（包含 `compareCadencesRpm` 与 `climbing`；旧版持久化配置缺失字段时分别回填 `[60, 110]` 与 `DEFAULT_CLIMBING_CONFIG`；保留显式对比槽位顺序）；
+- `selectedPresetId` 由 `matchBikePresetId(configuration)` 重新推导（只比较传动与轮组，不受 `climbing` 影响；无法匹配则 `'custom'`）；
+- `baseline` 需存在配置对象且至少包含一个有效可识别字段，否则丢弃为 `null`（仅含 `{ compareCadencesRpm: [null] }` 等无效非空数组或 `{ climbing: {} }` 的 baseline 会被丢弃，空数组 `[]` 则视为有效字段）；有效时归一化配置、重新推导 `presetId` 并保留/补齐 `pinnedAt`；
+- 历史栈、批处理、选中/悬停状态及 `stageView` 在 rehydrate 后一律重置为空 / `'spectrum'`。
 
 ### 8.3 历史、批处理与拓扑变更时的档位选择重映射
 
@@ -367,7 +378,8 @@ Store 使用 Zustand `persist` 中间件，持久化键固定为 **`cycle-kit-ge
   - 始终清空 `hoveredGearId`；
   - 若 `selectedGearId` 已设置，则从旧配置解析其 `(ringTeeth, cogTeeth)` 组合；若新配置仍存在同一齿数组合，则重映射到新的 `${newRingIndex}-${newCogIndex}`，否则清空为 `null`；
   - 覆盖 `applyBikePreset`、`setDrivetrainMode`、`setChainrings`、`setChainringAt`、`applyCassettePreset`、`setCogs`、`addCog`、`removeCogAt`、`updateCogAt`（重复齿数时为无操作，不缩减片数）、`generateCassette`、`loadConfiguration`、`undo`、`redo`、`reset` 与 `cancelBatch`。
-- 仅修改 `wheel`、`referenceWheel`、`cadence*`（含 `compareCadencesRpm`）、`speedUnit` 或 `dimCrossChain` 时，`selectedGearId` 保持不变。
+- 仅修改 `wheel`、`referenceWheel`、`cadence*`（含 `compareCadencesRpm`）、`speedUnit`、`dimCrossChain` 或 `climbing.*` 时，`selectedGearId` 保持不变。
+- 所有爬坡参数操作（`setClimbingGradient`、`applyClimbingFitnessPreset`、`setClimbingFlatCruise`、`setClimbingEffortMode`、`setClimbingPowerW`、`setClimbingTargetCadence`、`setClimbingRiderWeight`、`setClimbingBikeWeight`、`setClimbingSurface`、`setClimbingCrankLength`）均支持撤销/重做历史与滑块批处理合并；`flatCruiseKmh` 在内部统一按 `km/h` 规范存储，滑块在 `mph` 模式下仍以 `km/h` 步进并通过 `aria-valuetext` 输出换算后的 `mph` 读数。
 - 对比踏频操作 `setCompareCadences`、`toggleCompareCadence`、`setCompareCadenceSlot` 均纳入撤销/重做历史；`applyBikePreset` 会保留现有 `compareCadencesRpm`；持久化 `partialize` 将 `compareCadencesRpm` 作为 `configuration` 字段一并写入 `cycle-kit-gearing-v1`。
 - `setCompareCadenceSlot(slotIndex: 0 | 1, rpm | null)` 按位置编辑。有限数值先取整并夹取到 `[40, 130]`，若与另一槽重复则保留原配置、跳过历史记录，数字框回退到原值。传入 `null` 删除该槽，后续值前移。例如从 `[60, 110]` 删除首槽得到 `[110]`。空数组写入任一槽均得到单元素数组。
 - `pinBaseline` 深拷贝当前配置，并保存预设标识和固定时间。`clearBaseline` 清除快照。固定与清除独立于配置历史栈，重置当前配置时仍保留基准 B。
@@ -418,3 +430,69 @@ stageHeight        = max(240, 82 + n × rowHeight + baselineGap + baselineBandHe
 [exportImage.ts](../src/lib/exportImage.ts) 中的 `exportSvgFile` / `exportPngFile` 读取目标 SVG 的 `viewBox`，有效宽高决定导出尺寸与背景矩形，解析失败时回落 `1160 × 820`。导出副本移除 `data-export-exclude="true"` 元素、显示 `data-export-only="true"` 元素并内嵌字体样式。PNG 默认按 2 倍尺寸栅格化，例如 `1160 × 500` 的曲线图输出 `2320 × 1000` 像素。检视条、KPI 与矩阵位于 SVG 外。
 
 页面模式、交互流程与布局验收条件见 [齿比与速度工具需求与交互设计文档](./gearing-prd.md)。
+
+---
+
+## 10. 爬坡换算与功率平衡模型（`climbing.ts` / `ClimbingView`）
+
+[climbing.ts](../src/features/gearing/domain/climbing.ts) 保持纯 TypeScript 计算（零 React / DOM / 文案依赖），在现有传动与发展距离模型之上接入无风稳态爬坡功率方程，同时提供无需功率数据的 A/B 相对省力换算。
+
+### 10.1 默认物理常数与输入边界
+
+| 常数 / 预设 | 值 | 说明 |
+| --- | --- | --- |
+| `GRAVITY_MS2` | `9.80665 m/s²` | 重力加速度 |
+| `AIR_DENSITY_KGM3` | `1.225 kg/m³` | 标准空气密度 |
+| `DEFAULT_CDA_M2` | `0.40 m²` | 爬坡手变位参考迎风面积 |
+| `DRIVETRAIN_EFFICIENCY` | `0.97` | 传动效率 η |
+| `CLIMBING_SURFACE_CRR` | `asphalt: 0.0045` / `rough: 0.006` / `gravel: 0.01` | 路面滚阻系数 |
+| `CLIMBING_FITNESS_PRESETS` | `24 / 28 / 32 / 36 km/h` | `casual` / `regular` / `trained` / `strong` 四档平路稳骑参考速度 |
+| `CLIMBING_GRADE_SCENARIOS` | `4% / 7% / 10% / 14%` | `overpass` / `mountainPass` / `steepRamp` / `wall` 场景 |
+| `CLIMBING_TABLE_GRADES` | `[4, 6, 8, 10, 12, 14, 16]` | 多坡度速查表行 |
+| `BALANCE_WARNING_SPEED_KMH` | `5.5 km/h` | 低于该速度即触发低速平衡预警（不设坡度门槛） |
+| `DEFAULT_CLIMBING_CONFIG` | `8%`、`flatSpeed`、`28 km/h`、`160 W`、`75 rpm`、`68 kg + 9 kg`、`asphalt`、`170 mm` | 缺省爬坡配置 |
+
+边界范围：`gradientPct ∈ [0, 25]`、`flatCruiseKmh ∈ [15, 45]`、`customPowerW ∈ [50, 600]`、`targetCadenceRpm ∈ [50, 110]`、`riderWeightKg ∈ [40, 130]`、`bikeWeightKg ∈ [5, 30]`、`crankLengthMm ∈ [150, 180]`。
+
+### 10.2 Martin et al. (1998) 功率方程、稳态速度与闭式极限坡度
+
+设坡角 $\theta = \arctan(\max(0, G) / 100)$，总重 $m = m_{\text{rider}} + m_{\text{bike}}$，车速 $v$（m/s）：
+
+$$P(v, G) = \frac{v}{\eta}\left(m g \sin\theta + m g C_{rr}\cos\theta + \frac{1}{2}\rho \cdot CdA \cdot v^2\right)$$
+
+- **有效输出功率 `resolveEffectivePowerW`**：`effortMode === 'watts'` 时直接使用 `customPowerW`；默认 `flatSpeed` 模式下由 `computePowerForSpeedW(flatCruiseKmh, 0, totalMassKg, crr)` 在平路零坡下反算等效功率。
+- **稳态爬坡速度 `solveSteadySpeedKmh`**：求解严格单调凸三次方程 $B v^3 + A v - \eta P = 0$，其中 $A = m g (\sin\theta + C_{rr}\cos\theta)$、$B = \tfrac{1}{2}\rho \cdot CdA$。以 $[0, \min(\eta P/A, \sqrt[3]{\eta P/B})]$ 为保证包含根的区间，使用带二分保护的 Newton-Raphson 迭代（上限 24 步、容差 $10^{-8}\text{ m/s}$）。
+- **闭式最大可爬坡度 `solveMaxGradientPct`**：给定发展距离 $D$、目标踏频 $c$ 与车速 $v = D \cdot c / 60$：
+
+$$K = \frac{\frac{\eta P}{v} - \frac{1}{2}\rho \cdot CdA \cdot v^2}{m g}, \quad \theta_{\max} = \arcsin\!\left(\mathrm{clamp}\!\left(\frac{K}{\sqrt{1 + C_{rr}^2}}, -1, 1\right)\right) - \arctan(C_{rr})$$
+
+结果 $G_{\max}\% = 100\tan\theta_{\max}$ 夹取在 `[0, 45%]`。每档同时输出轻松极限坡度（`@ targetCadenceRpm`）与摇车极限坡度（`@ 55 rpm`）。
+- **爬升率与脚踏踩力**：$\mathrm{VAM} = 3600 \cdot v\sin\theta$（m/h），曲柄平均扭矩 $\tau = P / \omega$（N·m），等效单脚切向踩力 $F = \tau / (L_{\text{m}} g)$（kgf）。
+
+### 10.3 共享体感分区阈值、贴整数吸附与升级推荐
+
+- `getClimbingZoneThresholds(targetCadenceRpm)` 为领域分类与 `ClimbingView` 绘图提供唯一阈值源：
+  - `spinThresholdRpm = max(105, target + 25)`
+  - `steadyFloorRpm = max(52, min(65, target - 10))`
+  - `standingFloorRpm = 52`
+- `classifyClimbingZone` 先通过 `snapNearInteger(cadenceRpm)`（容差 `1e-6`）吸附浮点边界（避免 `49.99999999999999 rpm` 在 `target = 50` 时被误判为 `grinding`），再按 `> spinThresholdRpm`（`spinningOut`）、`≥ target`（`comfortable`）、`≥ steadyFloorRpm`（`steady`）、`≥ 52`（`standing`）、`< 52`（`grinding`）分区。
+- 反向选型推荐以最轻可用档 `pickEasiestUsableGear`（排除交叉链；若全交叉链则退回 `summary.easiestGear`）与需求发展距离 $D_{\text{req}} = v_{\text{km/h}} / (c^* \cdot 0.06)$ 对比：
+  - `minCogForSmallestRing = clamp(ceil(snapNearInteger(minRing / requiredRatio)), 9, 60)`（超出 `60T` 置 `exceedsCassetteBounds: true`）
+  - `maxRingForLargestCog = clamp(floor(snapNearInteger(maxCog * requiredRatio)), 20, 70)`（低于 `20T` 置 `belowChainringBounds: true`）
+  - `gapPct = (easiestDev / requiredDevelopmentM - 1) * 100`，`isComfortable = easiestRpm >= target - 1e-6`。
+- 低速平衡预警严格定义为 `speedKmh < 5.5`；`ClimbingBreakdown` 在该条件下隐藏 `safeHint` 并始终显示警告徽章。
+
+### 10.4 无功率 A/B 相对省力换算（`compareClimbingRelative`）
+
+以当前方案 A 与基准 B 的最轻可用发展距离 $D_A, D_B$ 进行纯运动学对比（与功率、体重完全无关）：
+
+- 同坡同速踏频变化：$\Delta\mathrm{RPM}\% = (D_B / D_A - 1) \times 100\%$
+- 同坡同速单脚踩力变化：$\Delta F\% = (D_A / D_B - 1) \times 100\%$
+- 等效坡度体感：$G_{\text{eq}} = G \cdot (D_A / D_B)$
+
+### 10.5 `ClimbingView` 舞台、亚像素命中与爬坡检视条
+
+- 画布为 `viewBox="0 0 1160 500"`，纵轴固定 `30–120 rpm`，横轴在 `gradientPct <= 20` 时取 `0–20%`，超过 `20%` 自动扩展至 `0–25%`。
+- 每条档位曲线经 `clipSegmentToCadence` 严格裁剪到 `[30, 120] rpm` 边界内；舒适带阴影上限为 `min(120, spinThresholdRpm)`；偏沉线仅在 `steadyFloorRpm < target` 时绘制，摇车线仅在 `standingFloorRpm < steadyFloorRpm` 时绘制，避免空区间误导。
+- 指针悬停/点击在 `climbing-curves` 与 `climbing-dots` 层分别经 `findNearestClimbingCurve` / `findNearestClimbingDot`（`0.5` SVG 单位内优先非交叉链档）解析最近目标，避免后期绘制的透明描边或 DOM 顺序圆点抢点击。`onPointerUp` 缓存精确浮点坐标命中并在随后的 `onClick` 中消费一次，消除桌面浏览器 `click` 截断小数 `clientY` 导致的相邻圆点误选；无布局尺寸的合成点击自动回落到单元素处理器。
+- 爬坡检视条沿用三带 `@container` 固定槽网格：汇总态显示 `等效目标齿比`（`≤ requiredEquivalentRatio`）与最轻可用档 `ratioGap`（固定基准 B 时末格切换为 `vs 基准 B 踩力`），单档态显示 `当前等效齿比`、该档自身 `ratioGap` 与单脚踩力（`kgf`）。
