@@ -498,12 +498,12 @@ describe('GearingPage', () => {
     custom.climbing = {
       ...custom.climbing,
       gradientPct: 12,
-      flatCruiseKmh: 32,
+      riderWPerKg: 3.8,
     }
     const encoded = encodeGearingToQuery(custom)
     const decoded = decodeGearingFromQuery(encoded)
     expect(decoded?.climbing.gradientPct).toBe(12)
-    expect(decoded?.climbing.flatCruiseKmh).toBe(32)
+    expect(decoded?.climbing.riderWPerKg).toBe(3.8)
   })
 
   it('rejects ?cfg= with invalid climbing diff and preserves existing state without history', async () => {

@@ -21,12 +21,14 @@ import {
   CLIMBING_BOUNDS,
   CLIMBING_FITNESS_PRESETS,
   CLIMBING_GRADE_SCENARIOS,
+  CLIMBING_SURFACE_CRR,
   REFERENCE_WHEEL_PRESETS,
   RIM_STANDARDS,
   kmhToUnit,
   matchFitnessPresetId,
   resolveEffectivePowerW,
   resolveWheelMetrics,
+  solveSteadySpeedKmh,
   splitCompareCadenceSlots,
   unitToKmh,
 } from '@/features/gearing/domain'
@@ -594,9 +596,12 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
   const applyClimbingFitnessPreset = useGearingStore(
     (state) => state.applyClimbingFitnessPreset,
   )
+  const setClimbingWPerKg = useGearingStore((state) => state.setClimbingWPerKg)
   const setClimbingFlatCruise = useGearingStore((state) => state.setClimbingFlatCruise)
   const unitLabel = t(`cadence.units.${speedUnit}`)
   const activePreset = matchFitnessPresetId(climbing)
+  const totalMassKg = climbing.riderWeightKg + climbing.bikeWeightKg
+  const crr = CLIMBING_SURFACE_CRR[climbing.surface]
   const displayFlatSpeed = Number(kmhToUnit(climbing.flatCruiseKmh, speedUnit).toFixed(1))
   const flatInputBounds = {
     min: Number(kmhToUnit(CLIMBING_BOUNDS.flatCruiseKmh.min, speedUnit).toFixed(1)),
@@ -618,7 +623,13 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
       >
         {CLIMBING_FITNESS_PRESETS.map((preset) => {
           const active = activePreset === preset.id
-          const speedLabel = Math.round(kmhToUnit(preset.flatCruiseKmh, speedUnit))
+          const refSpeedKmh = solveSteadySpeedKmh(
+            preset.riderWPerKg * climbing.riderWeightKg,
+            8,
+            totalMassKg,
+            crr,
+          )
+          const speedLabel = kmhToUnit(refSpeedKmh, speedUnit).toFixed(1)
           return (
             <button
               key={preset.id}
@@ -651,7 +662,7 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
         })}
       </div>
 
-      {!compact ? (
+      {!compact && climbing.effortMode === 'flatSpeed' ? (
         <div className="mt-3 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[12px] font-medium text-ink-soft">
@@ -678,6 +689,37 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
               ariaLabel={t('climbing.fitness.flatSpeedSliderAria')}
               ariaValueText={`${displayFlatSpeed} ${unitLabel}`}
               onApply={setClimbingFlatCruise}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {!compact && climbing.effortMode === 'wPerKg' ? (
+        <div className="mt-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] font-medium text-ink-soft">
+              {t('climbing.fitness.wPerKgLabel')}
+            </p>
+            <div className="flex w-28 shrink-0 items-center gap-1.5">
+              <GearingNumberInput
+                value={climbing.riderWPerKg}
+                min={CLIMBING_BOUNDS.riderWPerKg.min}
+                max={CLIMBING_BOUNDS.riderWPerKg.max}
+                ariaLabel={t('climbing.fitness.wPerKgInputAria')}
+                onCommit={setClimbingWPerKg}
+              />
+              <span className="shrink-0 font-mono text-[11px] text-muted">W/kg</span>
+            </div>
+          </div>
+          <div className="mt-1.5">
+            <GearingSlider
+              owner="slider:climbingWPerKg"
+              value={climbing.riderWPerKg}
+              min={CLIMBING_BOUNDS.riderWPerKg.min}
+              max={CLIMBING_BOUNDS.riderWPerKg.max}
+              step={0.1}
+              ariaLabel={t('climbing.fitness.wPerKgSliderAria')}
+              onApply={setClimbingWPerKg}
             />
           </div>
         </div>
@@ -720,6 +762,9 @@ function ClimbingDetailTab() {
   const setClimbingCrankLength = useGearingStore((state) => state.setClimbingCrankLength)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const effectivePowerW = Math.round(resolveEffectivePowerW(climbing))
+  const effectiveWPerKg = (
+    resolveEffectivePowerW(climbing) / Math.max(1, climbing.riderWeightKg)
+  ).toFixed(2)
   const totalMassKg = Number((climbing.riderWeightKg + climbing.bikeWeightKg).toFixed(1))
 
   return (
@@ -812,9 +857,9 @@ function ClimbingDetailTab() {
               <div
                 role="group"
                 aria-label={t('climbing.advanced.effortModeLabel')}
-                className="mt-1.5 flex gap-1.5"
+                className="mt-1.5 flex flex-wrap gap-1.5"
               >
-                {(['flatSpeed', 'watts'] as const).map((mode) => (
+                {(['wPerKg', 'flatSpeed', 'watts'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
@@ -977,6 +1022,7 @@ function ClimbingDetailTab() {
             <p className="tabular-nums rounded-xl border border-line bg-surface-soft/70 px-3 py-2 font-mono text-[11px] font-medium text-ink-soft">
               {t('climbing.advanced.effectivePowerHint', {
                 watts: effectivePowerW,
+                wPerKg: effectiveWPerKg,
                 mass: totalMassKg,
               })}
             </p>

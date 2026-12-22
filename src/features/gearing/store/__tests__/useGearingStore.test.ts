@@ -1053,7 +1053,8 @@ describe('useGearingStore', () => {
     expect(state.configuration.climbing).toEqual({
       gradientPct: 12,
       effortMode: 'watts',
-      flatCruiseKmh: 36,
+      riderWPerKg: 5.8,
+      flatCruiseKmh: 28,
       customPowerW: 240,
       targetCadenceRpm: 82,
       riderWeightKg: 72,
@@ -1065,9 +1066,13 @@ describe('useGearingStore', () => {
     // Climbing edits must not break matched bike preset
     expect(state.selectedPresetId).toBe('road-compact-2x')
 
-    // Undo restores prior crank length
+    // Undo restores prior crank length before testing wPerKg undo
     useGearingStore.getState().undo()
     expect(useGearingStore.getState().configuration.climbing.crankLengthMm).toBe(170)
+
+    useGearingStore.getState().setClimbingWPerKg(3.8)
+    expect(useGearingStore.getState().configuration.climbing.effortMode).toBe('wPerKg')
+    expect(useGearingStore.getState().configuration.climbing.riderWPerKg).toBe(3.8)
 
     // Batch coalescing works for climbing sliders
     const pastBefore = useGearingStore.getState().past.length

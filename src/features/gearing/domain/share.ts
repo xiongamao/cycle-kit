@@ -1,4 +1,10 @@
-import { DEFAULT_CLIMBING_CONFIG, hasValidClimbingField } from './climbing'
+import {
+  DEFAULT_CLIMBING_CONFIG,
+  LEGACY_CLIMBING_DEFAULTS,
+  hasValidClimbingField,
+  isClimbingEffortMode,
+  sanitizeClimbingConfig,
+} from './climbing'
 import {
   DEFAULT_GEARING_CONFIG,
   cloneGearingConfig,
@@ -211,6 +217,9 @@ export function encodeGearingToQuery(config: GearingConfiguration): string {
   if (climbing.effortMode !== defaultClimbing.effortMode) {
     climbingDiff.effortMode = climbing.effortMode
   }
+  if (climbing.riderWPerKg !== defaultClimbing.riderWPerKg) {
+    climbingDiff.riderWPerKg = climbing.riderWPerKg
+  }
   if (climbing.flatCruiseKmh !== defaultClimbing.flatCruiseKmh) {
     climbingDiff.flatCruiseKmh = climbing.flatCruiseKmh
   }
@@ -233,6 +242,14 @@ export function encodeGearingToQuery(config: GearingConfiguration): string {
     climbingDiff.crankLengthMm = climbing.crankLengthMm
   }
   if (Object.keys(climbingDiff).length > 0) {
+    climbingDiff.effortMode = climbing.effortMode
+    if (climbing.effortMode === 'wPerKg') {
+      climbingDiff.riderWPerKg = climbing.riderWPerKg
+    } else if (climbing.effortMode === 'flatSpeed') {
+      climbingDiff.flatCruiseKmh = climbing.flatCruiseKmh
+    } else {
+      climbingDiff.customPowerW = climbing.customPowerW
+    }
     payload.climbing = climbingDiff
   }
 
@@ -268,6 +285,18 @@ export function decodeGearingFromQuery(encoded: string): GearingConfiguration | 
   }
   if (Object.keys(candidate).length > 0 && !hasValidConfigurationField(candidate)) {
     return null
+  }
+
+  if (isRecord(candidate.climbing)) {
+    const rawClimbing = candidate.climbing
+    const useLegacyWattsFallback =
+      rawClimbing.effortMode === 'watts' && !isFiniteNumber(rawClimbing.customPowerW)
+    const useLegacyFlatFallback =
+      !isClimbingEffortMode(rawClimbing.effortMode) &&
+      !isFiniteNumber(rawClimbing.riderWPerKg)
+    if (useLegacyWattsFallback || useLegacyFlatFallback) {
+      candidate.climbing = sanitizeClimbingConfig(rawClimbing, LEGACY_CLIMBING_DEFAULTS)
+    }
   }
 
   return normalizeGearingConfig(candidate, cloneGearingConfig(DEFAULT_GEARING_CONFIG))

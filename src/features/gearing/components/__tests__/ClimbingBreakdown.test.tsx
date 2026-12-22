@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  BIKE_GEARING_PRESETS,
   DEFAULT_CLIMBING_CONFIG,
   DEFAULT_GEARING_CONFIG,
   calculateClimbing,
@@ -25,6 +26,7 @@ describe('ClimbingBreakdown', () => {
     config.climbing = {
       ...DEFAULT_CLIMBING_CONFIG,
       gradientPct: 16,
+      effortMode: 'flatSpeed',
       flatCruiseKmh: 24,
       targetCadenceRpm: 80,
     }
@@ -45,9 +47,13 @@ describe('ClimbingBreakdown', () => {
     expect(container.querySelector('[data-part="climbing-card-upgrade"]')).not.toBeNull()
     expect(container.querySelector('[data-part="climbing-balance-warning"]')).not.toBeNull()
     expect(container.querySelector('[data-part="climbing-relative-card"]')).toBeNull()
+    expect(container.querySelectorAll('[data-part="table-at-easiest"]').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('[data-part="table-balance-risk"]').length).toBeGreaterThan(0)
 
     const activeRow = container.querySelector('[data-part="climbing-grade-row"][data-gradient="16"]')
     expect(activeRow).toHaveAttribute('aria-current', 'true')
+    expect(activeRow?.textContent).toContain('34×34T · ')
+    expect(activeRow?.textContent).toContain('已最轻')
 
     fireEvent.click(
       container.querySelector('[data-part="climbing-grade-row"][data-gradient="10"]') as HTMLElement,
@@ -112,5 +118,123 @@ describe('ClimbingBreakdown', () => {
     expect(
       screen.queryByText(String(i18n.t('climbing.breakdown.speedCard.safeHint', { ns: 'gearing' }))),
     ).not.toBeInTheDocument()
+  })
+
+  it('uses boundary-aware precision at 5.0 W/kg on 16% so cadence and ratio match feel badge', () => {
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.climbing = {
+      ...DEFAULT_CLIMBING_CONFIG,
+      gradientPct: 16,
+      effortMode: 'wPerKg',
+      riderWPerKg: 5.0,
+      targetCadenceRpm: 75,
+    }
+    const result = calculateGearing(config)
+    const climbing = calculateClimbing(result)
+
+    const { container } = render(
+      <ClimbingBreakdown
+        result={result}
+        climbingResult={climbing}
+        onSelectGradient={() => {}}
+      />,
+    )
+
+    const row16 = container.querySelector('[data-part="climbing-grade-row"][data-gradient="16"]')
+    expect(row16).not.toBeNull()
+    expect(row16?.textContent).toContain('74.7 rpm')
+    expect(row16?.textContent).not.toContain('75 rpm')
+    expect(row16?.textContent).toContain('稳态可骑')
+    expect(row16?.textContent).toContain('≤ 0.996')
+    expect(row16?.textContent).not.toContain('≤ 1.00')
+    expect(row16?.textContent).toContain('34×35T')
+
+    const gearCard = container.querySelector('[data-part="climbing-card-gear"]')
+    const upgradeCard = container.querySelector('[data-part="climbing-card-upgrade"]')
+    expect(gearCard?.textContent).toContain('74.7 rpm')
+    expect(upgradeCard?.textContent).toContain('≤ 0.996')
+  })
+
+  it('caps the easy-spin legend at spinThresholdRpm and labels spinning out rows in both locales', async () => {
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.drivetrainMode = '1x'
+    config.chainrings = [20]
+    config.cogs = [11]
+    config.climbing = {
+      ...DEFAULT_CLIMBING_CONFIG,
+      gradientPct: 4,
+      effortMode: 'wPerKg',
+      riderWPerKg: 5.8,
+      targetCadenceRpm: 75,
+    }
+    const result = calculateGearing(config)
+    const climbing = calculateClimbing(result)
+
+    const { container, rerender } = render(
+      <ClimbingBreakdown
+        result={result}
+        climbingResult={climbing}
+        onSelectGradient={() => {}}
+      />,
+    )
+
+    const row4 = container.querySelector('[data-part="climbing-grade-row"][data-gradient="4"]')
+    expect(container.textContent).toContain('75–105')
+    expect(container.textContent).toContain('>105')
+    expect(row4?.textContent).toContain('过轻踩空')
+
+    await i18n.changeLanguage('en')
+    rerender(
+      <ClimbingBreakdown
+        result={result}
+        climbingResult={climbing}
+        onSelectGradient={() => {}}
+      />,
+    )
+
+    expect(container.textContent).toContain('75–105')
+    expect(container.textContent).toContain('>105')
+    expect(container.querySelector('[data-part="climbing-grade-row"][data-gradient="4"]')?.textContent).toContain(
+      'Spinning Out',
+    )
+  })
+
+  it('preserves >60T boundary precision for road-1x-13s at Casual 2.1 W/kg on 8%', () => {
+    const preset = BIKE_GEARING_PRESETS.find((item) => item.id === 'road-1x-13s')
+    expect(preset).toBeDefined()
+    if (!preset) return
+
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.drivetrainMode = preset.drivetrainMode
+    config.chainrings = [...preset.chainrings]
+    config.cogs = [...preset.cogs]
+    config.wheel = { ...preset.wheel }
+    config.climbing = {
+      ...DEFAULT_CLIMBING_CONFIG,
+      gradientPct: 8,
+      effortMode: 'wPerKg',
+      riderWPerKg: 2.1,
+      targetCadenceRpm: 75,
+    }
+    const result = calculateGearing(config)
+    const climbing = calculateClimbing(result)
+
+    const { container } = render(
+      <ClimbingBreakdown
+        result={result}
+        climbingResult={climbing}
+        onSelectGradient={() => {}}
+      />,
+    )
+
+    const upgradeCard = container.querySelector('[data-part="climbing-card-upgrade"]')
+    expect(upgradeCard?.textContent).toContain('≤ 0.799')
+    expect(upgradeCard?.textContent).toContain('超过 60T')
+    expect(upgradeCard?.textContent).not.toContain('≤ 0.80')
+
+    const row8 = container.querySelector('[data-part="climbing-grade-row"][data-gradient="8"]')
+    expect(row8?.textContent).toContain('≤ 0.799')
+    expect(row8?.textContent).toContain('>60T')
+    expect(row8?.textContent).not.toContain('≤ 0.80')
   })
 })

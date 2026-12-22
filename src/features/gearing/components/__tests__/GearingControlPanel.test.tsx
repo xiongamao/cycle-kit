@@ -1015,8 +1015,8 @@ describe('GearingControlPanel', () => {
     expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(10)
 
     fireEvent.click(screen.getByRole('button', { name: new RegExp(g('climbing.fitness.presets.trained.name')) }))
-    expect(useGearingStore.getState().configuration.climbing.flatCruiseKmh).toBe(32)
-    expect(useGearingStore.getState().configuration.climbing.effortMode).toBe('flatSpeed')
+    expect(useGearingStore.getState().configuration.climbing.riderWPerKg).toBe(3.8)
+    expect(useGearingStore.getState().configuration.climbing.effortMode).toBe('wPerKg')
 
     fireEvent.click(screen.getByRole('button', { name: '85' }))
     expect(useGearingStore.getState().configuration.climbing.targetCadenceRpm).toBe(85)

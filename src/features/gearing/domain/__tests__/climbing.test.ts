@@ -65,7 +65,8 @@ describe('climbing physics model', () => {
     expect(classifyClimbingZone(80, 75)).toBe('comfortable')
     expect(classifyClimbingZone(75, 75)).toBe('comfortable')
     expect(classifyClimbingZone(68, 75)).toBe('steady')
-    expect(classifyClimbingZone(60, 75)).toBe('standing')
+    expect(classifyClimbingZone(60, 75)).toBe('steady')
+    expect(classifyClimbingZone(55, 75)).toBe('standing')
     expect(classifyClimbingZone(49, 75)).toBe('grinding')
 
     // Edge targets must never invert thresholds
@@ -73,7 +74,8 @@ describe('climbing physics model', () => {
     expect(classifyClimbingZone(49, 50)).toBe('grinding')
     expect(classifyClimbingZone(55, 55)).toBe('comfortable')
     expect(classifyClimbingZone(53, 55)).toBe('steady')
-    expect(classifyClimbingZone(51, 55)).toBe('grinding')
+    expect(classifyClimbingZone(50, 55)).toBe('steady')
+    expect(classifyClimbingZone(49, 55)).toBe('grinding')
     expect(classifyClimbingZone(120, 110)).toBe('comfortable')
     expect(classifyClimbingZone(136, 110)).toBe('spinningOut')
   })
@@ -82,6 +84,7 @@ describe('climbing physics model', () => {
     const sanitized = sanitizeClimbingConfig({
       gradientPct: 99,
       effortMode: 'invalid',
+      riderWPerKg: 99,
       flatCruiseKmh: 2,
       customPowerW: 9999,
       targetCadenceRpm: 10,
@@ -93,6 +96,7 @@ describe('climbing physics model', () => {
     expect(sanitized).toEqual({
       gradientPct: CLIMBING_BOUNDS.gradientPct.max,
       effortMode: DEFAULT_CLIMBING_CONFIG.effortMode,
+      riderWPerKg: CLIMBING_BOUNDS.riderWPerKg.max,
       flatCruiseKmh: CLIMBING_BOUNDS.flatCruiseKmh.min,
       customPowerW: CLIMBING_BOUNDS.customPowerW.max,
       targetCadenceRpm: CLIMBING_BOUNDS.targetCadenceRpm.min,
@@ -102,10 +106,34 @@ describe('climbing physics model', () => {
       crankLengthMm: CLIMBING_BOUNDS.crankLengthMm.max,
     })
 
-    expect(matchFitnessPresetId({ effortMode: 'flatSpeed', flatCruiseKmh: 28 })).toBe('regular')
-    expect(matchFitnessPresetId({ effortMode: 'flatSpeed', flatCruiseKmh: 36 })).toBe('strong')
-    expect(matchFitnessPresetId({ effortMode: 'flatSpeed', flatCruiseKmh: 29.5 })).toBeNull()
-    expect(matchFitnessPresetId({ effortMode: 'watts', flatCruiseKmh: 28 })).toBeNull()
+    // Legacy payloads specifying only flatCruiseKmh preserve flatSpeed semantics
+    expect(sanitizeClimbingConfig({ flatCruiseKmh: 30 }).effortMode).toBe('flatSpeed')
+
+    expect(matchFitnessPresetId({ effortMode: 'wPerKg', riderWPerKg: 2.7 })).toBe('regular')
+    expect(matchFitnessPresetId({ effortMode: 'wPerKg', riderWPerKg: 5.8 })).toBe('strong')
+    expect(matchFitnessPresetId({ effortMode: 'wPerKg', riderWPerKg: 3.1 })).toBeNull()
+    expect(matchFitnessPresetId({ effortMode: 'watts', riderWPerKg: 2.7 })).toBeNull()
+  })
+
+  it('calibrates default W/kg tiers against Coggan and Alpe d Huez 8% benchmarks', () => {
+    const regularCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    const regular = calculateClimbing(calculateGearing(regularCfg))
+    expect(regular.speedKmh).toBeGreaterThan(9.3)
+    expect(regular.speedKmh).toBeLessThan(10.3)
+    expect(regular.easiestGear.zone).toBe('comfortable')
+    expect(regular.recommendation.isComfortable).toBe(true)
+
+    const proCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    proCfg.climbing = { ...proCfg.climbing, effortMode: 'wPerKg', riderWPerKg: 5.8 }
+    const pro = calculateClimbing(calculateGearing(proCfg))
+    expect(pro.speedKmh).toBeGreaterThan(18.5)
+    expect(pro.vamMh).toBeGreaterThan(1450)
+
+    // Changing rider weight in wPerKg mode keeps power-to-weight pace realistic
+    const heavyCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    heavyCfg.climbing = { ...heavyCfg.climbing, riderWeightKg: 88 }
+    const heavy = calculateClimbing(calculateGearing(heavyCfg))
+    expect(Math.abs(heavy.speedKmh - regular.speedKmh)).toBeLessThan(0.5)
   })
 
   it('evaluates full climbing results, balance warnings and extreme cog/ring bounds', () => {
@@ -113,6 +141,7 @@ describe('climbing physics model', () => {
     config.climbing = {
       ...DEFAULT_CLIMBING_CONFIG,
       gradientPct: 16,
+      effortMode: 'flatSpeed',
       flatCruiseKmh: 24,
       targetCadenceRpm: 80,
     }

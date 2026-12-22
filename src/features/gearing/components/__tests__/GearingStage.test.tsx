@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  BIKE_GEARING_PRESETS,
   DEFAULT_GEARING_CONFIG,
+  calculateClimbing,
   calculateGearing,
   cloneGearingConfig,
   compareGearingResults,
@@ -197,12 +199,22 @@ describe('GearingStage', () => {
     expect(inspector.querySelector('[data-part="inspector-climb-zone"]')).not.toBeNull()
     expect(inspector.querySelectorAll('[data-part="inspector-speed-pill"]')).toHaveLength(3)
     expect(inspector.querySelectorAll('[data-stat]')).toHaveLength(6)
+    const climb = calculateClimbing(result)
+    const expectedHardestGap = Math.abs(
+      (result.gears[0].developmentM / climb.recommendation.requiredDevelopmentM - 1) * 100,
+    ).toFixed(1)
+    const expectedEasiestGap = Math.abs(climb.recommendation.gapPct).toFixed(1)
+
     expect(inspector.querySelector('[data-stat="vsBaselineForce"]')).not.toBeNull()
     expect(inspector.querySelector('[data-stat="equivalentRatio"] dt')?.textContent).toContain(
       g('climbing.inspector.equivTarget'),
     )
-    expect(inspector.querySelector('[data-stat="equivalentRatio"] dd')?.textContent).toBe('≤ 0.82')
-    expect(inspector.querySelector('[data-stat="ratioGap"] dd')?.textContent).toContain('21.7%')
+    expect(inspector.querySelector('[data-stat="equivalentRatio"] dd')?.textContent).toBe(
+      `≤ ${climb.recommendation.requiredEquivalentRatio.toFixed(2)}`,
+    )
+    expect(inspector.querySelector('[data-stat="ratioGap"] dd')?.textContent).toContain(
+      `${expectedEasiestGap}%`,
+    )
 
     // Hovering 50×11 (0-0) curve switches to actual gear equiv ratio and active gear gap
     const hardestCurve = container.querySelector('[data-part="climbing-gear-curve"][data-gear-id="0-0"]')
@@ -212,7 +224,9 @@ describe('GearingStage', () => {
       g('climbing.inspector.equivActual'),
     )
     expect(inspector.querySelector('[data-stat="equivalentRatio"] dd')?.textContent).toBe('4.55')
-    expect(inspector.querySelector('[data-stat="ratioGap"] dd')?.textContent).toContain('453.2%')
+    expect(inspector.querySelector('[data-stat="ratioGap"] dd')?.textContent).toContain(
+      `${expectedHardestGap}%`,
+    )
 
     // Hovering a gear curve updates inspector scope pill and shows single-gear pedal force
     const dot = container.querySelector('[data-part="climbing-gear-dot"][data-gear-id="1-11"]')
@@ -1479,5 +1493,37 @@ describe('GearingStage', () => {
     // Standalone click without prior pointerUp falls back to click coordinates.
     fireEvent.click(dotsLayer, { clientX: p50.x, clientY: p50.y })
     expect(useGearingStore.getState().selectedGearId).toBe('0-6')
+  })
+
+  it('preserves >60T boundary precision in the climbing inspector for road-1x-13s at Casual 2.1 W/kg on 8%', () => {
+    const preset = BIKE_GEARING_PRESETS.find((item) => item.id === 'road-1x-13s')
+    expect(preset).toBeDefined()
+    if (!preset) return
+
+    const result = makeResult((config) => {
+      config.drivetrainMode = preset.drivetrainMode
+      config.chainrings = [...preset.chainrings]
+      config.cogs = [...preset.cogs]
+      config.wheel = { ...preset.wheel }
+      config.climbing = {
+        ...config.climbing,
+        gradientPct: 8,
+        effortMode: 'wPerKg',
+        riderWPerKg: 2.1,
+        targetCadenceRpm: 75,
+      }
+    })
+
+    const { container } = render(<GearingStage result={result} />)
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.climbing') }))
+
+    const inspector = container.querySelector('[data-part="gear-inspector"]') as HTMLElement | null
+    expect(inspector).not.toBeNull()
+    const targetRatioPill = container.querySelectorAll(
+      '[data-band="speed"] [data-part="inspector-speed-pill"]',
+    )[2]
+    expect(targetRatioPill?.textContent).toContain('≤ 0.799')
+    expect(targetRatioPill?.textContent).toContain('>60T')
+    expect(targetRatioPill?.textContent).not.toContain('≤ 0.80')
   })
 })

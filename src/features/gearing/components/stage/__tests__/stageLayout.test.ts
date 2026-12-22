@@ -5,6 +5,7 @@ import {
   calculateClimbing,
   calculateGearing,
   cloneGearingConfig,
+  getClimbingZoneThresholds,
   kmhToUnit,
 } from '@/features/gearing/domain'
 import {
@@ -30,7 +31,9 @@ import {
   computeSpeedAxisBounds,
   findNearestClimbingCurve,
   findNearestClimbingDot,
+  formatClimbingCadence,
   formatCompactWheel,
+  formatRequiredRatio,
   generateNiceTicks,
   projectSpeedX,
   ringRoleFor,
@@ -383,7 +386,7 @@ describe('computeCurveGeometry', () => {
     const lowClimbing = calculateClimbing(lowResult)
     const lowGeo = computeClimbingPlotGeometry(lowResult, lowClimbing, null, null, CLIMBING_PLOT_RECT)
     expect(lowGeo.showSteadyLine).toBe(true)
-    expect(lowGeo.steadyFloorRpm).toBe(52)
+    expect(lowGeo.steadyFloorRpm).toBe(50)
     expect(lowGeo.showStandingLine).toBe(false)
 
     const minCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
@@ -425,5 +428,28 @@ describe('computeCurveGeometry', () => {
         dimCrossChain: true,
       })?.id,
     ).toBe(dot34x13.id)
+  })
+
+  it('formats boundary-adjacent cadence and required ratio strictly on the classified side', () => {
+    const thresholds = getClimbingZoneThresholds(75)
+    expect(formatClimbingCadence(74.69, thresholds)).toBe('74.7')
+    expect(formatClimbingCadence(74.96, thresholds)).toBe('74.9')
+    expect(formatClimbingCadence(105.04, thresholds)).toBe('105.1')
+    expect(formatClimbingCadence(104.96, thresholds)).toBe('105')
+    expect(formatClimbingCadence(59.7, thresholds)).toBe('59.7')
+    expect(formatClimbingCadence(49.9999999, thresholds)).toBe('50')
+    expect(formatClimbingCadence(81.2, thresholds)).toBe('81')
+
+    expect(formatRequiredRatio(0.9959, 1.0, false)).toBe('0.996')
+    expect(formatRequiredRatio(0.9998, 1.0, false)).toBe('0.9998')
+    expect(formatRequiredRatio(0.99998, 1.0, false)).toBe('0.9999')
+    expect(formatRequiredRatio(0.82, 1.0, false)).toBe('0.82')
+    expect(formatRequiredRatio(1.004, 1.0, true)).toBe('1.00')
+    expect(
+      formatRequiredRatio(0.7990578, 48 / 46, false, { minRing: 48 }),
+    ).toBe('0.799')
+    expect(
+      formatRequiredRatio(0.9445, 34 / 34, false, { minRing: 34, maxCog: 34 }),
+    ).toBe('0.945')
   })
 })

@@ -1,7 +1,12 @@
 import { AlertTriangle, TrendingUp } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { kmhToUnit } from '@/features/gearing/domain'
+import {
+  getClimbingZoneThresholds,
+  kmhToUnit,
+  matchFitnessPresetId,
+  solveSteadySpeedKmh,
+} from '@/features/gearing/domain'
 import type {
   ClimbingRelativeComparison,
   ClimbingResult,
@@ -9,7 +14,11 @@ import type {
   GearingResult,
 } from '@/features/gearing/domain'
 import { cn } from '@/lib/cn'
-import { formatCompactWheel } from './stage/stageLayout'
+import {
+  formatClimbingCadence,
+  formatCompactWheel,
+  formatRequiredRatio,
+} from './stage/stageLayout'
 
 export interface ClimbingBreakdownProps {
   result: GearingResult
@@ -53,15 +62,60 @@ export function ClimbingBreakdown({
   const gradeText = Number.isInteger(climbingResult.config.gradientPct)
     ? String(climbingResult.config.gradientPct)
     : climbingResult.config.gradientPct.toFixed(1)
+  const matchedPreset = matchFitnessPresetId(climbingResult.config)
+  const refSpeed8 = kmhToUnit(
+    solveSteadySpeedKmh(
+      climbingResult.effectivePowerW,
+      8,
+      climbingResult.totalMassKg,
+      climbingResult.crr,
+    ),
+    unit,
+  ).toFixed(1)
   const effortSummary =
     climbingResult.config.effortMode === 'watts'
       ? t('climbing.fitness.wattsSummary', {
           watts: Math.round(climbingResult.effectivePowerW),
         })
-      : t('climbing.fitness.pillSummary', {
-          speed: Math.round(kmhToUnit(climbingResult.config.flatCruiseKmh, unit)),
-          unit: unitLabel,
+      : climbingResult.config.effortMode === 'flatSpeed'
+        ? t('climbing.fitness.pillSummary', {
+            speed: Math.round(kmhToUnit(climbingResult.config.flatCruiseKmh, unit)),
+            unit: unitLabel,
+          })
+        : matchedPreset
+          ? t('climbing.fitness.presetSummary', {
+              name: t(`climbing.fitness.presets.${matchedPreset}.name`),
+              speed: refSpeed8,
+              unit: unitLabel,
+            })
+          : t('climbing.fitness.wPerKgSummary', {
+              value: climbingResult.config.riderWPerKg.toFixed(1),
+            })
+
+  const thresholds = getClimbingZoneThresholds(climbingResult.config.targetCadenceRpm)
+  const zoneLegendText =
+    thresholds.standingFloorRpm < thresholds.steadyFloorRpm &&
+    thresholds.steadyFloorRpm < thresholds.targetCadenceRpm
+      ? t('climbing.breakdown.table.zoneLegend', {
+          spin: thresholds.spinThresholdRpm,
+          target: thresholds.targetCadenceRpm,
+          steady: thresholds.steadyFloorRpm,
+          steadyHigh: thresholds.targetCadenceRpm - 1,
+          standing: thresholds.standingFloorRpm,
+          standingHigh: thresholds.steadyFloorRpm - 1,
         })
+      : thresholds.steadyFloorRpm < thresholds.targetCadenceRpm
+        ? t('climbing.breakdown.table.zoneLegendThree', {
+            spin: thresholds.spinThresholdRpm,
+            target: thresholds.targetCadenceRpm,
+            steady: thresholds.steadyFloorRpm,
+            steadyHigh: thresholds.targetCadenceRpm - 1,
+          })
+        : t('climbing.breakdown.table.zoneLegendTwo', {
+            spin: thresholds.spinThresholdRpm,
+            target: thresholds.targetCadenceRpm,
+          })
+  const setupSummaryText = `${result.config.chainrings.join('/')} · ${result.config.cogs[0]}–${result.config.cogs[result.config.cogs.length - 1]}`
 
   const easiest = climbingResult.easiestGear
   const rec = climbingResult.recommendation
@@ -163,7 +217,7 @@ export function ClimbingBreakdown({
           </div>
           <p className="tabular-nums mt-2 text-[11px] leading-relaxed text-muted">
             {t('climbing.breakdown.gearCard.meta', {
-              rpm: Math.round(easiest.requiredCadenceRpm),
+              rpm: formatClimbingCadence(easiest.requiredCadenceRpm, thresholds),
               easy: easiest.maxComfortableGradientPct.toFixed(1),
               standing: easiest.maxStandingGradientPct.toFixed(1),
             })}
@@ -179,7 +233,12 @@ export function ClimbingBreakdown({
           </p>
           <p className="tabular-nums mt-2 font-mono text-xl font-bold leading-tight tracking-tight text-ink sm:text-2xl">
             {t('climbing.breakdown.upgradeCard.ratioText', {
-              ratio: rec.requiredRatio.toFixed(2),
+              ratio: formatRequiredRatio(
+                rec.requiredRatio,
+                easiest.gear.ratio,
+                rec.isComfortable,
+                !rec.isComfortable ? { minRing, maxCog } : undefined,
+              ),
             })}
           </p>
           <div className="mt-2 space-y-1">
@@ -249,22 +308,28 @@ export function ClimbingBreakdown({
       ) : null}
 
       <div className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgba(17,25,22,0.04)] sm:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-base font-bold tracking-tight text-ink">
-            {t('climbing.breakdown.table.title')}
-          </h3>
-          <span className="text-[11px] text-muted">
-            {t('climbing.breakdown.table.subtitle')}
-          </span>
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-base font-bold tracking-tight text-ink">
+              {t('climbing.breakdown.table.title')}
+            </h3>
+            <span className="tabular-nums text-[11px] text-muted">
+              {t('climbing.breakdown.table.subtitlePremise', {
+                effort: effortSummary,
+                setup: setupSummaryText,
+              })}
+            </span>
+          </div>
+          <p className="tabular-nums text-[11px] text-muted">{zoneLegendText}</p>
         </div>
 
         <div
           className="mt-3 min-w-0 max-w-full overflow-x-auto rounded-xl border border-line"
           data-part="climbing-grade-table-scroll"
         >
-          <table className="w-full min-w-[460px] border-collapse text-[12px]">
+          <table className="w-full min-w-[560px] border-collapse text-[12px]">
             <thead>
-              <tr className="border-b border-line bg-surface-soft text-left font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+              <tr className="border-b border-line bg-surface-soft text-left font-mono text-[11px] font-semibold tracking-[0.04em] text-muted">
                 <th scope="col" className="px-3 py-2">
                   {t('climbing.breakdown.table.gradeCol')}
                 </th>
@@ -272,13 +337,15 @@ export function ClimbingBreakdown({
                   {t('climbing.breakdown.table.speedCol')}
                 </th>
                 <th scope="col" className="px-3 py-2">
-                  {t('climbing.breakdown.table.bestGearCol')}
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  {t('climbing.breakdown.table.easiestCol')}
+                  {t('climbing.breakdown.table.gearCadenceCol')}
                 </th>
                 <th scope="col" className="px-3 py-2">
                   {t('climbing.breakdown.table.zoneCol')}
+                </th>
+                <th scope="col" className="px-3 py-2">
+                  {t('climbing.breakdown.table.targetRatioCol', {
+                    target: climbingResult.config.targetCadenceRpm,
+                  })}
                 </th>
               </tr>
             </thead>
@@ -286,7 +353,30 @@ export function ClimbingBreakdown({
               {climbingResult.gradeTable.map((row) => {
                 const active = Math.abs(row.gradientPct - climbingResult.config.gradientPct) < 0.01
                 const rowSpeed = kmhToUnit(row.speedKmh, unit).toFixed(1)
-                const easiestRpm = Math.round(row.easiestGear.requiredCadenceRpm)
+                const gearRpm = formatClimbingCadence(
+                  row.bestGear.requiredCadenceRpm,
+                  thresholds,
+                )
+                const rowReqRatio = formatRequiredRatio(
+                  row.requiredRatio,
+                  row.easiestGear.gear.ratio,
+                  row.isComfortable,
+                  !row.isComfortable ? { minRing } : undefined,
+                )
+                const gearLabel = `${row.bestGear.gear.ringTeeth}×${row.bestGear.gear.cogTeeth}T`
+                const targetRatioText = row.isComfortable
+                  ? t('climbing.breakdown.table.ratioCovered', {
+                      ratio: rowReqRatio,
+                    })
+                  : row.exceedsCassetteBounds
+                    ? t('climbing.breakdown.table.ratioNeedOver', {
+                        ratio: rowReqRatio,
+                      })
+                    : t('climbing.breakdown.table.ratioNeedCog', {
+                        ratio: rowReqRatio,
+                        ring: minRing,
+                        cog: row.minCogForSmallestRing,
+                      })
                 return (
                   <tr
                     key={row.gradientPct}
@@ -309,7 +399,9 @@ export function ClimbingBreakdown({
                           grade: row.gradientPct,
                           speed: rowSpeed,
                           unit: unitLabel,
-                          cadence: easiestRpm,
+                          ring: row.bestGear.gear.ringTeeth,
+                          cog: row.bestGear.gear.cogTeeth,
+                          cadence: gearRpm,
                         })}
                         onClick={(event) => {
                           event.stopPropagation()
@@ -320,24 +412,49 @@ export function ClimbingBreakdown({
                         {`${row.gradientPct}%`}
                       </button>
                     </td>
-                    <td className="tabular-nums px-3 py-2.5 font-mono text-ink-soft">
+                    <td className="tabular-nums whitespace-nowrap px-3 py-2.5 font-mono text-ink-soft">
                       {`${rowSpeed} ${unitLabel}`}
                     </td>
-                    <td className="tabular-nums px-3 py-2.5 font-mono text-ink-soft">
-                      {`${row.bestGear.gear.ringTeeth}×${row.bestGear.gear.cogTeeth}T`}
-                    </td>
-                    <td className="tabular-nums px-3 py-2.5 font-mono text-ink">
-                      {`${easiestRpm} rpm`}
+                    <td className="tabular-nums whitespace-nowrap px-3 py-2.5 font-mono text-ink">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{`${gearLabel} · ${gearRpm} rpm`}</span>
+                        {row.atEasiestGear ? (
+                          <span
+                            data-part="table-at-easiest"
+                            className="inline-flex h-5 items-center rounded border border-line-strong/60 bg-surface-soft px-1.5 font-sans text-[11px] font-medium leading-none text-muted"
+                          >
+                            {t('climbing.breakdown.table.atEasiestTag')}
+                          </span>
+                        ) : null}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5">
-                      <span
-                        className={cn(
-                          'inline-flex h-6 items-center whitespace-nowrap rounded-full border px-2 font-mono text-[11px] font-semibold leading-none',
-                          ZONE_BADGE_CLASSES[row.easiestGear.zone],
-                        )}
-                      >
-                        {t(`climbing.zones.${row.easiestGear.zone}`)}
-                      </span>
+                      {row.balanceWarning ? (
+                        <span
+                          data-part="table-balance-risk"
+                          className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-critical/35 bg-critical/12 px-2 font-mono text-[11px] font-semibold leading-none text-critical"
+                        >
+                          <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                          <span>{t('climbing.zones.balanceRisk')}</span>
+                        </span>
+                      ) : (
+                        <span
+                          className={cn(
+                            'inline-flex h-6 items-center whitespace-nowrap rounded-full border px-2 font-mono text-[11px] font-semibold leading-none',
+                            ZONE_BADGE_CLASSES[row.bestGear.zone],
+                          )}
+                        >
+                          {t(`climbing.zones.${row.bestGear.zone}`)}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      className={cn(
+                        'tabular-nums whitespace-nowrap px-3 py-2.5 font-mono text-[11px]',
+                        row.isComfortable ? 'text-good' : 'text-ink-soft',
+                      )}
+                    >
+                      {targetRatioText}
                     </td>
                   </tr>
                 )

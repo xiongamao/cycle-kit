@@ -443,7 +443,7 @@
   },
   "climbing": {
     "sectionTitle": "爬坡换算",
-    "sectionDescription": "无需了解功率，只需选定坡度与平时平路巡航速度，即可换算出爬坡时速与轻松齿比。",
+    "sectionDescription": "按真实业余/职业推重比基准，只需选坡度与体能分级，即可换算爬坡时速、体感与轻松齿比。",
     "quickTitle": "爬坡场景",
     "gradientLabel": "目标坡度",
     "gradientInputAria": "目标坡度（%）",
@@ -456,9 +456,14 @@
       "wall": "14% 陡墙"
     },
     "fitness": {
-      "label": "日常体能水平",
-      "hint": "用平时无风平路能稳骑的速度估算爬坡能力",
-      "groupAriaLabel": "日常体能预设",
+      "label": "体能分级（参考 Alpe d'Huez 8% 坡）",
+      "hint": "对齐 Coggan 推重比分级；调整体重时保持对应车手 W/kg，并按含车总重重算时速",
+      "groupAriaLabel": "体能分级预设",
+      "wPerKgLabel": "爬坡推重比",
+      "wPerKgInputAria": "爬坡推重比（W/kg）",
+      "wPerKgSliderAria": "爬坡推重比滑块",
+      "wPerKgSummary": "{{value}} W/kg",
+      "presetSummary": "{{name}} · 8% 约 {{speed}} {{unit}}",
       "flatSpeedLabel": "平路稳骑速度",
       "flatSpeedInputAria": "平路稳骑速度（{{unit}}）",
       "flatSpeedSliderAria": "平路稳骑速度滑块",
@@ -467,19 +472,19 @@
       "presets": {
         "casual": {
           "name": "休闲骑",
-          "subtitle": "平路 ~{{speed}} {{unit}}"
+          "subtitle": "8% 约 {{speed}} {{unit}}"
         },
         "regular": {
-          "name": "日常骑",
-          "subtitle": "平路 ~{{speed}} {{unit}}"
+          "name": "业余日常",
+          "subtitle": "8% 约 {{speed}} {{unit}}"
         },
         "trained": {
-          "name": "经常练",
-          "subtitle": "平路 ~{{speed}} {{unit}}"
+          "name": "业余赛强手",
+          "subtitle": "8% 约 {{speed}} {{unit}}"
         },
         "strong": {
-          "name": "爬坡强手",
-          "subtitle": "平路 ~{{speed}} {{unit}}"
+          "name": "环法职业",
+          "subtitle": "8% 约 {{speed}} {{unit}}"
         }
       }
     },
@@ -494,6 +499,7 @@
       "description": "默认按 68 kg 车手、9 kg 整车、良好沥青路面与 170 mm 曲柄估算。",
       "effortModeLabel": "能力输入方式",
       "modes": {
+        "wPerKg": "体能分级 (W/kg)",
         "flatSpeed": "平路速度估算",
         "watts": "直接输入功率"
       },
@@ -514,14 +520,15 @@
       },
       "crankLength": "曲柄长度",
       "crankLengthAria": "曲柄长度（mm）",
-      "effectivePowerHint": "后台折算输出 ≈ {{watts}} W（总重 {{mass}} kg）"
+      "effectivePowerHint": "后台折算输出 ≈ {{watts}} W · {{wPerKg}} W/kg（总重 {{mass}} kg）"
     },
     "zones": {
       "comfortable": "轻松坐姿",
-      "steady": "略沉可骑",
-      "standing": "建议摇车",
-      "grinding": "偏重易爆腿",
-      "spinningOut": "过轻踩空"
+      "steady": "稳态可骑",
+      "standing": "偏沉摇车",
+      "grinding": "偏重硬憋",
+      "spinningOut": "过轻踩空",
+      "balanceRisk": "低速易失衡"
     },
     "balanceWarning": "车速低于 5.5 km/h，低速易失衡",
     "stage": {
@@ -587,12 +594,20 @@
       "table": {
         "title": "常见坡度速查表",
         "subtitle": "点击任意坡度行即可直接切换目标坡度",
+        "subtitlePremise": "按 {{effort}} · {{setup}} 换算，点击任意行切换坡度",
+        "zoneLegend": "踏频体感：>{{spin}} 过轻 · {{target}}–{{spin}} 轻松 · {{steady}}–{{steadyHigh}} 稳态 · {{standing}}–{{standingHigh}} 摇车 · <{{standing}} 偏重",
+        "zoneLegendThree": "踏频体感：>{{spin}} 过轻 · {{target}}–{{spin}} 轻松 · {{steady}}–{{steadyHigh}} 稳态 · <{{steady}} 偏重",
+        "zoneLegendTwo": "踏频体感：>{{spin}} 过轻 · {{target}}–{{spin}} 轻松 · <{{target}} 偏重",
         "gradeCol": "坡度",
         "speedCol": "预估时速",
-        "bestGearCol": "推荐档位",
-        "easiestCol": "最轻档踏频",
-        "zoneCol": "体感状态",
-        "rowAria": "切换至 {{grade}}% 坡度（约 {{speed}} {{unit}}，最轻档 {{cadence}} rpm）"
+        "gearCadenceCol": "现车可用档 & 踏频",
+        "zoneCol": "当前体感",
+        "targetRatioCol": "轻松需齿比 @{{target}}",
+        "atEasiestTag": "已最轻",
+        "ratioCovered": "已够（≤ {{ratio}}）",
+        "ratioNeedCog": "≤ {{ratio}}（约 {{ring}}×{{cog}}T）",
+        "ratioNeedOver": "≤ {{ratio}}（>60T）",
+        "rowAria": "切换至 {{grade}}% 坡度（约 {{speed}} {{unit}}，{{ring}}×{{cog}}T {{cadence}} rpm）"
       }
     }
   }

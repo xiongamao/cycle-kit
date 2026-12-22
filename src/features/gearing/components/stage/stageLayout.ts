@@ -1,5 +1,8 @@
 import {
   CADENCE_BOUNDS,
+  classifyClimbingZone,
+  computeMaxRingForRatio,
+  computeMinCogForRatio,
   getClimbingZoneThresholds,
   kmhToUnit,
   pickEasiestUsableGear,
@@ -8,6 +11,7 @@ import {
 import type {
   ClimbingResult,
   ClimbingZone,
+  ClimbingZoneThresholds,
   DrivetrainMode,
   GearingComparison,
   GearingResult,
@@ -989,4 +993,100 @@ export function computeClimbingPlotGeometry(
     curves,
     baselineCurve,
   }
+}
+
+export function formatClimbingCadence(
+  rpm: number,
+  thresholds: ClimbingZoneThresholds,
+): string {
+  if (!Number.isFinite(rpm)) return '0'
+  const safeRpm = Math.max(0, rpm)
+  const target = thresholds.targetCadenceRpm
+  const actualZone = classifyClimbingZone(safeRpm, target)
+  const rounded = Math.round(safeRpm)
+  if (classifyClimbingZone(rounded, target) === actualZone) {
+    return String(rounded)
+  }
+  const oneDecimal = Number(safeRpm.toFixed(1))
+  if (classifyClimbingZone(oneDecimal, target) === actualZone) {
+    return oneDecimal.toFixed(1)
+  }
+  const floored = Math.floor(safeRpm * 10) / 10
+  if (classifyClimbingZone(floored, target) === actualZone) {
+    return floored.toFixed(1)
+  }
+  const ceiled = Math.ceil(safeRpm * 10) / 10
+  if (classifyClimbingZone(ceiled, target) === actualZone) {
+    return ceiled.toFixed(1)
+  }
+  return safeRpm.toFixed(2)
+}
+
+export interface FormatRequiredRatioOptions {
+  minRing?: number
+  maxCog?: number
+}
+
+export function formatRequiredRatio(
+  requiredRatio: number,
+  referenceRatio: number,
+  isComfortable: boolean,
+  options?: FormatRequiredRatioOptions,
+): string {
+  if (!Number.isFinite(requiredRatio)) return '0.00'
+  const safeRatio = Math.max(0, requiredRatio)
+  if (safeRatio === 0) return '0.00'
+
+  const minRing =
+    options?.minRing !== undefined && Number.isFinite(options.minRing) && options.minRing > 0
+      ? options.minRing
+      : undefined
+  const maxCog =
+    options?.maxCog !== undefined && Number.isFinite(options.maxCog) && options.maxCog > 0
+      ? options.maxCog
+      : undefined
+  const targetMinCog =
+    minRing !== undefined ? computeMinCogForRatio(safeRatio, minRing) : null
+  const targetMaxRing =
+    maxCog !== undefined ? computeMaxRingForRatio(safeRatio, maxCog) : null
+
+  const preservesAll = (candidate: number): boolean => {
+    if (candidate <= 0) return false
+    if (Number.isFinite(referenceRatio) && referenceRatio > 0) {
+      if (!isComfortable && candidate >= referenceRatio - 1e-9) return false
+      if (isComfortable && candidate < referenceRatio - 1e-9) return false
+    }
+    if (minRing !== undefined && targetMinCog !== null) {
+      const check = computeMinCogForRatio(candidate, minRing)
+      if (
+        check.exceedsCassetteBounds !== targetMinCog.exceedsCassetteBounds ||
+        check.minCog !== targetMinCog.minCog
+      ) {
+        return false
+      }
+    }
+    if (maxCog !== undefined && targetMaxRing !== null) {
+      const check = computeMaxRingForRatio(candidate, maxCog)
+      if (
+        check.belowChainringBounds !== targetMaxRing.belowChainringBounds ||
+        check.maxRing !== targetMaxRing.maxRing
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
+  for (const decimals of [2, 3, 4] as const) {
+    const rounded = Number(safeRatio.toFixed(decimals))
+    if (preservesAll(rounded)) return rounded.toFixed(decimals)
+  }
+  for (const decimals of [4, 5] as const) {
+    const factor = 10 ** decimals
+    const floored = Math.floor(safeRatio * factor) / factor
+    if (preservesAll(floored)) return floored.toFixed(decimals)
+    const ceiled = Math.ceil(safeRatio * factor) / factor
+    if (preservesAll(ceiled)) return ceiled.toFixed(decimals)
+  }
+  return safeRatio.toFixed(4)
 }

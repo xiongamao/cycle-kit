@@ -98,6 +98,7 @@ export interface GearingStore extends PersistedGearingState {
   setDimCrossChain: (dim: boolean) => void
   setClimbingGradient: (gradientPct: number) => void
   applyClimbingFitnessPreset: (presetId: ClimbingFitnessPresetId) => void
+  setClimbingWPerKg: (wPerKg: number) => void
   setClimbingFlatCruise: (kmh: number) => void
   setClimbingEffortMode: (mode: ClimbingEffortMode) => void
   setClimbingPowerW: (powerW: number) => void
@@ -148,6 +149,7 @@ type GearingActions = Pick<
   | 'setDimCrossChain'
   | 'setClimbingGradient'
   | 'applyClimbingFitnessPreset'
+  | 'setClimbingWPerKg'
   | 'setClimbingFlatCruise'
   | 'setClimbingEffortMode'
   | 'setClimbingPowerW'
@@ -211,6 +213,7 @@ function climbingEqual(
   return (
     a.gradientPct === b.gradientPct &&
     a.effortMode === b.effortMode &&
+    a.riderWPerKg === b.riderWPerKg &&
     a.flatCruiseKmh === b.flatCruiseKmh &&
     a.customPowerW === b.customPowerW &&
     a.targetCadenceRpm === b.targetCadenceRpm &&
@@ -880,8 +883,24 @@ export const useGearingStore = create<GearingStore>()(
             ...current,
             climbing: {
               ...current.climbing,
-              effortMode: 'flatSpeed',
-              flatCruiseKmh: preset.flatCruiseKmh,
+              effortMode: 'wPerKg',
+              riderWPerKg: preset.riderWPerKg,
+            },
+          }))
+        },
+
+        setClimbingWPerKg: (wPerKg) => {
+          if (!Number.isFinite(wPerKg)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              effortMode: 'wPerKg',
+              riderWPerKg: clamp(
+                wPerKg,
+                CLIMBING_BOUNDS.riderWPerKg.min,
+                CLIMBING_BOUNDS.riderWPerKg.max,
+              ),
             },
           }))
         },

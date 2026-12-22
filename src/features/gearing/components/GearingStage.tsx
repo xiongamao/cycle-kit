@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next'
 import {
   calculateClimbing,
   compareClimbingRelative,
+  getClimbingZoneThresholds,
   kmhToUnit,
+  matchFitnessPresetId,
+  solveSteadySpeedKmh,
   speedAtCadenceKmh,
 } from '@/features/gearing/domain'
 import type {
@@ -30,7 +33,9 @@ import {
   STAGE_WIDTH,
   compareCadenceColorFor,
   computeSpectrumHeight,
+  formatClimbingCadence,
   formatCompactWheel,
+  formatRequiredRatio,
   trackColorFor,
 } from './stage/stageLayout'
 import type { ScaleMode } from './stage/stageLayout'
@@ -341,19 +346,57 @@ export function GearingStage({
     resolvedClimbing.easiestGear
   const activeClimbZoneColor = CLIMBING_ZONE_COLORS[activeClimbEval.zone]
   const climbRec = resolvedClimbing.recommendation
+  const climbThresholds = getClimbingZoneThresholds(
+    resolvedClimbing.config.targetCadenceRpm,
+  )
+  const climbMinRing = Math.min(...config.chainrings)
+  const climbRequiredRatioText = formatRequiredRatio(
+    climbRec.requiredRatio,
+    resolvedClimbing.easiestGear.gear.ratio,
+    climbRec.isComfortable,
+    { minRing: climbMinRing },
+  )
+  const climbRequiredEquivRatioText =
+    Math.abs(result.wheel.circumferenceMm - result.referenceWheel.circumferenceMm) <= 1e-6
+      ? climbRequiredRatioText
+      : formatRequiredRatio(
+          climbRec.requiredEquivalentRatio,
+          resolvedClimbing.easiestGear.gear.equivalentRatio,
+          climbRec.isComfortable,
+        )
   const climbGradeText = Number.isInteger(resolvedClimbing.config.gradientPct)
     ? String(resolvedClimbing.config.gradientPct)
     : resolvedClimbing.config.gradientPct.toFixed(1)
   const climbSpeedValue = kmhToUnit(resolvedClimbing.speedKmh, unit)
+  const matchedClimbPreset = matchFitnessPresetId(resolvedClimbing.config)
+  const climbRefSpeed8 = kmhToUnit(
+    solveSteadySpeedKmh(
+      resolvedClimbing.effectivePowerW,
+      8,
+      resolvedClimbing.totalMassKg,
+      resolvedClimbing.crr,
+    ),
+    unit,
+  ).toFixed(1)
   const climbEffortText =
     resolvedClimbing.config.effortMode === 'watts'
       ? t('climbing.fitness.wattsSummary', {
           watts: Math.round(resolvedClimbing.effectivePowerW),
         })
-      : t('climbing.fitness.pillSummary', {
-          speed: Math.round(kmhToUnit(resolvedClimbing.config.flatCruiseKmh, unit)),
-          unit: unitLabel,
-        })
+      : resolvedClimbing.config.effortMode === 'flatSpeed'
+        ? t('climbing.fitness.pillSummary', {
+            speed: Math.round(kmhToUnit(resolvedClimbing.config.flatCruiseKmh, unit)),
+            unit: unitLabel,
+          })
+        : matchedClimbPreset
+          ? t('climbing.fitness.presetSummary', {
+              name: t(`climbing.fitness.presets.${matchedClimbPreset}.name`),
+              speed: climbRefSpeed8,
+              unit: unitLabel,
+            })
+          : t('climbing.fitness.wPerKgSummary', {
+              value: resolvedClimbing.config.riderWPerKg.toFixed(1),
+            })
   const activeGapPct =
     climbRec.requiredDevelopmentM > 0
       ? (activeClimbEval.gear.developmentM / climbRec.requiredDevelopmentM - 1) * 100
@@ -379,7 +422,7 @@ export function GearingStage({
       label: displayedGear
         ? t('climbing.inspector.cadence')
         : t('climbing.inspector.easiestCadence'),
-      value: `${activeClimbEval.gear.ringTeeth}×${activeClimbEval.gear.cogTeeth}T · ${Math.round(activeClimbEval.requiredCadenceRpm)} rpm`,
+      value: `${activeClimbEval.gear.ringTeeth}×${activeClimbEval.gear.cogTeeth}T · ${formatClimbingCadence(activeClimbEval.requiredCadenceRpm, climbThresholds)} rpm`,
     },
     {
       key: 'climb-target-ratio',
@@ -387,10 +430,10 @@ export function GearingStage({
       label: t('climbing.inspector.recommendedRatio'),
       value: climbRec.exceedsCassetteBounds
         ? t('climbing.inspector.recommendedRatioOver', {
-            ratio: climbRec.requiredRatio.toFixed(2),
+            ratio: climbRequiredRatioText,
           })
         : t('climbing.inspector.recommendedRatioShort', {
-            ratio: climbRec.requiredRatio.toFixed(2),
+            ratio: climbRequiredRatioText,
             cog: climbRec.minCogForSmallestRing,
           }),
     },
@@ -428,7 +471,7 @@ export function GearingStage({
         : t('climbing.inspector.equivTarget'),
       value: displayedGear
         ? displayedGear.equivalentRatio.toFixed(2)
-        : `≤ ${climbRec.requiredEquivalentRatio.toFixed(2)}`,
+        : `≤ ${climbRequiredEquivRatioText}`,
     },
     !displayedGear && resolvedClimbingRelative
       ? {

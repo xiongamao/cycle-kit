@@ -443,7 +443,7 @@
   },
   "climbing": {
     "sectionTitle": "Climbing conversion",
-    "sectionDescription": "No power meter needed — pick a slope and your usual flat cruise speed to estimate climbing speed and an easy gear ratio.",
+    "sectionDescription": "Benchmarked against real amateur and WorldTour W/kg tiers — pick a slope and ability tier to estimate speed, feel and easy gearing.",
     "quickTitle": "Climbing scenario",
     "gradientLabel": "Target gradient",
     "gradientInputAria": "Target gradient (%)",
@@ -456,9 +456,14 @@
       "wall": "14% Wall"
     },
     "fitness": {
-      "label": "Everyday fitness",
-      "hint": "Uses your steady no-wind flat cruise speed as a simple effort proxy",
-      "groupAriaLabel": "Everyday fitness presets",
+      "label": "Fitness tier (Alpe d'Huez 8% ref.)",
+      "hint": "Aligned with Coggan W/kg tiers; changing weight keeps rider W/kg constant and recalculates speed with bike weight",
+      "groupAriaLabel": "Fitness tier presets",
+      "wPerKgLabel": "Climbing W/kg",
+      "wPerKgInputAria": "Climbing W/kg",
+      "wPerKgSliderAria": "Climbing W/kg slider",
+      "wPerKgSummary": "{{value}} W/kg",
+      "presetSummary": "{{name}} · 8% ~{{speed}} {{unit}}",
       "flatSpeedLabel": "Flat cruise speed",
       "flatSpeedInputAria": "Flat cruise speed ({{unit}})",
       "flatSpeedSliderAria": "Flat cruise speed slider",
@@ -467,19 +472,19 @@
       "presets": {
         "casual": {
           "name": "Casual",
-          "subtitle": "Flat ~{{speed}} {{unit}}"
+          "subtitle": "8% ~{{speed}} {{unit}}"
         },
         "regular": {
-          "name": "Regular",
-          "subtitle": "Flat ~{{speed}} {{unit}}"
+          "name": "Club / Regular",
+          "subtitle": "8% ~{{speed}} {{unit}}"
         },
         "trained": {
-          "name": "Trained",
-          "subtitle": "Flat ~{{speed}} {{unit}}"
+          "name": "Amateur Racer",
+          "subtitle": "8% ~{{speed}} {{unit}}"
         },
         "strong": {
-          "name": "Strong",
-          "subtitle": "Flat ~{{speed}} {{unit}}"
+          "name": "WorldTour Pro",
+          "subtitle": "8% ~{{speed}} {{unit}}"
         }
       }
     },
@@ -494,6 +499,7 @@
       "description": "Defaults to a 68 kg rider, 9 kg bike, smooth asphalt and 170 mm cranks.",
       "effortModeLabel": "Effort input mode",
       "modes": {
+        "wPerKg": "Fitness tier (W/kg)",
         "flatSpeed": "Flat cruise proxy",
         "watts": "Direct watts"
       },
@@ -514,14 +520,15 @@
       },
       "crankLength": "Crank length",
       "crankLengthAria": "Crank length (mm)",
-      "effectivePowerHint": "Estimated output ≈ {{watts}} W (total {{mass}} kg)"
+      "effectivePowerHint": "Estimated output ≈ {{watts}} W · {{wPerKg}} W/kg (total {{mass}} kg)"
     },
     "zones": {
       "comfortable": "Easy Spin",
       "steady": "Steady",
       "standing": "Standing",
       "grinding": "Grinding",
-      "spinningOut": "Spinning Out"
+      "spinningOut": "Spinning Out",
+      "balanceRisk": "Low-speed risk"
     },
     "balanceWarning": "Below 5.5 km/h — balance risk",
     "stage": {
@@ -587,12 +594,20 @@
       "table": {
         "title": "Gradient quick reference",
         "subtitle": "Click any row to switch the target gradient",
+        "subtitlePremise": "Using {{effort}} on {{setup}} — click any row to switch grade",
+        "zoneLegend": "Feel (rpm): >{{spin}} spin-out · {{target}}–{{spin}} easy · {{steady}}–{{steadyHigh}} steady · {{standing}}–{{standingHigh}} standing · <{{standing}} grinding",
+        "zoneLegendThree": "Feel (rpm): >{{spin}} spin-out · {{target}}–{{spin}} easy · {{steady}}–{{steadyHigh}} steady · <{{steady}} grinding",
+        "zoneLegendTwo": "Feel (rpm): >{{spin}} spin-out · {{target}}–{{spin}} easy · <{{target}} grinding",
         "gradeCol": "Grade",
         "speedCol": "Speed",
-        "bestGearCol": "Best gear",
-        "easiestCol": "Easiest rpm",
+        "gearCadenceCol": "Bike gear & rpm",
         "zoneCol": "Feel",
-        "rowAria": "Switch to {{grade}}% gradient (~{{speed}} {{unit}}, easiest {{cadence}} rpm)"
+        "targetRatioCol": "Easy ratio @{{target}}",
+        "atEasiestTag": "min",
+        "ratioCovered": "OK (≤ {{ratio}})",
+        "ratioNeedCog": "≤ {{ratio}} (~{{ring}}×{{cog}}T)",
+        "ratioNeedOver": "≤ {{ratio}} (>60T)",
+        "rowAria": "Switch to {{grade}}% gradient (~{{speed}} {{unit}}, {{ring}}×{{cog}}T {{cadence}} rpm)"
       }
     }
   }

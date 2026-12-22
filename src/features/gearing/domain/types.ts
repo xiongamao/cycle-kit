@@ -39,7 +39,7 @@ export type DrivetrainMode = '1x' | '2x' | '3x'
 
 export type SpeedUnit = 'kmh' | 'mph'
 
-export type ClimbingEffortMode = 'flatSpeed' | 'watts'
+export type ClimbingEffortMode = 'wPerKg' | 'flatSpeed' | 'watts'
 
 export type ClimbingSurfaceId = 'asphalt' | 'rough' | 'gravel'
 
@@ -52,6 +52,7 @@ export type ClimbingZone = 'comfortable' | 'steady' | 'standing' | 'grinding' | 
 export interface ClimbingConfig {
   gradientPct: number
   effortMode: ClimbingEffortMode
+  riderWPerKg: number
   flatCruiseKmh: number
   customPowerW: number
   targetCadenceRpm: number
@@ -63,7 +64,7 @@ export interface ClimbingConfig {
 
 export interface ClimbingFitnessPreset {
   id: ClimbingFitnessPresetId
-  flatCruiseKmh: number
+  riderWPerKg: number
 }
 
 export interface ClimbingGradeScenario {
@@ -101,6 +102,11 @@ export interface ClimbingGradeRow {
   balanceWarning: boolean
   bestGear: ClimbingGearEvaluation
   easiestGear: ClimbingGearEvaluation
+  requiredRatio: number
+  minCogForSmallestRing: number
+  exceedsCassetteBounds: boolean
+  isComfortable: boolean
+  atEasiestGear: boolean
 }
 
 export interface ClimbingRelativeComparison {
