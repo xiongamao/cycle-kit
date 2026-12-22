@@ -35,7 +35,7 @@ Many bike geometry tools treat `Stack` and `Reach` as independent sliders, which
 | :---: | --- | :---: | --- |
 | `01` | **Fitting Studio** | Live | Mechanical frame geometry builder, 2D inverse-kinematics (IK) rider fit simulator, ghost comparison, and engineering exports |
 | `02` | **Frame Compare** | Planned | Multi-frame geometry overlay and key dimension diffing |
-| `03` | **[Gear Ratio & Speed](docs/gearing-model.md)** | Live | ETRTO wheel model, 1×/2×/3× drivetrains, custom cassettes, 3-view spectrum/curves/climbing stage, flat-cruise climbing conversion, KPI strip, interactive matrix and target-speed lookup |
+| `03` | **[Gear Ratio & Speed](docs/gearing-model.md)** | Live | ETRTO wheel model, 1×/2×/3× drivetrains, custom cassettes, 3-view spectrum/curves/climbing stage, W/kg climbing conversion, 5-column grade reference table, KPI strip, interactive matrix and target-speed lookup |
 | `04` | **Tire Pressure** | Planned | Rider weight, tire width, and surface-tuned pressure calculator |
 
 ---
@@ -64,7 +64,7 @@ Many bike geometry tools treat `Stack` and `Reach` as independent sliders, which
 - **Three-View Deep-Carbon Stage & Interactive Matrix**
   A variable-height speed spectrum with linear and log scales, a 1160×500 cadence chart, a 1160×500 gradient–cadence climbing view, and a zero-shift three-band inspector. Compare against Baseline B, check four live KPI cards, switch the matrix to climbing cadence, or find a gear for a target speed.
 - **Zero-Jargon Climbing Conversion**
-  Estimate climbing speed, easiest-gear feel, max comfortable/standing grade (closed-form Martin 1998 solver), and cog/ring upgrade targets from slope (`4% / 7% / 10% / 14%` scenarios or `0–25%`) and everyday flat cruise speed (`24–36 km/h` presets), with collapsible watts/weight/surface/crank fine-tuning and power-free A/B relative effort comparisons.
+  Estimate climbing speed, easiest-gear feel, max comfortable/standing grade (closed-form Martin 1998 solver), and cog/ring upgrade targets from slope (`4% / 7% / 10% / 14%` scenarios or `0–25%`) and Coggan-benchmarked W/kg fitness tiers (`2.1 / 2.7 / 3.8 / 5.8 W/kg` with live 8% reference speed). Includes collapsible flat-cruise proxy, direct watts, weight, surface and crank fine-tuning, power-free A/B relative effort comparisons, and a 5-column quick-reference table with boundary-aware cadence/ratio precision.
 - **Share Links, JSON & ViewBox-Aware Exports**
   Compact `?cfg=` links (`v: 1` diff), `cycle-kit/gearing@1` JSON import/export, local persistence, plus SVG and 2× PNG stage exports sized from each SVG `viewBox`.
 - **Gearing Documentation**
@@ -88,7 +88,7 @@ Common scripts:
 
 ```bash
 pnpm typecheck   # Strict TypeScript checks (app + build config)
-pnpm test        # Run Vitest unit & integration suites (29 files / 437 tests)
+pnpm test        # Run Vitest unit & integration suites (29 files / 443 tests)
 pnpm build       # Build static production bundle into dist/
 pnpm preview     # Preview production build → http://localhost:4173/cycle-kit/
 ```

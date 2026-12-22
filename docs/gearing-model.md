@@ -305,9 +305,10 @@ sharedAxis = {
     "dimCrossChain": true,
     "climbing": {
       "gradientPct": 8,
-      "effortMode": "flatSpeed",
+      "effortMode": "wPerKg",
+      "riderWPerKg": 2.7,
       "flatCruiseKmh": 28,
-      "customPowerW": 160,
+      "customPowerW": 185,
       "targetCadenceRpm": 75,
       "riderWeightKg": 68,
       "bikeWeightKg": 9,
@@ -332,14 +333,14 @@ sharedAxis = {
 `encodeGearingToQuery(config)` 以 `DEFAULT_GEARING_CONFIG` 为基准生成紧凑 JSON：
 
 ```json
-{ "v": 1, "drivetrainMode": "1x", "chainrings": [48], "compareCadencesRpm": [105, 65], "climbing": { "gradientPct": 12 } }
+{ "v": 1, "drivetrainMode": "1x", "chainrings": [48], "compareCadencesRpm": [105, 65], "climbing": { "gradientPct": 12, "effortMode": "wPerKg", "riderWPerKg": 2.7 } }
 ```
 
 - 仅包含与默认值不同的标量字段；
 - 数组字段 `chainrings` / `cogs` / `compareCadencesRpm`、嵌套对象 `wheel` / `referenceWheel` 仅在整体不同时整段写入；默认 `[60, 110]` 不写入差异载荷，空数组 `[]`、单值 `[60]`、双值 `[65, 105]` 均可完整往返；
-- `climbing` 按子键做差异编码，全部等于默认值时完全省略（保持历史默认链接字节一致）；仅将偏离默认值的子键写入 `payload.climbing`；
+- `climbing` 按子键做差异编码，全部等于默认值时完全省略（保持历史默认链接字节一致）；一旦 `payload.climbing` 非空，`encodeGearingToQuery` 必定显式写入当前 `effortMode` 及其主参数（`riderWPerKg` / `flatCruiseKmh` / `customPowerW`），确保如「曾改平路速度 `32` 再切回 `wPerKg 2.7`」或「`watts 185`」不会在解码时被误判为旧模式；
 - 默认配置编码结果为 `base64url(JSON.stringify({ "v": 1 }))`；
-- 解码旧版 `v: 1` 载荷时若缺少 `compareCadencesRpm` 或 `climbing`，自动回落默认 `[60, 110]` 与 `DEFAULT_CLIMBING_CONFIG`。
+- 解码旧版 `v: 1` 载荷时若缺少 `compareCadencesRpm` 或 `climbing`，自动回落默认 `[60, 110]` 与 `DEFAULT_CLIMBING_CONFIG`。若旧版 `v: 1` 差异对象包含 `climbing` 且同时省略 `effortMode` 与 `riderWPerKg`，或仅写 `effortMode: 'watts'` 而省略 `customPowerW`，`decodeGearingFromQuery` 会先按 `LEGACY_CLIMBING_DEFAULTS`（`effortMode: 'flatSpeed'`、`flatCruiseKmh: 28`、`customPowerW: 160`）预清洗，以保留历史链接的坡度速度（如 `gradientPct: 10` 仍约 `6.43 km/h`）与旧默认瓦特数。
 
 `decodeGearingFromQuery(encoded)` 对 `base64url` 做严格校验与 UTF-8 解码，拒绝非法字符、长度异常、非法 UTF-8、非对象、`v !== 1` 或外来 `format`。提取白名单字段后，若载荷非空（`Object.keys(candidate).length > 0`）且 `hasValidConfigurationField(candidate)` 为 `false`（例如 `{"v":1,"climbing":{"gradientPct":"bad"}}`），直接返回 `null`；仅含 `{"v":1}` 的裸版本载荷仍允许还原为默认配置。`GearingPage` 成功加载时使用 `recordHistory: false`，失败时弹出错误提示并保持当前配置不变（不写入历史）。两种情况下都以 `replace: true` 移除 `cfg`，详情模式保留 `view=detail`。
 
@@ -446,13 +447,14 @@ stageHeight        = max(240, 82 + n × rowHeight + baselineGap + baselineBandHe
 | `DEFAULT_CDA_M2` | `0.40 m²` | 爬坡手变位参考迎风面积 |
 | `DRIVETRAIN_EFFICIENCY` | `0.97` | 传动效率 η |
 | `CLIMBING_SURFACE_CRR` | `asphalt: 0.0045` / `rough: 0.006` / `gravel: 0.01` | 路面滚阻系数 |
-| `CLIMBING_FITNESS_PRESETS` | `24 / 28 / 32 / 36 km/h` | `casual` / `regular` / `trained` / `strong` 四档平路稳骑参考速度 |
+| `CLIMBING_FITNESS_PRESETS` | `2.1 / 2.7 / 3.8 / 5.8 W/kg` | `casual` / `regular` / `trained` / `strong` 四档推重比预设（参考 Coggan Power Profile 及 Alpe d'Huez 8% / 环法爬坡基准） |
 | `CLIMBING_GRADE_SCENARIOS` | `4% / 7% / 10% / 14%` | `overpass` / `mountainPass` / `steepRamp` / `wall` 场景 |
 | `CLIMBING_TABLE_GRADES` | `[4, 6, 8, 10, 12, 14, 16]` | 多坡度速查表行 |
 | `BALANCE_WARNING_SPEED_KMH` | `5.5 km/h` | 低于该速度即触发低速平衡预警（不设坡度门槛） |
-| `DEFAULT_CLIMBING_CONFIG` | `8%`、`flatSpeed`、`28 km/h`、`160 W`、`75 rpm`、`68 kg + 9 kg`、`asphalt`、`170 mm` | 缺省爬坡配置 |
+| `DEFAULT_CLIMBING_CONFIG` | `8%`、`wPerKg`、`2.7 W/kg`、`28 km/h`、`185 W`、`75 rpm`、`68 kg + 9 kg`、`asphalt`、`170 mm` | 缺省爬坡配置 |
+| `LEGACY_CLIMBING_DEFAULTS` | 同上，但 `effortMode: 'flatSpeed'`、`flatCruiseKmh: 28`、`customPowerW: 160` | 仅用于兼容解码缺少显式标记的旧版 `v: 1` 差异链接 |
 
-边界范围：`gradientPct ∈ [0, 25]`、`flatCruiseKmh ∈ [15, 45]`、`customPowerW ∈ [50, 600]`、`targetCadenceRpm ∈ [50, 110]`、`riderWeightKg ∈ [40, 130]`、`bikeWeightKg ∈ [5, 30]`、`crankLengthMm ∈ [150, 180]`。
+边界范围：`gradientPct ∈ [0, 25]`、`riderWPerKg ∈ [1.0, 7.0]`、`flatCruiseKmh ∈ [15, 45]`、`customPowerW ∈ [50, 600]`、`targetCadenceRpm ∈ [50, 110]`、`riderWeightKg ∈ [40, 130]`、`bikeWeightKg ∈ [5, 30]`、`crankLengthMm ∈ [150, 180]`。
 
 ### 10.2 Martin et al. (1998) 功率方程、稳态速度与闭式极限坡度
 
@@ -460,7 +462,10 @@ stageHeight        = max(240, 82 + n × rowHeight + baselineGap + baselineBandHe
 
 $$P(v, G) = \frac{v}{\eta}\left(m g \sin\theta + m g C_{rr}\cos\theta + \frac{1}{2}\rho \cdot CdA \cdot v^2\right)$$
 
-- **有效输出功率 `resolveEffectivePowerW`**：`effortMode === 'watts'` 时直接使用 `customPowerW`；默认 `flatSpeed` 模式下由 `computePowerForSpeedW(flatCruiseKmh, 0, totalMassKg, crr)` 在平路零坡下反算等效功率。
+- **有效输出功率 `resolveEffectivePowerW`**：
+  - 默认 `'wPerKg'` 模式：`riderWPerKg × riderWeightKg`（调整体重时保持对应车手推重比，并按含车总重重算爬坡时速）；
+  - `'flatSpeed'` 模式：由 `computePowerForSpeedW(flatCruiseKmh, 0, totalMassKg, crr)` 在平路零坡下反算等效功率；
+  - `'watts'` 模式：直接使用 `customPowerW`。
 - **稳态爬坡速度 `solveSteadySpeedKmh`**：求解严格单调凸三次方程 $B v^3 + A v - \eta P = 0$，其中 $A = m g (\sin\theta + C_{rr}\cos\theta)$、$B = \tfrac{1}{2}\rho \cdot CdA$。以 $[0, \min(\eta P/A, \sqrt[3]{\eta P/B})]$ 为保证包含根的区间，使用带二分保护的 Newton-Raphson 迭代（上限 24 步、容差 $10^{-8}\text{ m/s}$）。
 - **闭式最大可爬坡度 `solveMaxGradientPct`**：给定发展距离 $D$、目标踏频 $c$ 与车速 $v = D \cdot c / 60$：
 
@@ -469,17 +474,18 @@ $$K = \frac{\frac{\eta P}{v} - \frac{1}{2}\rho \cdot CdA \cdot v^2}{m g}, \quad 
 结果 $G_{\max}\% = 100\tan\theta_{\max}$ 夹取在 `[0, 45%]`。每档同时输出轻松极限坡度（`@ targetCadenceRpm`）与摇车极限坡度（`@ 55 rpm`）。
 - **爬升率与脚踏踩力**：$\mathrm{VAM} = 3600 \cdot v\sin\theta$（m/h），曲柄平均扭矩 $\tau = P / \omega$（N·m），等效单脚切向踩力 $F = \tau / (L_{\text{m}} g)$（kgf）。
 
-### 10.3 共享体感分区阈值、贴整数吸附与升级推荐
+### 10.3 共享体感分区阈值、贴整数吸附、边界感知格式化与升级推荐
 
-- `getClimbingZoneThresholds(targetCadenceRpm)` 为领域分类与 `ClimbingView` 绘图提供唯一阈值源：
+- `getClimbingZoneThresholds(targetCadenceRpm)` 为领域分类与 `ClimbingView` 绘图提供唯一阈值源（`STANDING_ZONE_FLOOR_RPM = 50`、`STEADY_ZONE_CAP_RPM = 60`）：
   - `spinThresholdRpm = max(105, target + 25)`
-  - `steadyFloorRpm = max(52, min(65, target - 10))`
-  - `standingFloorRpm = 52`
-- `classifyClimbingZone` 先通过 `snapNearInteger(cadenceRpm)`（容差 `1e-6`）吸附浮点边界（避免 `49.99999999999999 rpm` 在 `target = 50` 时被误判为 `grinding`），再按 `> spinThresholdRpm`（`spinningOut`）、`≥ target`（`comfortable`）、`≥ steadyFloorRpm`（`steady`）、`≥ 52`（`standing`）、`< 52`（`grinding`）分区。
-- 反向选型推荐以最轻可用档 `pickEasiestUsableGear`（排除交叉链；若全交叉链则退回 `summary.easiestGear`）与需求发展距离 $D_{\text{req}} = v_{\text{km/h}} / (c^* \cdot 0.06)$ 对比：
+  - `steadyFloorRpm = max(50, min(60, target - 10))`
+  - `standingFloorRpm = 50`
+- `classifyClimbingZone` 先通过 `snapNearInteger(cadenceRpm)`（容差 `1e-6`）吸附浮点边界（避免 `49.99999999999999 rpm` 在 `target = 50` 时被误判为 `grinding`），再按 `> spinThresholdRpm`（`spinningOut`）、`≥ target`（`comfortable`）、`≥ steadyFloorRpm`（`steady`）、`≥ 50`（`standing`）、`< 50`（`grinding`）分区。
+- 反向选型推荐抽出共享纯函数 `computeMinCogForRatio` 与 `computeMaxRingForRatio`，由 `calculateClimbing`（汇总推荐及速查表逐行字段）与界面格式化共同复用。以最轻可用档 `pickEasiestUsableGear`（排除交叉链；若全交叉链则退回 `summary.easiestGear`）与需求发展距离 $D_{\text{req}} = v_{\text{km/h}} / (c^* \cdot 0.06)$ 对比：
   - `minCogForSmallestRing = clamp(ceil(snapNearInteger(minRing / requiredRatio)), 9, 60)`（超出 `60T` 置 `exceedsCassetteBounds: true`）
   - `maxRingForLargestCog = clamp(floor(snapNearInteger(maxCog * requiredRatio)), 20, 70)`（低于 `20T` 置 `belowChainringBounds: true`）
   - `gapPct = (easiestDev / requiredDevelopmentM - 1) * 100`，`isComfortable = easiestRpm >= target - 1e-6`。
+- `stageLayout.ts` 中的 `formatClimbingCadence` 与 `formatRequiredRatio` 提供边界感知精度：`formatClimbingCadence` 在四舍五入跨过体感分区边界时升至 1 位小数并夹取到真实分区侧（如 `74.69 rpm → 74.7`、`105.04 rpm → 105.1`）；`formatRequiredRatio` 在 2 位小数破坏当前最轻档满足性、`minCog` / `>60T` 或 `maxRing` / `<20T` 决策时自动提升至 3–5 位小数（如 `0.9959 → 0.996`、`0.7990578 → 0.799 (>60T)`），确保展示数值与徽章、齿数推荐严格自洽。
 - 低速平衡预警严格定义为 `speedKmh < 5.5`；`ClimbingBreakdown` 在该条件下隐藏 `safeHint` 并始终显示警告徽章。
 
 ### 10.4 无功率 A/B 相对省力换算（`compareClimbingRelative`）
@@ -496,3 +502,4 @@ $$K = \frac{\frac{\eta P}{v} - \frac{1}{2}\rho \cdot CdA \cdot v^2}{m g}, \quad 
 - 每条档位曲线经 `clipSegmentToCadence` 严格裁剪到 `[30, 120] rpm` 边界内；舒适带阴影上限为 `min(120, spinThresholdRpm)`；偏沉线仅在 `steadyFloorRpm < target` 时绘制，摇车线仅在 `standingFloorRpm < steadyFloorRpm` 时绘制，避免空区间误导。
 - 指针悬停/点击在 `climbing-curves` 与 `climbing-dots` 层分别经 `findNearestClimbingCurve` / `findNearestClimbingDot`（`0.5` SVG 单位内优先非交叉链档）解析最近目标，避免后期绘制的透明描边或 DOM 顺序圆点抢点击。`onPointerUp` 缓存精确浮点坐标命中并在随后的 `onClick` 中消费一次，消除桌面浏览器 `click` 截断小数 `clientY` 导致的相邻圆点误选；无布局尺寸的合成点击自动回落到单元素处理器。
 - 爬坡检视条沿用三带 `@container` 固定槽网格：汇总态显示 `等效目标齿比`（`≤ requiredEquivalentRatio`）与最轻可用档 `ratioGap`（固定基准 B 时末格切换为 `vs 基准 B 踩力`），单档态显示 `当前等效齿比`、该档自身 `ratioGap` 与单脚踩力（`kgf`）。
+- `ClimbingBreakdown` 五列坡度速查表覆盖 `4%–16%`：每行将当前车辆最接近目标踏频的可用档位与其自身踏频并排展示（已退至最轻档且仍未达标时附带 `atEasiestGear` 标记），独立呈现体感徽章（低于 `5.5 km/h` 时优先警示低速失衡）与按 `@target` 所需的轻松齿比建议，表头动态图例同步标出过轻上限（`>{{spin}}` / `{{target}}–{{spin}}`）。
