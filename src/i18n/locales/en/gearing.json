@@ -527,8 +527,8 @@
     "stage": {
       "cursorAria": "Gradient {{grade}}% · Estimated speed {{speed}} {{unit}}",
       "curveAria": "{{ring}}×{{cog}}T · {{grade}}% grade requires {{cadence}} rpm",
-      "standingLine": "Standing 52 rpm",
-      "steadyLine": "Steady 65 rpm",
+      "standingLine": "Standing {{rpm}} rpm",
+      "steadyLine": "Steady {{rpm}} rpm",
       "baselineLegend": "Baseline B easiest"
     },
     "inspector": {
@@ -542,6 +542,8 @@
       "ratioGap": "Ratio margin",
       "vam": "VAM",
       "equivRatio": "Equiv. target",
+      "equivTarget": "Equiv. target",
+      "equivActual": "Gear equiv.",
       "pedalForce": "Avg pedal force",
       "vsBaselineForce": "vs Baseline B",
       "gapSpare": "Spare {{value}}%",

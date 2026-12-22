@@ -523,12 +523,12 @@
       "grinding": "偏重易爆腿",
       "spinningOut": "过轻踩空"
     },
-    "balanceWarning": "车速低于 5.5 km/h，陡坡易失衡",
+    "balanceWarning": "车速低于 5.5 km/h，低速易失衡",
     "stage": {
       "cursorAria": "坡度 {{grade}}% · 预估时速 {{speed}} {{unit}}",
       "curveAria": "{{ring}}×{{cog}}T · {{grade}}% 坡度需要 {{cadence}} rpm",
-      "standingLine": "摇车线 52 rpm",
-      "steadyLine": "偏沉线 65 rpm",
+      "standingLine": "摇车线 {{rpm}} rpm",
+      "steadyLine": "偏沉线 {{rpm}} rpm",
       "baselineLegend": "基准 B 最轻档"
     },
     "inspector": {
@@ -542,6 +542,8 @@
       "ratioGap": "齿比余量",
       "vam": "爬升率 VAM",
       "equivRatio": "等效参考齿比",
+      "equivTarget": "等效目标齿比",
+      "equivActual": "当前等效齿比",
       "pedalForce": "单脚平均踩力",
       "vsBaselineForce": "vs 基准 B 踩力",
       "gapSpare": "富余 {{value}}%",

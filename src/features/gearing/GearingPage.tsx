@@ -7,7 +7,9 @@ import {
 } from '@/features/gearing/components/GearingToolbar'
 import { formatCompactWheel } from '@/features/gearing/components/stage/stageLayout'
 import {
+  calculateClimbing,
   calculateGearing,
+  compareClimbingRelative,
   compareGearingResults,
   decodeGearingFromQuery,
   solveTargetSpeed,
@@ -52,6 +54,19 @@ export function GearingPage({ sharedCfg, initialView }: GearingPageProps) {
   const comparison = useMemo(
     () => (baselineResult ? compareGearingResults(result, baselineResult) : null),
     [result, baselineResult],
+  )
+  const climbingResult = useMemo(() => calculateClimbing(result), [result])
+  const baselineClimbingResult = useMemo(
+    () =>
+      baselineResult ? calculateClimbing(baselineResult, configuration.climbing) : null,
+    [baselineResult, configuration.climbing],
+  )
+  const climbingRelative = useMemo(
+    () =>
+      baselineResult
+        ? compareClimbingRelative(result, baselineResult, configuration.climbing.gradientPct)
+        : null,
+    [result, baselineResult, configuration.climbing.gradientPct],
   )
   const targetSpeedSolution = useMemo(() => {
     const trimmed = targetSpeedInput.trim()
@@ -189,6 +204,9 @@ export function GearingPage({ sharedCfg, initialView }: GearingPageProps) {
           result={result}
           baseline={baselineResult}
           comparison={comparison}
+          climbingResult={climbingResult}
+          baselineClimbingResult={baselineClimbingResult}
+          climbingRelative={climbingRelative}
           targetSpeedInput={targetSpeedInput}
           onTargetSpeedInputChange={setTargetSpeedInput}
           targetSpeedSolution={targetSpeedSolution}
@@ -198,6 +216,9 @@ export function GearingPage({ sharedCfg, initialView }: GearingPageProps) {
           result={result}
           baseline={baselineResult}
           comparison={comparison}
+          climbingResult={climbingResult}
+          baselineClimbingResult={baselineClimbingResult}
+          climbingRelative={climbingRelative}
           onOpenDetail={() => handleViewChange('detail')}
           onShareQuick={() => {
             void handleShareQuick()

@@ -9,6 +9,7 @@ export interface GearingSliderProps {
   max: number
   step?: number
   ariaLabel: string
+  ariaValueText?: string
   onApply: (value: number) => void
   disabled?: boolean
   className?: string
@@ -21,6 +22,7 @@ export function GearingSlider({
   max,
   step = 1,
   ariaLabel,
+  ariaValueText,
   onApply,
   disabled = false,
   className,
@@ -52,6 +54,7 @@ export function GearingSlider({
   return (
     <Slider
       aria-label={ariaLabel}
+      ariaValueText={ariaValueText}
       className={className}
       min={min}
       max={max}

@@ -33,6 +33,42 @@ const MIN_CHAINRING_TEETH = 20
 const MAX_CHAINRING_TEETH = 70
 const MIN_COG_TEETH = 9
 const MAX_COG_TEETH = 60
+const INTEGER_SNAP_EPSILON = 1e-6
+
+function snapNearInteger(value: number): number {
+  const nearest = Math.round(value)
+  return Math.abs(value - nearest) <= INTEGER_SNAP_EPSILON ? nearest : value
+}
+
+export interface ClimbingZoneThresholds {
+  targetCadenceRpm: number
+  spinThresholdRpm: number
+  steadyFloorRpm: number
+  standingFloorRpm: number
+}
+
+export function getClimbingZoneThresholds(
+  targetCadenceRpm: number,
+): ClimbingZoneThresholds {
+  const safeTarget = isFiniteNumber(targetCadenceRpm)
+    ? clamp(
+        targetCadenceRpm,
+        CLIMBING_BOUNDS.targetCadenceRpm.min,
+        CLIMBING_BOUNDS.targetCadenceRpm.max,
+      )
+    : DEFAULT_CLIMBING_CONFIG.targetCadenceRpm
+  const spinThresholdRpm = Math.max(105, safeTarget + 25)
+  const steadyFloorRpm = Math.max(
+    STANDING_ZONE_FLOOR_RPM,
+    Math.min(STEADY_ZONE_CAP_RPM, safeTarget - 10),
+  )
+  return {
+    targetCadenceRpm: safeTarget,
+    spinThresholdRpm,
+    steadyFloorRpm,
+    standingFloorRpm: STANDING_ZONE_FLOOR_RPM,
+  }
+}
 
 export const CLIMBING_SURFACE_CRR: Record<ClimbingSurfaceId, number> = {
   asphalt: 0.0045,
@@ -332,19 +368,13 @@ export function classifyClimbingZone(
   cadenceRpm: number,
   targetCadenceRpm: number,
 ): ClimbingZone {
-  const safeTarget = isFiniteNumber(targetCadenceRpm)
-    ? clamp(targetCadenceRpm, CLIMBING_BOUNDS.targetCadenceRpm.min, CLIMBING_BOUNDS.targetCadenceRpm.max)
-    : DEFAULT_CLIMBING_CONFIG.targetCadenceRpm
-  const spinThreshold = Math.max(105, safeTarget + 25)
-  const steadyFloor = Math.max(
-    STANDING_ZONE_FLOOR_RPM,
-    Math.min(STEADY_ZONE_CAP_RPM, safeTarget - 10),
-  )
+  const thresholds = getClimbingZoneThresholds(targetCadenceRpm)
+  const safeCadence = snapNearInteger(cadenceRpm)
 
-  if (cadenceRpm > spinThreshold) return 'spinningOut'
-  if (cadenceRpm >= safeTarget) return 'comfortable'
-  if (cadenceRpm >= steadyFloor) return 'steady'
-  if (cadenceRpm >= STANDING_ZONE_FLOOR_RPM) return 'standing'
+  if (safeCadence > thresholds.spinThresholdRpm) return 'spinningOut'
+  if (safeCadence >= thresholds.targetCadenceRpm) return 'comfortable'
+  if (safeCadence >= thresholds.steadyFloorRpm) return 'steady'
+  if (safeCadence >= thresholds.standingFloorRpm) return 'standing'
   return 'grinding'
 }
 
@@ -446,8 +476,7 @@ export function calculateClimbing(
   const speedKmh = solveSteadySpeedKmh(effectivePowerW, config.gradientPct, totalMassKg, crr)
   const speedMph = speedKmh / KMH_PER_MPH
   const vamMh = computeVamMh(speedKmh, config.gradientPct)
-  const balanceWarning =
-    speedKmh < BALANCE_WARNING_SPEED_KMH && config.gradientPct >= BALANCE_WARNING_GRADE_PCT
+  const balanceWarning = speedKmh < BALANCE_WARNING_SPEED_KMH
 
   const gears = result.gears.map((gear) =>
     evaluateGearAtSpeed(gear, speedKmh, effectivePowerW, config, totalMassKg, crr),
@@ -471,11 +500,12 @@ export function calculateClimbing(
 
   const minRing = Math.min(...result.config.chainrings)
   const maxCog = Math.max(...result.config.cogs)
-  const rawMinCog = requiredRatio > 0 ? Math.ceil(minRing / requiredRatio) : MAX_COG_TEETH
+  const rawMinCog =
+    requiredRatio > 0 ? Math.ceil(snapNearInteger(minRing / requiredRatio)) : MAX_COG_TEETH
   const exceedsCassetteBounds = rawMinCog > MAX_COG_TEETH
   const minCogForSmallestRing = clamp(rawMinCog, MIN_COG_TEETH, MAX_COG_TEETH)
 
-  const rawMaxRing = Math.floor(maxCog * requiredRatio)
+  const rawMaxRing = Math.floor(snapNearInteger(maxCog * requiredRatio))
   const belowChainringBounds = rawMaxRing < MIN_CHAINRING_TEETH
   const maxRingForLargestCog = clamp(rawMaxRing, MIN_CHAINRING_TEETH, MAX_CHAINRING_TEETH)
 
@@ -493,7 +523,8 @@ export function calculateClimbing(
     maxRingForLargestCog,
     belowChainringBounds,
     gapPct,
-    isComfortable: easiestGear.requiredCadenceRpm >= config.targetCadenceRpm,
+    isComfortable:
+      easiestGear.requiredCadenceRpm >= config.targetCadenceRpm - INTEGER_SNAP_EPSILON,
   }
 
   const gradeTable: ClimbingGradeRow[] = CLIMBING_TABLE_GRADES.map((gradientPct) => {
@@ -507,8 +538,7 @@ export function calculateClimbing(
       speedKmh: rowSpeedKmh,
       speedMph: rowSpeedKmh / KMH_PER_MPH,
       vamMh: computeVamMh(rowSpeedKmh, gradientPct),
-      balanceWarning:
-        rowSpeedKmh < BALANCE_WARNING_SPEED_KMH && gradientPct >= BALANCE_WARNING_GRADE_PCT,
+      balanceWarning: rowSpeedKmh < BALANCE_WARNING_SPEED_KMH,
       bestGear: pickBestClimbingGear(rowEvals, config.targetCadenceRpm),
       easiestGear: rowById.get(easiestEntry.id) ?? rowEvals[0],
     }

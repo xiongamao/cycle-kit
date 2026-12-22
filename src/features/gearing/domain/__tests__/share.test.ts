@@ -403,5 +403,18 @@ describe('gearing query codec', () => {
       ok: false,
       errorCode: 'NO_VALID_PARAMETERS',
     })
+
+    // Query decoder retains bare { v: 1 } as defaults but rejects invalid non-empty diffs
+    expect(decodeGearingFromQuery(toBase64Url(JSON.stringify({ v: 1 })))).toEqual(
+      cloneGearingConfig(DEFAULT_GEARING_CONFIG),
+    )
+    expect(
+      decodeGearingFromQuery(
+        toBase64Url(JSON.stringify({ v: 1, climbing: { gradientPct: 'bad' } })),
+      ),
+    ).toBeNull()
+    expect(
+      decodeGearingFromQuery(toBase64Url(JSON.stringify({ v: 1, cadenceRpm: 'bad' }))),
+    ).toBeNull()
   })
 })

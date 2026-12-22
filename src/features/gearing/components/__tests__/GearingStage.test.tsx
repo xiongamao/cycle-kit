@@ -154,12 +154,97 @@ describe('GearingStage', () => {
     expect(screen.getAllByRole('button', { name: g('stage.scale.log') }).length).toBe(2)
   })
 
-  it('hides view and scale toggles in quick variant while keeping the spectrum view', () => {
+  it('shows spectrum and climbing toggles in quick variant while hiding curves and scale toggles', () => {
     const result = makeResult()
     const { container } = render(<GearingStage result={result} variant="quick" />)
     expect(container.querySelector('[data-layer="spectrum"]')).not.toBeNull()
-    expect(screen.queryByRole('button', { name: g('stage.views.spectrum') })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: g('stage.views.spectrum') })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: g('stage.views.climbing') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: g('stage.views.curves') })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: g('stage.scale.log') })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.climbing') }))
+    expect(container.querySelector('[data-layer="climbing"]')).not.toBeNull()
+    expect(container.querySelector('[data-layer="spectrum"]')).toBeNull()
+  })
+
+  it('switches to climbing view with cursor pill above plot, baseline curve, 3-band inspector and SVG export', () => {
+    const result = makeResult()
+    const baseline = makeResult((config) => {
+      config.cogs = [11, 12, 13, 14, 15, 17, 19, 21, 24, 28]
+    })
+    const svgRef = createRef<SVGSVGElement>()
+    const { container } = render(
+      <GearingStage result={result} baseline={baseline} svgRef={svgRef} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.climbing') }))
+    expect(svgRef.current?.getAttribute('viewBox')).toBe('0 0 1160 500')
+    expect(container.querySelector('[data-layer="climbing"]')).not.toBeNull()
+    expect(container.querySelector('[data-layer="climbing-baseline"]')).not.toBeNull()
+
+    const pillRect = container.querySelector('[data-part="climbing-cursor-pill"] rect')
+    expect(pillRect).not.toBeNull()
+    expect(Number(pillRect?.getAttribute('y')) + Number(pillRect?.getAttribute('height'))).toBeLessThanOrEqual(86)
+
+    const inspector = container.querySelector('[data-part="gear-inspector"]') as HTMLElement
+    expect(inspector.children).toHaveLength(3)
+    expect([...inspector.children].map((el) => el.getAttribute('data-band'))).toEqual([
+      'header',
+      'speed',
+      'metrics',
+    ])
+    expect(inspector.querySelector('[data-part="inspector-climb-zone"]')).not.toBeNull()
+    expect(inspector.querySelectorAll('[data-part="inspector-speed-pill"]')).toHaveLength(3)
+    expect(inspector.querySelectorAll('[data-stat]')).toHaveLength(6)
+    expect(inspector.querySelector('[data-stat="vsBaselineForce"]')).not.toBeNull()
+    expect(inspector.querySelector('[data-stat="equivalentRatio"] dt')?.textContent).toContain(
+      g('climbing.inspector.equivTarget'),
+    )
+    expect(inspector.querySelector('[data-stat="equivalentRatio"] dd')?.textContent).toBe('≤ 0.82')
+    expect(inspector.querySelector('[data-stat="ratioGap"] dd')?.textContent).toContain('21.7%')
+
+    // Hovering 50×11 (0-0) curve switches to actual gear equiv ratio and active gear gap
+    const hardestCurve = container.querySelector('[data-part="climbing-gear-curve"][data-gear-id="0-0"]')
+    expect(hardestCurve).not.toBeNull()
+    if (hardestCurve) fireEvent.mouseEnter(hardestCurve)
+    expect(inspector.querySelector('[data-stat="equivalentRatio"] dt')?.textContent).toContain(
+      g('climbing.inspector.equivActual'),
+    )
+    expect(inspector.querySelector('[data-stat="equivalentRatio"] dd')?.textContent).toBe('4.55')
+    expect(inspector.querySelector('[data-stat="ratioGap"] dd')?.textContent).toContain('453.2%')
+
+    // Hovering a gear curve updates inspector scope pill and shows single-gear pedal force
+    const dot = container.querySelector('[data-part="climbing-gear-dot"][data-gear-id="1-11"]')
+    expect(dot).not.toBeNull()
+    if (dot) fireEvent.mouseEnter(dot)
+    expect(inspector.getAttribute('data-inspector-mode')).toBe('hovered')
+    expect(inspector.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe('34×34T')
+    expect(inspector.querySelector('[data-stat="pedalForce"]')).not.toBeNull()
+
+    // Compatible with viewBox-aware exportSvgFile
+    const createObjectURL = vi.fn(() => 'blob:climbing-svg')
+    const revokeObjectURL = vi.fn()
+    const click = vi.fn()
+    const origCreate = URL.createObjectURL
+    const origRevoke = URL.revokeObjectURL
+    const origCreateEl = document.createElement.bind(document)
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+    const spy = vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      const el = origCreateEl(tag)
+      if (tag === 'a') el.click = click
+      return el
+    })
+    try {
+      exportSvgFile(svgRef.current!, 'climbing-test.svg')
+      expect(createObjectURL).toHaveBeenCalledTimes(1)
+      expect(click).toHaveBeenCalledTimes(1)
+    } finally {
+      spy.mockRestore()
+      URL.createObjectURL = origCreate
+      URL.revokeObjectURL = origRevoke
+    }
   })
 
   it('switches between spectrum and curves views and toggles the speed scale', () => {
@@ -1336,5 +1421,63 @@ describe('GearingStage', () => {
     expect(container.querySelector('[data-part="inspector-scope-pill"]')?.textContent).toBe(
       '2x·12s',
     )
+  })
+
+  it('preserves fractional pointerUp coordinates when click truncates clientY on 4% climbing dots', () => {
+    const result = makeResult((config) => {
+      config.climbing = { ...config.climbing, gradientPct: 4 }
+    })
+    const svgRef = createRef<SVGSVGElement>()
+    const { container } = render(<GearingStage result={result} svgRef={svgRef} />)
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.climbing') }))
+
+    const svg = svgRef.current
+    expect(svg).not.toBeNull()
+    if (!svg) return
+
+    // Scale 1160x500 SVG to a fractional client rect matching a realistic desktop layout.
+    const rect = {
+      left: 0,
+      top: 0,
+      width: 928,
+      height: 400,
+      right: 928,
+      bottom: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect
+    svg.getBoundingClientRect = () => rect
+
+    const dotsLayer = container.querySelector('[data-layer="climbing-dots"]') as SVGGElement
+    const dot50x19 = container.querySelector(
+      '[data-part="climbing-gear-dot"][data-gear-id="0-6"] circle',
+    ) as SVGCircleElement
+    const dot34x13 = container.querySelector(
+      '[data-part="climbing-gear-dot"][data-gear-id="1-2"] circle',
+    ) as SVGCircleElement
+    expect(dot50x19).not.toBeNull()
+    expect(dot34x13).not.toBeNull()
+
+    const toClient = (el: SVGCircleElement) => ({
+      x: (Number(el.getAttribute('cx')) / 1160) * rect.width,
+      y: (Number(el.getAttribute('cy')) / 500) * rect.height,
+    })
+
+    // Exact 50x19 (0-6) dot: pointerUp keeps fractional Y, click truncates to integer.
+    const p50 = toClient(dot50x19)
+    fireEvent.pointerUp(dotsLayer, { clientX: p50.x, clientY: p50.y })
+    fireEvent.click(dotsLayer, { clientX: Math.trunc(p50.x), clientY: Math.trunc(p50.y) })
+    expect(useGearingStore.getState().selectedGearId).toBe('0-6')
+
+    // Exact 34x13 (1-2) dot: pointerUp keeps fractional Y, click truncates to integer.
+    const p34 = toClient(dot34x13)
+    fireEvent.pointerUp(dotsLayer, { clientX: p34.x, clientY: p34.y })
+    fireEvent.click(dotsLayer, { clientX: Math.trunc(p34.x), clientY: Math.trunc(p34.y) })
+    expect(useGearingStore.getState().selectedGearId).toBe('1-2')
+
+    // Standalone click without prior pointerUp falls back to click coordinates.
+    fireEvent.click(dotsLayer, { clientX: p50.x, clientY: p50.y })
+    expect(useGearingStore.getState().selectedGearId).toBe('0-6')
   })
 })

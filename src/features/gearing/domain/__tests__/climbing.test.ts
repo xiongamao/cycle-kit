@@ -218,4 +218,56 @@ describe('climbing physics model', () => {
       expect(pts[index].cadenceRpm).toBeLessThan(pts[index - 1].cadenceRpm)
     }
   })
+
+  it('triggers balanceWarning strictly below 5.5 km/h even under 8% gradient', () => {
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.climbing = {
+      ...DEFAULT_CLIMBING_CONFIG,
+      gradientPct: 7.5,
+      effortMode: 'watts',
+      customPowerW: 50,
+      riderWeightKg: 130,
+      bikeWeightKg: 30,
+    }
+    const climbing = calculateClimbing(calculateGearing(config))
+    expect(climbing.speedKmh).toBeLessThan(5.5)
+    expect(climbing.balanceWarning).toBe(true)
+  })
+
+  it('snaps near-integers before rounding cog/ring recommendations', () => {
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.drivetrainMode = '1x'
+    config.chainrings = [50]
+    config.cogs = [11, 13, 15, 18, 21, 25, 30]
+    config.wheel = { rimId: '700c', tireWidthMm: 28, customCircumferenceMm: 1600 }
+    config.climbing = {
+      ...DEFAULT_CLIMBING_CONFIG,
+      gradientPct: 0,
+      effortMode: 'flatSpeed',
+      flatCruiseKmh: 16,
+      targetCadenceRpm: 100,
+    }
+    const climbing = calculateClimbing(calculateGearing(config))
+    expect(climbing.recommendation.minCogForSmallestRing).toBe(30)
+    expect(climbing.recommendation.maxRingForLargestCog).toBe(50)
+    expect(climbing.recommendation.isComfortable).toBe(true)
+  })
+
+  it('snaps near-integer cadence before zone classification to match recommendation', () => {
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.drivetrainMode = '1x'
+    config.chainrings = [56]
+    config.cogs = [9, 10, 11, 12]
+    config.wheel = { rimId: '700c', tireWidthMm: 28, customCircumferenceMm: 2000 }
+    config.climbing = {
+      ...DEFAULT_CLIMBING_CONFIG,
+      gradientPct: 0,
+      effortMode: 'flatSpeed',
+      flatCruiseKmh: 28,
+      targetCadenceRpm: 50,
+    }
+    const climbing = calculateClimbing(calculateGearing(config))
+    expect(climbing.recommendation.isComfortable).toBe(true)
+    expect(climbing.easiestGear.zone).toBe('comfortable')
+  })
 })

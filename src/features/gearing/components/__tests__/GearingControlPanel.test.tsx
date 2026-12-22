@@ -1045,4 +1045,36 @@ describe('GearingControlPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: g('climbing.scenarios.wall') }))
     expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(14)
   })
+
+  it('steps flat-cruise slider in canonical km/h with mph aria-valuetext and ignores composing Enter', () => {
+    act(() => {
+      useGearingStore.getState().setSpeedUnit('mph')
+      useGearingStore.getState().setClimbingFlatCruise(15)
+    })
+    render(<GearingControlPanel variant="detail" />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: g('panel.tabs.climbing') }), {
+      button: 0,
+    })
+
+    const flatSlider = screen.getByRole('slider', {
+      name: g('climbing.fitness.flatSpeedSliderAria'),
+    })
+    expect(flatSlider).toHaveAttribute('aria-valuenow', '15')
+    expect(flatSlider).toHaveAttribute('aria-valuemin', '15')
+    expect(flatSlider).toHaveAttribute('aria-valuetext', '9.3 mph')
+    fireEvent.keyDown(flatSlider, { key: 'Home' })
+    expect(useGearingStore.getState().configuration.climbing.flatCruiseKmh).toBe(15)
+
+    const gradeInput = screen.getByRole('textbox', {
+      name: g('climbing.gradientInputAria'),
+    })
+    fireEvent.focus(gradeInput)
+    fireEvent.change(gradeInput, { target: { value: '13' } })
+    fireEvent.keyDown(gradeInput, { key: 'Enter', isComposing: true })
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(8)
+    fireEvent.keyDown(gradeInput, { key: 'Enter', keyCode: 229 })
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(8)
+    fireEvent.keyDown(gradeInput, { key: 'Enter' })
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(13)
+  })
 })

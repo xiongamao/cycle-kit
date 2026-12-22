@@ -598,14 +598,10 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
   const unitLabel = t(`cadence.units.${speedUnit}`)
   const activePreset = matchFitnessPresetId(climbing)
   const displayFlatSpeed = Number(kmhToUnit(climbing.flatCruiseKmh, speedUnit).toFixed(1))
-  const flatBounds =
-    speedUnit === 'mph'
-      ? { min: 9.5, max: 28, step: 0.5 }
-      : {
-          min: CLIMBING_BOUNDS.flatCruiseKmh.min,
-          max: CLIMBING_BOUNDS.flatCruiseKmh.max,
-          step: 0.5,
-        }
+  const flatInputBounds = {
+    min: Number(kmhToUnit(CLIMBING_BOUNDS.flatCruiseKmh.min, speedUnit).toFixed(1)),
+    max: Number(kmhToUnit(CLIMBING_BOUNDS.flatCruiseKmh.max, speedUnit).toFixed(1)),
+  }
 
   return (
     <div className="min-w-0">
@@ -664,8 +660,8 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
             <div className="flex w-28 shrink-0 items-center gap-1.5">
               <GearingNumberInput
                 value={displayFlatSpeed}
-                min={flatBounds.min}
-                max={flatBounds.max}
+                min={flatInputBounds.min}
+                max={flatInputBounds.max}
                 ariaLabel={t('climbing.fitness.flatSpeedInputAria', { unit: unitLabel })}
                 onCommit={(value) => setClimbingFlatCruise(unitToKmh(value, speedUnit))}
               />
@@ -675,12 +671,13 @@ function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
           <div className="mt-1.5">
             <GearingSlider
               owner="slider:climbingFlatCruise"
-              value={displayFlatSpeed}
-              min={flatBounds.min}
-              max={flatBounds.max}
-              step={flatBounds.step}
+              value={climbing.flatCruiseKmh}
+              min={CLIMBING_BOUNDS.flatCruiseKmh.min}
+              max={CLIMBING_BOUNDS.flatCruiseKmh.max}
+              step={0.5}
               ariaLabel={t('climbing.fitness.flatSpeedSliderAria')}
-              onApply={(value) => setClimbingFlatCruise(unitToKmh(value, speedUnit))}
+              ariaValueText={`${displayFlatSpeed} ${unitLabel}`}
+              onApply={setClimbingFlatCruise}
             />
           </div>
         </div>

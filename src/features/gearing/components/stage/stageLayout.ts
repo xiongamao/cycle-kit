@@ -1,8 +1,13 @@
 import {
   CADENCE_BOUNDS,
+  getClimbingZoneThresholds,
   kmhToUnit,
+  pickEasiestUsableGear,
+  sampleGearCadenceCurve,
 } from '@/features/gearing/domain'
 import type {
+  ClimbingResult,
+  ClimbingZone,
   DrivetrainMode,
   GearingComparison,
   GearingResult,
@@ -14,6 +19,7 @@ import type {
 export const STAGE_WIDTH = 1160
 export const STAGE_HEIGHT = 540
 export const CURVES_STAGE_HEIGHT = 500
+export const CLIMBING_STAGE_HEIGHT = 500
 export const SPECTRUM_MIN_HEIGHT = 240
 
 export const CURVES_PLOT_MARGINS = {
@@ -44,6 +50,17 @@ export const PLOT_RECT: PlotRect = {
   y: CURVES_PLOT_MARGINS.top,
   width: STAGE_WIDTH - CURVES_PLOT_MARGINS.left - CURVES_PLOT_MARGINS.right,
   height: CURVES_STAGE_HEIGHT - CURVES_PLOT_MARGINS.top - CURVES_PLOT_MARGINS.bottom,
+}
+
+export const CLIMBING_PLOT_MARGINS = CURVES_PLOT_MARGINS
+export const CLIMBING_PLOT_RECT: PlotRect = PLOT_RECT
+
+export const CLIMBING_ZONE_COLORS: Record<ClimbingZone, string> = {
+  comfortable: '#c9f56a',
+  steady: '#f5b942',
+  standing: '#e76624',
+  grinding: '#f26d6d',
+  spinningOut: '#56d4ff',
 }
 
 export const TRACK_PALETTE = ['#338ced', '#c9f56a', '#e76624'] as const
@@ -598,5 +615,378 @@ export function computeCurveGeometry(
     cadenceMarkerX: cadenceX(result.config.cadenceRpm),
     rays,
     baselineEnvelope,
+  }
+}
+
+export interface ClimbingPlotCurve {
+  id: string
+  ringIndex: number
+  ringTeeth: number
+  cogIndex: number
+  cogTeeth: number
+  crossChain: boolean
+  points: CurvePoint[]
+  polylinePoints: string
+  dot: {
+    x: number
+    y: number
+    cadenceRpm: number
+    zone: ClimbingZone
+    visible: boolean
+  }
+}
+
+export interface ClimbingPlotGeometry {
+  plotRect: PlotRect
+  maxGradientPct: number
+  cadenceMin: number
+  cadenceMax: number
+  zeroY: number
+  comfortBandY: { top: number; height: number }
+  steadyFloorRpm: number
+  standingFloorRpm: number
+  showSteadyLine: boolean
+  showStandingLine: boolean
+  steadyLineY: number
+  standingLineY: number
+  cursorX: number
+  curves: ClimbingPlotCurve[]
+  baselineCurve: {
+    points: CurvePoint[]
+    polylinePoints: string
+  } | null
+}
+
+function distancePointToSegment(
+  px: number,
+  py: number,
+  a: CurvePoint,
+  b: CurvePoint,
+): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lenSq = dx * dx + dy * dy
+  if (lenSq <= 1e-12) return Math.hypot(px - a.x, py - a.y)
+  const t = clamp(((px - a.x) * dx + (py - a.y) * dy) / lenSq, 0, 1)
+  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy))
+}
+
+export function distancePointToPolyline(
+  px: number,
+  py: number,
+  points: readonly CurvePoint[],
+): number {
+  if (points.length === 0) return Number.POSITIVE_INFINITY
+  if (points.length === 1) return Math.hypot(px - points[0].x, py - points[0].y)
+  let best = Number.POSITIVE_INFINITY
+  for (let index = 1; index < points.length; index += 1) {
+    const d = distancePointToSegment(px, py, points[index - 1], points[index])
+    if (d < best) best = d
+  }
+  return best
+}
+
+export function findNearestClimbingCurve(
+  px: number,
+  py: number,
+  curves: readonly ClimbingPlotCurve[],
+  options?: { maxDistance?: number; dimCrossChain?: boolean },
+): ClimbingPlotCurve | null {
+  if (!isFiniteNumber(px) || !isFiniteNumber(py)) return null
+  const maxDistance =
+    options?.maxDistance !== undefined && isFiniteNumber(options.maxDistance)
+      ? options.maxDistance
+      : 12
+  const dimCrossChain = options?.dimCrossChain ?? true
+
+  let best: ClimbingPlotCurve | null = null
+  let bestDist = maxDistance
+  let bestDimmed = true
+
+  for (const curve of curves) {
+    if (curve.points.length < 2) continue
+    const dist = distancePointToPolyline(px, py, curve.points)
+    if (dist > maxDistance) continue
+    const dimmed = curve.crossChain && dimCrossChain
+    if (!best) {
+      best = curve
+      bestDist = dist
+      bestDimmed = dimmed
+      continue
+    }
+    const diff = dist - bestDist
+    if (Math.abs(diff) <= 0.5) {
+      if (dimmed !== bestDimmed) {
+        if (!dimmed) {
+          best = curve
+          bestDist = dist
+          bestDimmed = dimmed
+        }
+        continue
+      }
+    }
+    if (
+      diff < -1e-6 ||
+      (Math.abs(diff) <= 1e-6 &&
+        (curve.ringIndex < best.ringIndex ||
+          (curve.ringIndex === best.ringIndex && curve.cogIndex < best.cogIndex)))
+    ) {
+      best = curve
+      bestDist = dist
+      bestDimmed = dimmed
+    }
+  }
+  return best
+}
+
+export function findNearestClimbingDot(
+  px: number,
+  py: number,
+  curves: readonly ClimbingPlotCurve[],
+  options?: { maxDistance?: number; dimCrossChain?: boolean },
+): ClimbingPlotCurve | null {
+  if (!isFiniteNumber(px) || !isFiniteNumber(py)) return null
+  const maxDistance =
+    options?.maxDistance !== undefined && isFiniteNumber(options.maxDistance)
+      ? options.maxDistance
+      : 12
+  const dimCrossChain = options?.dimCrossChain ?? true
+
+  let best: ClimbingPlotCurve | null = null
+  let bestDist = maxDistance
+  let bestDimmed = true
+
+  for (const curve of curves) {
+    if (!curve.dot.visible) continue
+    const dist = Math.hypot(px - curve.dot.x, py - curve.dot.y)
+    if (dist > maxDistance) continue
+    const dimmed = curve.crossChain && dimCrossChain
+    if (!best) {
+      best = curve
+      bestDist = dist
+      bestDimmed = dimmed
+      continue
+    }
+    const diff = dist - bestDist
+    if (Math.abs(diff) <= 0.5) {
+      if (dimmed !== bestDimmed) {
+        if (!dimmed) {
+          best = curve
+          bestDist = dist
+          bestDimmed = dimmed
+        }
+        continue
+      }
+    }
+    if (
+      diff < -1e-6 ||
+      (Math.abs(diff) <= 1e-6 &&
+        (curve.ringIndex < best.ringIndex ||
+          (curve.ringIndex === best.ringIndex && curve.cogIndex < best.cogIndex)))
+    ) {
+      best = curve
+      bestDist = dist
+      bestDimmed = dimmed
+    }
+  }
+  return best
+}
+
+function clipSegmentToCadence(
+  a: { gradientPct: number; cadenceRpm: number },
+  b: { gradientPct: number; cadenceRpm: number },
+  cadenceMin: number,
+  cadenceMax: number,
+): [
+  { gradientPct: number; cadenceRpm: number },
+  { gradientPct: number; cadenceRpm: number },
+] | null {
+  const dg = b.gradientPct - a.gradientPct
+  const dy = b.cadenceRpm - a.cadenceRpm
+  let t0 = 0
+  let t1 = 1
+
+  const clip = (p: number, q: number): boolean => {
+    if (p === 0) return q >= 0
+    const r = q / p
+    if (p < 0) {
+      if (r > t1) return false
+      if (r > t0) t0 = r
+    } else {
+      if (r < t0) return false
+      if (r < t1) t1 = r
+    }
+    return true
+  }
+
+  if (!clip(-dy, a.cadenceRpm - cadenceMin)) return null
+  if (!clip(dy, cadenceMax - a.cadenceRpm)) return null
+
+  return [
+    { gradientPct: a.gradientPct + dg * t0, cadenceRpm: a.cadenceRpm + dy * t0 },
+    { gradientPct: a.gradientPct + dg * t1, cadenceRpm: a.cadenceRpm + dy * t1 },
+  ]
+}
+
+function buildClippedCurvePoints(
+  developmentM: number,
+  powerW: number,
+  totalMassKg: number,
+  crr: number,
+  maxGradientPct: number,
+  cadenceMin: number,
+  cadenceMax: number,
+  xForGradient: (g: number) => number,
+  yForCadence: (rpm: number) => number,
+): CurvePoint[] {
+  const sampled = sampleGearCadenceCurve(
+    developmentM,
+    powerW,
+    totalMassKg,
+    crr,
+    maxGradientPct,
+    0.5,
+  )
+  const out: CurvePoint[] = []
+  for (let index = 1; index < sampled.length; index += 1) {
+    const clipped = clipSegmentToCadence(
+      sampled[index - 1],
+      sampled[index],
+      cadenceMin,
+      cadenceMax,
+    )
+    if (!clipped) continue
+    for (const end of clipped) {
+      const point: CurvePoint = {
+        x: xForGradient(end.gradientPct),
+        y: yForCadence(end.cadenceRpm),
+      }
+      const prev = out[out.length - 1]
+      if (!prev || Math.hypot(point.x - prev.x, point.y - prev.y) > 0.05) {
+        out.push(point)
+      }
+    }
+  }
+  return out
+}
+
+export function computeClimbingPlotGeometry(
+  result: GearingResult,
+  climbingResult: ClimbingResult,
+  baseline: GearingResult | null | undefined,
+  baselineClimbing: ClimbingResult | null | undefined,
+  plotRect: PlotRect = CLIMBING_PLOT_RECT,
+): ClimbingPlotGeometry {
+  const rect: PlotRect = {
+    x: isFiniteNumber(plotRect.x) ? plotRect.x : CLIMBING_PLOT_RECT.x,
+    y: isFiniteNumber(plotRect.y) ? plotRect.y : CLIMBING_PLOT_RECT.y,
+    width:
+      isFiniteNumber(plotRect.width) && plotRect.width > 0
+        ? plotRect.width
+        : CLIMBING_PLOT_RECT.width,
+    height:
+      isFiniteNumber(plotRect.height) && plotRect.height > 0
+        ? plotRect.height
+        : CLIMBING_PLOT_RECT.height,
+  }
+
+  const maxGradientPct = climbingResult.config.gradientPct > 20 ? 25 : 20
+  const cadenceMin = 30
+  const cadenceMax = 120
+  const cadenceSpan = cadenceMax - cadenceMin
+  const zeroY = rect.y + rect.height
+
+  const xForGradient = (gradientPct: number): number => {
+    const safe = isFiniteNumber(gradientPct) ? gradientPct : 0
+    return rect.x + clamp(safe / maxGradientPct, 0, 1) * rect.width
+  }
+  const yForCadence = (rpm: number): number => {
+    const safe = isFiniteNumber(rpm) ? rpm : cadenceMin
+    return rect.y + rect.height * (1 - clamp((safe - cadenceMin) / cadenceSpan, 0, 1))
+  }
+
+  const thresholds = getClimbingZoneThresholds(climbingResult.config.targetCadenceRpm)
+  const bandTopRpm = Math.min(cadenceMax, thresholds.spinThresholdRpm)
+  const bandBottomRpm = clamp(thresholds.targetCadenceRpm, cadenceMin, cadenceMax)
+  const bandTopY = yForCadence(bandTopRpm)
+  const bandBottomY = yForCadence(bandBottomRpm)
+  const showSteadyLine = thresholds.steadyFloorRpm < thresholds.targetCadenceRpm
+  const showStandingLine = thresholds.standingFloorRpm < thresholds.steadyFloorRpm
+  const cursorX = xForGradient(climbingResult.config.gradientPct)
+
+  const curves: ClimbingPlotCurve[] = result.gears.map((gear) => {
+    const evaluation = climbingResult.byGearId[gear.id]
+    const points = buildClippedCurvePoints(
+      gear.developmentM,
+      climbingResult.effectivePowerW,
+      climbingResult.totalMassKg,
+      climbingResult.crr,
+      maxGradientPct,
+      cadenceMin,
+      cadenceMax,
+      xForGradient,
+      yForCadence,
+    )
+    const cadenceRpm = evaluation?.requiredCadenceRpm ?? 0
+    return {
+      id: gear.id,
+      ringIndex: gear.ringIndex,
+      ringTeeth: gear.ringTeeth,
+      cogIndex: gear.cogIndex,
+      cogTeeth: gear.cogTeeth,
+      crossChain: gear.crossChain,
+      points,
+      polylinePoints: points.map(pointString).join(' '),
+      dot: {
+        x: cursorX,
+        y: yForCadence(cadenceRpm),
+        cadenceRpm,
+        zone: evaluation?.zone ?? 'grinding',
+        visible: cadenceRpm >= cadenceMin && cadenceRpm <= cadenceMax,
+      },
+    }
+  })
+
+  let baselineCurve: ClimbingPlotGeometry['baselineCurve'] = null
+  if (baseline && baselineClimbing) {
+    const baselineEasiest = pickEasiestUsableGear(baseline)
+    const points = buildClippedCurvePoints(
+      baselineEasiest.developmentM,
+      baselineClimbing.effectivePowerW,
+      baselineClimbing.totalMassKg,
+      baselineClimbing.crr,
+      maxGradientPct,
+      cadenceMin,
+      cadenceMax,
+      xForGradient,
+      yForCadence,
+    )
+    if (points.length >= 2) {
+      baselineCurve = {
+        points,
+        polylinePoints: points.map(pointString).join(' '),
+      }
+    }
+  }
+
+  return {
+    plotRect: rect,
+    maxGradientPct,
+    cadenceMin,
+    cadenceMax,
+    zeroY,
+    comfortBandY: {
+      top: bandTopY,
+      height: Math.max(0, bandBottomY - bandTopY),
+    },
+    steadyFloorRpm: thresholds.steadyFloorRpm,
+    standingFloorRpm: thresholds.standingFloorRpm,
+    showSteadyLine,
+    showStandingLine,
+    steadyLineY: yForCadence(thresholds.steadyFloorRpm),
+    standingLineY: yForCadence(thresholds.standingFloorRpm),
+    cursorX,
+    curves,
+    baselineCurve,
   }
 }

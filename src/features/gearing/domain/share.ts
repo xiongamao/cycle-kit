@@ -266,6 +266,9 @@ export function decodeGearingFromQuery(encoded: string): GearingConfiguration | 
   for (const key of GEARING_CONFIG_KEYS) {
     if (hasOwn(parsed, key)) candidate[key] = parsed[key]
   }
+  if (Object.keys(candidate).length > 0 && !hasValidConfigurationField(candidate)) {
+    return null
+  }
 
   return normalizeGearingConfig(candidate, cloneGearingConfig(DEFAULT_GEARING_CONFIG))
 }
