@@ -18,13 +18,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs'
 import {
   BIKE_GEARING_PRESETS,
   CHAINRING_PRESETS,
+  CLIMBING_BOUNDS,
+  CLIMBING_FITNESS_PRESETS,
+  CLIMBING_GRADE_SCENARIOS,
   REFERENCE_WHEEL_PRESETS,
   RIM_STANDARDS,
+  kmhToUnit,
+  matchFitnessPresetId,
+  resolveEffectivePowerW,
   resolveWheelMetrics,
   splitCompareCadenceSlots,
+  unitToKmh,
 } from '@/features/gearing/domain'
 import type {
   BikePresetId,
+  ClimbingSurfaceId,
   DrivetrainMode,
   RimStandardId,
   SpeedUnit,
@@ -44,6 +52,9 @@ import { GearingSlider } from './GearingSlider'
 const MODES: readonly DrivetrainMode[] = ['1x', '2x', '3x']
 const SPEED_UNITS: readonly SpeedUnit[] = ['kmh', 'mph']
 const QUICK_CADENCES = [70, 80, 90, 100] as const
+const CLIMB_QUICK_CADENCES = [65, 75, 85] as const
+const CLIMB_CRANK_LENGTHS = [165, 170, 172.5, 175] as const
+const CLIMB_SURFACES: readonly ClimbingSurfaceId[] = ['asphalt', 'rough', 'gravel']
 const COMPARE_CADENCE_PRESETS = [
   { cadence: 60, key: 'climb' },
   { cadence: 75, key: 'endurance' },
@@ -514,9 +525,475 @@ function SpeedUnitToggle() {
   )
 }
 
+function ClimbingGradientControls() {
+  const { t } = useTranslation('gearing')
+  const gradientPct = useGearingStore((state) => state.configuration.climbing.gradientPct)
+  const setClimbingGradient = useGearingStore((state) => state.setClimbingGradient)
+
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-medium text-ink-soft">
+          {t('climbing.gradientLabel')}
+        </p>
+        <div className="flex w-24 shrink-0 items-center gap-1.5">
+          <GearingNumberInput
+            value={gradientPct}
+            min={CLIMBING_BOUNDS.gradientPct.min}
+            max={CLIMBING_BOUNDS.gradientPct.max}
+            ariaLabel={t('climbing.gradientInputAria')}
+            onCommit={setClimbingGradient}
+          />
+          <span className="shrink-0 font-mono text-[11px] text-muted">%</span>
+        </div>
+      </div>
+      <div className="mt-1.5">
+        <GearingSlider
+          owner="slider:climbingGradient"
+          value={gradientPct}
+          min={CLIMBING_BOUNDS.gradientPct.min}
+          max={CLIMBING_BOUNDS.gradientPct.max}
+          step={0.5}
+          ariaLabel={t('climbing.gradientSliderAria')}
+          onApply={setClimbingGradient}
+        />
+      </div>
+      <div
+        role="group"
+        aria-label={t('climbing.scenariosAriaLabel')}
+        className="mt-2 grid grid-cols-2 gap-1.5"
+      >
+        {CLIMBING_GRADE_SCENARIOS.map((scenario) => {
+          const active = Math.abs(gradientPct - scenario.gradientPct) < 0.01
+          return (
+            <button
+              key={scenario.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setClimbingGradient(scenario.gradientPct)}
+              className={cn(
+                'inline-flex h-8 min-w-0 items-center justify-center rounded-lg border px-2 font-mono text-[11px] font-semibold tabular-nums leading-none transition-colors duration-150',
+                active
+                  ? 'border-ink bg-ink text-surface'
+                  : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
+              )}
+            >
+              <span className="truncate">{t(`climbing.scenarios.${scenario.id}`)}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function ClimbingFitnessControls({ compact = false }: { compact?: boolean }) {
+  const { t } = useTranslation('gearing')
+  const climbing = useGearingStore((state) => state.configuration.climbing)
+  const speedUnit = useGearingStore((state) => state.configuration.speedUnit)
+  const applyClimbingFitnessPreset = useGearingStore(
+    (state) => state.applyClimbingFitnessPreset,
+  )
+  const setClimbingFlatCruise = useGearingStore((state) => state.setClimbingFlatCruise)
+  const unitLabel = t(`cadence.units.${speedUnit}`)
+  const activePreset = matchFitnessPresetId(climbing)
+  const displayFlatSpeed = Number(kmhToUnit(climbing.flatCruiseKmh, speedUnit).toFixed(1))
+  const flatBounds =
+    speedUnit === 'mph'
+      ? { min: 9.5, max: 28, step: 0.5 }
+      : {
+          min: CLIMBING_BOUNDS.flatCruiseKmh.min,
+          max: CLIMBING_BOUNDS.flatCruiseKmh.max,
+          step: 0.5,
+        }
+
+  return (
+    <div className="min-w-0">
+      <p className="text-[12px] font-medium text-ink-soft">{t('climbing.fitness.label')}</p>
+      {!compact ? (
+        <p className="mt-0.5 text-[11px] leading-snug text-muted">
+          {t('climbing.fitness.hint')}
+        </p>
+      ) : null}
+      <div
+        role="group"
+        aria-label={t('climbing.fitness.groupAriaLabel')}
+        className="mt-2 grid grid-cols-2 gap-1.5"
+      >
+        {CLIMBING_FITNESS_PRESETS.map((preset) => {
+          const active = activePreset === preset.id
+          const speedLabel = Math.round(kmhToUnit(preset.flatCruiseKmh, speedUnit))
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => applyClimbingFitnessPreset(preset.id)}
+              className={cn(
+                'flex min-w-0 flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-colors duration-150',
+                active
+                  ? 'border-ink bg-ink text-surface'
+                  : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
+              )}
+            >
+              <span className="truncate text-[12px] font-semibold leading-tight">
+                {t(`climbing.fitness.presets.${preset.id}.name`)}
+              </span>
+              <span
+                className={cn(
+                  'tabular-nums truncate font-mono text-[11px] leading-tight',
+                  active ? 'text-surface/75' : 'text-muted',
+                )}
+              >
+                {t(`climbing.fitness.presets.${preset.id}.subtitle`, {
+                  speed: speedLabel,
+                  unit: unitLabel,
+                })}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {!compact ? (
+        <div className="mt-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] font-medium text-ink-soft">
+              {t('climbing.fitness.flatSpeedLabel')}
+            </p>
+            <div className="flex w-28 shrink-0 items-center gap-1.5">
+              <GearingNumberInput
+                value={displayFlatSpeed}
+                min={flatBounds.min}
+                max={flatBounds.max}
+                ariaLabel={t('climbing.fitness.flatSpeedInputAria', { unit: unitLabel })}
+                onCommit={(value) => setClimbingFlatCruise(unitToKmh(value, speedUnit))}
+              />
+              <span className="shrink-0 font-mono text-[11px] text-muted">{unitLabel}</span>
+            </div>
+          </div>
+          <div className="mt-1.5">
+            <GearingSlider
+              owner="slider:climbingFlatCruise"
+              value={displayFlatSpeed}
+              min={flatBounds.min}
+              max={flatBounds.max}
+              step={flatBounds.step}
+              ariaLabel={t('climbing.fitness.flatSpeedSliderAria')}
+              onApply={(value) => setClimbingFlatCruise(unitToKmh(value, speedUnit))}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function QuickClimbingControls() {
+  const { t } = useTranslation('gearing')
+  return (
+    <section
+      aria-labelledby="gearing-quick-climbing"
+      data-part="quick-climbing-controls"
+      className="space-y-3.5 border-b border-line pb-4"
+    >
+      <h2
+        id="gearing-quick-climbing"
+        className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft"
+      >
+        {t('climbing.quickTitle')}
+      </h2>
+      <ClimbingGradientControls />
+      <ClimbingFitnessControls compact />
+    </section>
+  )
+}
+
+function ClimbingDetailTab() {
+  const { t } = useTranslation('gearing')
+  const climbing = useGearingStore((state) => state.configuration.climbing)
+  const setClimbingTargetCadence = useGearingStore(
+    (state) => state.setClimbingTargetCadence,
+  )
+  const setClimbingEffortMode = useGearingStore((state) => state.setClimbingEffortMode)
+  const setClimbingPowerW = useGearingStore((state) => state.setClimbingPowerW)
+  const setClimbingRiderWeight = useGearingStore((state) => state.setClimbingRiderWeight)
+  const setClimbingBikeWeight = useGearingStore((state) => state.setClimbingBikeWeight)
+  const setClimbingSurface = useGearingStore((state) => state.setClimbingSurface)
+  const setClimbingCrankLength = useGearingStore((state) => state.setClimbingCrankLength)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const effectivePowerW = Math.round(resolveEffectivePowerW(climbing))
+  const totalMassKg = Number((climbing.riderWeightKg + climbing.bikeWeightKg).toFixed(1))
+
+  return (
+    <TabsContent value="climbing" className="mt-4 space-y-5">
+      <section aria-labelledby="gearing-detail-climbing">
+        <h2
+          id="gearing-detail-climbing"
+          className="text-[13px] font-bold tracking-tight text-ink"
+        >
+          {t('climbing.sectionTitle')}
+        </h2>
+        <p className="mt-1 text-[11px] leading-relaxed text-muted">
+          {t('climbing.sectionDescription')}
+        </p>
+        <div className="mt-3 space-y-4">
+          <ClimbingGradientControls />
+          <ClimbingFitnessControls />
+        </div>
+      </section>
+
+      <section className="border-t border-line pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[12px] font-medium text-ink-soft">
+            {t('climbing.targetCadence.label')}
+          </p>
+          <div className="flex w-24 shrink-0 items-center gap-1.5">
+            <GearingNumberInput
+              value={climbing.targetCadenceRpm}
+              min={CLIMBING_BOUNDS.targetCadenceRpm.min}
+              max={CLIMBING_BOUNDS.targetCadenceRpm.max}
+              ariaLabel={t('climbing.targetCadence.inputAria')}
+              onCommit={setClimbingTargetCadence}
+            />
+            <span className="shrink-0 font-mono text-[11px] text-muted">rpm</span>
+          </div>
+        </div>
+        <div className="mt-1.5">
+          <GearingSlider
+            owner="slider:climbingTargetCadence"
+            value={climbing.targetCadenceRpm}
+            min={CLIMBING_BOUNDS.targetCadenceRpm.min}
+            max={CLIMBING_BOUNDS.targetCadenceRpm.max}
+            ariaLabel={t('climbing.targetCadence.sliderAria')}
+            onApply={setClimbingTargetCadence}
+          />
+        </div>
+        <div
+          role="group"
+          aria-label={t('climbing.targetCadence.quickAria')}
+          className="mt-2 flex gap-1.5"
+        >
+          {CLIMB_QUICK_CADENCES.map((rpm) => {
+            const active = climbing.targetCadenceRpm === rpm
+            return (
+              <button
+                key={rpm}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setClimbingTargetCadence(rpm)}
+                className={segmentedButtonClass(active)}
+              >
+                {rpm}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="border-t border-line pt-4">
+        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+          <CollapsibleTrigger className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-soft/70 px-3 text-[12px] font-semibold text-ink-soft transition-colors hover:border-line-strong hover:text-ink">
+            <span className="truncate">{t('climbing.advanced.toggle')}</span>
+            <ChevronDown
+              className={cn(
+                'size-3.5 shrink-0 transition-transform duration-150',
+                advancedOpen ? 'rotate-180' : '',
+              )}
+              aria-hidden="true"
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-3 space-y-4">
+            <p className="text-[11px] leading-relaxed text-muted">
+              {t('climbing.advanced.description')}
+            </p>
+
+            <div>
+              <p className="text-[12px] font-medium text-ink-soft">
+                {t('climbing.advanced.effortModeLabel')}
+              </p>
+              <div
+                role="group"
+                aria-label={t('climbing.advanced.effortModeLabel')}
+                className="mt-1.5 flex gap-1.5"
+              >
+                {(['flatSpeed', 'watts'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={climbing.effortMode === mode}
+                    onClick={() => setClimbingEffortMode(mode)}
+                    className={segmentedButtonClass(climbing.effortMode === mode)}
+                  >
+                    {t(`climbing.advanced.modes.${mode}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {climbing.effortMode === 'watts' ? (
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12px] font-medium text-ink-soft">
+                    {t('climbing.advanced.powerLabel')}
+                  </p>
+                  <div className="flex w-24 shrink-0 items-center gap-1.5">
+                    <GearingNumberInput
+                      value={climbing.customPowerW}
+                      min={CLIMBING_BOUNDS.customPowerW.min}
+                      max={CLIMBING_BOUNDS.customPowerW.max}
+                      ariaLabel={t('climbing.advanced.powerAria')}
+                      onCommit={setClimbingPowerW}
+                    />
+                    <span className="shrink-0 font-mono text-[11px] text-muted">W</span>
+                  </div>
+                </div>
+                <div className="mt-1.5">
+                  <GearingSlider
+                    owner="slider:climbingPowerW"
+                    value={climbing.customPowerW}
+                    min={CLIMBING_BOUNDS.customPowerW.min}
+                    max={CLIMBING_BOUNDS.customPowerW.max}
+                    ariaLabel={t('climbing.advanced.powerSliderAria')}
+                    onApply={setClimbingPowerW}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-medium text-ink-soft">
+                  {t('climbing.advanced.riderWeight')}
+                </p>
+                <div className="flex w-24 shrink-0 items-center gap-1.5">
+                  <GearingNumberInput
+                    value={climbing.riderWeightKg}
+                    min={CLIMBING_BOUNDS.riderWeightKg.min}
+                    max={CLIMBING_BOUNDS.riderWeightKg.max}
+                    ariaLabel={t('climbing.advanced.riderWeightAria')}
+                    onCommit={setClimbingRiderWeight}
+                  />
+                  <span className="shrink-0 font-mono text-[11px] text-muted">kg</span>
+                </div>
+              </div>
+              <div className="mt-1.5">
+                <GearingSlider
+                  owner="slider:climbingRiderWeight"
+                  value={climbing.riderWeightKg}
+                  min={CLIMBING_BOUNDS.riderWeightKg.min}
+                  max={CLIMBING_BOUNDS.riderWeightKg.max}
+                  ariaLabel={t('climbing.advanced.riderWeightSliderAria')}
+                  onApply={setClimbingRiderWeight}
+                />
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-medium text-ink-soft">
+                  {t('climbing.advanced.bikeWeight')}
+                </p>
+                <div className="flex w-24 shrink-0 items-center gap-1.5">
+                  <GearingNumberInput
+                    value={climbing.bikeWeightKg}
+                    min={CLIMBING_BOUNDS.bikeWeightKg.min}
+                    max={CLIMBING_BOUNDS.bikeWeightKg.max}
+                    ariaLabel={t('climbing.advanced.bikeWeightAria')}
+                    onCommit={setClimbingBikeWeight}
+                  />
+                  <span className="shrink-0 font-mono text-[11px] text-muted">kg</span>
+                </div>
+              </div>
+              <div className="mt-1.5">
+                <GearingSlider
+                  owner="slider:climbingBikeWeight"
+                  value={climbing.bikeWeightKg}
+                  min={CLIMBING_BOUNDS.bikeWeightKg.min}
+                  max={CLIMBING_BOUNDS.bikeWeightKg.max}
+                  step={0.5}
+                  ariaLabel={t('climbing.advanced.bikeWeightSliderAria')}
+                  onApply={setClimbingBikeWeight}
+                />
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[12px] font-medium text-ink-soft">
+                {t('climbing.advanced.surfaceLabel')}
+              </p>
+              <div
+                role="group"
+                aria-label={t('climbing.advanced.surfaceLabel')}
+                className="mt-1.5 flex gap-1.5"
+              >
+                {CLIMB_SURFACES.map((surface) => (
+                  <button
+                    key={surface}
+                    type="button"
+                    aria-pressed={climbing.surface === surface}
+                    onClick={() => setClimbingSurface(surface)}
+                    className={segmentedButtonClass(climbing.surface === surface)}
+                  >
+                    {t(`climbing.advanced.surfaces.${surface}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-medium text-ink-soft">
+                  {t('climbing.advanced.crankLength')}
+                </p>
+                <div className="flex w-24 shrink-0 items-center gap-1.5">
+                  <GearingNumberInput
+                    value={climbing.crankLengthMm}
+                    min={CLIMBING_BOUNDS.crankLengthMm.min}
+                    max={CLIMBING_BOUNDS.crankLengthMm.max}
+                    ariaLabel={t('climbing.advanced.crankLengthAria')}
+                    onCommit={setClimbingCrankLength}
+                  />
+                  <span className="shrink-0 font-mono text-[11px] text-muted">mm</span>
+                </div>
+              </div>
+              <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                {CLIMB_CRANK_LENGTHS.map((mm) => (
+                  <button
+                    key={mm}
+                    type="button"
+                    aria-pressed={climbing.crankLengthMm === mm}
+                    onClick={() => setClimbingCrankLength(mm)}
+                    className={cn(
+                      'inline-flex h-7 items-center justify-center rounded-lg border px-1 font-mono text-[11px] font-semibold tabular-nums transition-colors duration-150',
+                      climbing.crankLengthMm === mm
+                        ? 'border-ink bg-ink text-surface'
+                        : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    {mm}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <p className="tabular-nums rounded-xl border border-line bg-surface-soft/70 px-3 py-2 font-mono text-[11px] font-medium text-ink-soft">
+              {t('climbing.advanced.effectivePowerHint', {
+                watts: effectivePowerW,
+                mass: totalMassKg,
+              })}
+            </p>
+          </CollapsibleContent>
+        </Collapsible>
+      </section>
+    </TabsContent>
+  )
+}
+
 function QuickPanel() {
   const { t } = useTranslation('gearing')
   const wheel = useGearingStore((state) => state.configuration.wheel)
+  const stageView = useGearingStore((state) => state.stageView)
   const setWheelRim = useGearingStore((state) => state.setWheelRim)
   const metrics = useMemo(() => resolveWheelMetrics(wheel), [wheel])
   const [cassetteOpen, setCassetteOpen] = useState(false)
@@ -528,6 +1005,7 @@ function QuickPanel() {
 
   return (
     <div className="space-y-5">
+      {stageView === 'climbing' ? <QuickClimbingControls /> : null}
       <section aria-labelledby="gearing-quick-drivetrain">
         <h2
           id="gearing-quick-drivetrain"
@@ -689,14 +1167,17 @@ function DetailPanel() {
   return (
     <Tabs defaultValue="drivetrain" className="min-w-0">
       <TabsList aria-label={t('panel.tabsAriaLabel')} className="w-full">
-        <TabsTrigger value="drivetrain" className="min-w-0 flex-1 px-2">
+        <TabsTrigger value="drivetrain" className="min-w-0 flex-1 whitespace-nowrap px-1.5 text-[12px]">
           {t('panel.tabs.drivetrain')}
         </TabsTrigger>
-        <TabsTrigger value="wheel" className="min-w-0 flex-1 px-2">
+        <TabsTrigger value="wheel" className="min-w-0 flex-1 whitespace-nowrap px-1.5 text-[12px]">
           {t('panel.tabs.wheel')}
         </TabsTrigger>
-        <TabsTrigger value="cadence" className="min-w-0 flex-1 px-2">
+        <TabsTrigger value="cadence" className="min-w-0 flex-1 whitespace-nowrap px-1.5 text-[12px]">
           {t('panel.tabs.cadence')}
+        </TabsTrigger>
+        <TabsTrigger value="climbing" className="min-w-0 flex-1 whitespace-nowrap px-1.5 text-[12px]">
+          {t('panel.tabs.climbing')}
         </TabsTrigger>
       </TabsList>
 
@@ -987,6 +1468,8 @@ function DetailPanel() {
           </div>
         </section>
       </TabsContent>
+
+      <ClimbingDetailTab />
     </Tabs>
   )
 }

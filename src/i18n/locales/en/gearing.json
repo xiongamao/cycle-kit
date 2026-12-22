@@ -16,7 +16,8 @@
     "tabs": {
       "drivetrain": "Drivetrain",
       "wheel": "Wheel",
-      "cadence": "Cadence"
+      "cadence": "Cadence",
+      "climbing": "Climb"
     },
     "sections": {
       "drivetrain": {
@@ -260,7 +261,8 @@
     "views": {
       "label": "View mode",
       "spectrum": "Spectrum",
-      "curves": "Curves"
+      "curves": "Curves",
+      "climbing": "Climbing"
     },
     "scale": {
       "label": "Speed scale",
@@ -277,7 +279,9 @@
     },
     "axis": {
       "speed": "Speed · {{unit}}",
-      "cadence": "Cadence (rpm)"
+      "cadence": "Cadence (rpm)",
+      "gradient": "Gradient (%)",
+      "climbingCadence": "Required cadence (rpm)"
     },
     "gearAria": "{{ring}}×{{cog}}T · ratio {{ratio}} · {{speed}} {{unit}}",
     "svg": {
@@ -353,7 +357,8 @@
       "development": "Development",
       "gearInches": "Gear inches",
       "equivalentRatio": "Equiv. ratio",
-      "stepPct": "Step %"
+      "stepPct": "Step %",
+      "climbCadence": "Climb rpm"
     },
     "target": {
       "label": "Target speed",
@@ -435,5 +440,158 @@
     "resetDone": "Default gearing setup restored (undoable)",
     "sharedLoaded": "Shared configuration loaded",
     "invalidShare": "Invalid share link — current configuration kept"
+  },
+  "climbing": {
+    "sectionTitle": "Climbing conversion",
+    "sectionDescription": "No power meter needed — pick a slope and your usual flat cruise speed to estimate climbing speed and an easy gear ratio.",
+    "quickTitle": "Climbing scenario",
+    "gradientLabel": "Target gradient",
+    "gradientInputAria": "Target gradient (%)",
+    "gradientSliderAria": "Target gradient slider",
+    "scenariosAriaLabel": "Common gradient scenarios",
+    "scenarios": {
+      "overpass": "4% Overpass",
+      "mountainPass": "7% Pass",
+      "steepRamp": "10% Steep",
+      "wall": "14% Wall"
+    },
+    "fitness": {
+      "label": "Everyday fitness",
+      "hint": "Uses your steady no-wind flat cruise speed as a simple effort proxy",
+      "groupAriaLabel": "Everyday fitness presets",
+      "flatSpeedLabel": "Flat cruise speed",
+      "flatSpeedInputAria": "Flat cruise speed ({{unit}})",
+      "flatSpeedSliderAria": "Flat cruise speed slider",
+      "pillSummary": "Flat ~{{speed}} {{unit}}",
+      "wattsSummary": "{{watts}} W",
+      "presets": {
+        "casual": {
+          "name": "Casual",
+          "subtitle": "Flat ~{{speed}} {{unit}}"
+        },
+        "regular": {
+          "name": "Regular",
+          "subtitle": "Flat ~{{speed}} {{unit}}"
+        },
+        "trained": {
+          "name": "Trained",
+          "subtitle": "Flat ~{{speed}} {{unit}}"
+        },
+        "strong": {
+          "name": "Strong",
+          "subtitle": "Flat ~{{speed}} {{unit}}"
+        }
+      }
+    },
+    "targetCadence": {
+      "label": "Comfortable climb cadence",
+      "inputAria": "Comfortable climb cadence (rpm)",
+      "sliderAria": "Comfortable climb cadence slider",
+      "quickAria": "Quick comfortable climb cadence"
+    },
+    "advanced": {
+      "toggle": "Advanced physics (optional)",
+      "description": "Defaults to a 68 kg rider, 9 kg bike, smooth asphalt and 170 mm cranks.",
+      "effortModeLabel": "Effort input mode",
+      "modes": {
+        "flatSpeed": "Flat cruise proxy",
+        "watts": "Direct watts"
+      },
+      "powerLabel": "Sustained climb power",
+      "powerAria": "Sustained climb power (W)",
+      "powerSliderAria": "Sustained climb power slider",
+      "riderWeight": "Rider weight",
+      "riderWeightAria": "Rider weight (kg)",
+      "riderWeightSliderAria": "Rider weight slider",
+      "bikeWeight": "Bike & gear weight",
+      "bikeWeightAria": "Bike and gear weight (kg)",
+      "bikeWeightSliderAria": "Bike and gear weight slider",
+      "surfaceLabel": "Road surface",
+      "surfaces": {
+        "asphalt": "Smooth asphalt",
+        "rough": "Rough road",
+        "gravel": "Gravel"
+      },
+      "crankLength": "Crank length",
+      "crankLengthAria": "Crank length (mm)",
+      "effectivePowerHint": "Estimated output ≈ {{watts}} W (total {{mass}} kg)"
+    },
+    "zones": {
+      "comfortable": "Easy Spin",
+      "steady": "Steady",
+      "standing": "Standing",
+      "grinding": "Grinding",
+      "spinningOut": "Spinning Out"
+    },
+    "balanceWarning": "Below 5.5 km/h — balance risk",
+    "stage": {
+      "cursorAria": "Gradient {{grade}}% · Estimated speed {{speed}} {{unit}}",
+      "curveAria": "{{ring}}×{{cog}}T · {{grade}}% grade requires {{cadence}} rpm",
+      "standingLine": "Standing 52 rpm",
+      "steadyLine": "Steady 65 rpm",
+      "baselineLegend": "Baseline B easiest"
+    },
+    "inspector": {
+      "summaryMode": "Climb summary · Hover or click a curve for one gear",
+      "speed": "Climb speed",
+      "cadence": "Cadence",
+      "easiestCadence": "Easiest gear",
+      "recommendedRatio": "Easy ratio target",
+      "maxEasyGrade": "Easy max grade",
+      "maxStandingGrade": "Standing max",
+      "ratioGap": "Ratio margin",
+      "vam": "VAM",
+      "equivRatio": "Equiv. target",
+      "pedalForce": "Avg pedal force",
+      "vsBaselineForce": "vs Baseline B",
+      "gapSpare": "Spare {{value}}%",
+      "gapHeavy": "Heavy +{{value}}%",
+      "gapExact": "Exact match",
+      "recommendedRatioValue": "≤ {{ratio}}",
+      "recommendedRatioShort": "≤ {{ratio}} ({{cog}}T+)",
+      "recommendedRatioOver": "≤ {{ratio}} (>60T)",
+      "forceValue": "{{value}} kgf"
+    },
+    "breakdown": {
+      "title": "Climbing takeaway & guide",
+      "subtitle": "Calculated live for {{grade}}% grade on {{wheel}}",
+      "speedCard": {
+        "label": "Estimated climb speed",
+        "meta": "VAM {{vam}} m/h · {{effort}}",
+        "safeHint": "Speed stays in a balanced riding range"
+      },
+      "gearCard": {
+        "label": "Easiest usable gear",
+        "meta": "{{rpm}} rpm · Easy ≤ {{easy}}% · Stand ≤ {{standing}}%"
+      },
+      "upgradeCard": {
+        "label": "Recommended easy gearing",
+        "ratioText": "Target ratio ≤ {{ratio}}",
+        "alreadyEasy": "Your easiest gear already clears this slope ({{value}}% spare).",
+        "keepRingCog": "Keeping the {{ring}}T ring needs a cassette cog ≥ {{cog}}T.",
+        "keepRingTooLarge": "Keeping the {{ring}}T ring exceeds 60T — consider a smaller chainring too.",
+        "keepCogRing": "Keeping the {{cog}}T cog limits the inner ring to ≤ {{ring}}T.",
+        "keepCogTooSmall": "Keeping the {{cog}}T cog requires a ring below 20T."
+      },
+      "baselineCard": {
+        "title": "A vs B relative effort",
+        "subtitle": "Power-free exact comparison · Easiest usable {{current}} vs {{baseline}}",
+        "cadenceGain": "Cadence change",
+        "forceDelta": "Pedal force change",
+        "equivGrade": "Feels like grade",
+        "equivGradeValue": "{{from}}% → {{to}}%",
+        "note": "At the same slope and speed, relative changes depend strictly on rollout."
+      },
+      "table": {
+        "title": "Gradient quick reference",
+        "subtitle": "Click any row to switch the target gradient",
+        "gradeCol": "Grade",
+        "speedCol": "Speed",
+        "bestGearCol": "Best gear",
+        "easiestCol": "Easiest rpm",
+        "zoneCol": "Feel",
+        "rowAria": "Switch to {{grade}}% gradient (~{{speed}} {{unit}}, easiest {{cadence}} rpm)"
+      }
+    }
   }
 }

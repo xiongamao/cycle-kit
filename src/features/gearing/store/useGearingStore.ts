@@ -3,11 +3,17 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import {
   BIKE_GEARING_PRESETS,
   CASSETTE_PRESETS,
+  CLIMBING_BOUNDS,
+  CLIMBING_FITNESS_PRESETS,
   COG_BOUNDS,
   DEFAULT_GEARING_CONFIG,
   MAX_COMPARE_CADENCES,
+  cloneClimbingConfig,
   generateGeometricCassette,
   getRimStandard,
+  hasValidClimbingField,
+  isClimbingEffortMode,
+  isClimbingSurfaceId,
   isRimStandardId,
   matchBikePresetId,
   normalizeGearingConfig,
@@ -19,6 +25,9 @@ import {
 import type {
   BikePresetId,
   CassettePresetId,
+  ClimbingEffortMode,
+  ClimbingFitnessPresetId,
+  ClimbingSurfaceId,
   DrivetrainMode,
   GearingConfiguration,
   RimStandardId,
@@ -30,6 +39,8 @@ export const GEARING_STORE_KEY = 'cycle-kit-gearing-v1'
 export const MAX_HISTORY = 50
 export const CADENCE_MIN = 40
 export const CADENCE_MAX = 130
+
+export type GearingStageView = 'spectrum' | 'curves' | 'climbing'
 
 export type GearingPresetSelection = BikePresetId | 'custom'
 
@@ -56,6 +67,7 @@ export interface GearingStore extends PersistedGearingState {
   batchOwner: string | null
   selectedGearId: string | null
   hoveredGearId: string | null
+  stageView: GearingStageView
 
   beginBatch: (owner?: string) => void
   commitBatch: (owner?: string) => void
@@ -84,6 +96,16 @@ export interface GearingStore extends PersistedGearingState {
   setCompareCadenceSlot: (slotIndex: 0 | 1, rpm: number | null) => void
   setSpeedUnit: (unit: SpeedUnit) => void
   setDimCrossChain: (dim: boolean) => void
+  setClimbingGradient: (gradientPct: number) => void
+  applyClimbingFitnessPreset: (presetId: ClimbingFitnessPresetId) => void
+  setClimbingFlatCruise: (kmh: number) => void
+  setClimbingEffortMode: (mode: ClimbingEffortMode) => void
+  setClimbingPowerW: (powerW: number) => void
+  setClimbingTargetCadence: (rpm: number) => void
+  setClimbingRiderWeight: (kg: number) => void
+  setClimbingBikeWeight: (kg: number) => void
+  setClimbingSurface: (surface: ClimbingSurfaceId) => void
+  setClimbingCrankLength: (mm: number) => void
   loadConfiguration: (
     config: GearingConfiguration,
     options?: GearingLoadOptions,
@@ -93,6 +115,7 @@ export interface GearingStore extends PersistedGearingState {
   reset: () => void
   setSelectedGearId: (id: string | null) => void
   setHoveredGearId: (id: string | null) => void
+  setStageView: (view: GearingStageView) => void
 }
 
 type GearingActions = Pick<
@@ -123,12 +146,23 @@ type GearingActions = Pick<
   | 'setCompareCadenceSlot'
   | 'setSpeedUnit'
   | 'setDimCrossChain'
+  | 'setClimbingGradient'
+  | 'applyClimbingFitnessPreset'
+  | 'setClimbingFlatCruise'
+  | 'setClimbingEffortMode'
+  | 'setClimbingPowerW'
+  | 'setClimbingTargetCadence'
+  | 'setClimbingRiderWeight'
+  | 'setClimbingBikeWeight'
+  | 'setClimbingSurface'
+  | 'setClimbingCrankLength'
   | 'loadConfiguration'
   | 'pinBaseline'
   | 'clearBaseline'
   | 'reset'
   | 'setSelectedGearId'
   | 'setHoveredGearId'
+  | 'setStageView'
 >
 
 type GearingNonActionState = Omit<GearingStore, keyof GearingActions>
@@ -170,6 +204,23 @@ function numberArraysEqual(a: readonly number[], b: readonly number[]): boolean 
   return true
 }
 
+function climbingEqual(
+  a: GearingConfiguration['climbing'],
+  b: GearingConfiguration['climbing'],
+): boolean {
+  return (
+    a.gradientPct === b.gradientPct &&
+    a.effortMode === b.effortMode &&
+    a.flatCruiseKmh === b.flatCruiseKmh &&
+    a.customPowerW === b.customPowerW &&
+    a.targetCadenceRpm === b.targetCadenceRpm &&
+    a.riderWeightKg === b.riderWeightKg &&
+    a.bikeWeightKg === b.bikeWeightKg &&
+    a.surface === b.surface &&
+    a.crankLengthMm === b.crankLengthMm
+  )
+}
+
 export function areGearingConfigsEqual(
   a: GearingConfiguration,
   b: GearingConfiguration,
@@ -185,7 +236,8 @@ export function areGearingConfigsEqual(
     a.cadenceMaxRpm === b.cadenceMaxRpm &&
     numberArraysEqual(a.compareCadencesRpm, b.compareCadencesRpm) &&
     a.speedUnit === b.speedUnit &&
-    a.dimCrossChain === b.dimCrossChain
+    a.dimCrossChain === b.dimCrossChain &&
+    climbingEqual(a.climbing, b.climbing)
   )
 }
 
@@ -220,7 +272,8 @@ function hasRecognizedGearingField(source: Record<string, unknown>): boolean {
     hasValidCompareCadencesField(source.compareCadencesRpm) ||
     source.speedUnit === 'kmh' ||
     source.speedUnit === 'mph' ||
-    typeof source.dimCrossChain === 'boolean'
+    typeof source.dimCrossChain === 'boolean' ||
+    hasValidClimbingField(source.climbing)
   )
 }
 
@@ -275,6 +328,7 @@ const INITIAL_STATE: GearingNonActionState = {
   batchOwner: null,
   selectedGearId: null,
   hoveredGearId: null,
+  stageView: 'spectrum',
 }
 
 function structuredCloneSafe(config: GearingConfiguration): GearingConfiguration {
@@ -285,6 +339,7 @@ function structuredCloneSafe(config: GearingConfiguration): GearingConfiguration
     wheel: { ...config.wheel },
     referenceWheel: { ...config.referenceWheel },
     compareCadencesRpm: [...config.compareCadencesRpm],
+    climbing: cloneClimbingConfig(config.climbing),
   }
 }
 
@@ -803,6 +858,148 @@ export const useGearingStore = create<GearingStore>()(
           }))
         },
 
+        setClimbingGradient: (gradientPct) => {
+          if (!Number.isFinite(gradientPct)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              gradientPct: clamp(
+                gradientPct,
+                CLIMBING_BOUNDS.gradientPct.min,
+                CLIMBING_BOUNDS.gradientPct.max,
+              ),
+            },
+          }))
+        },
+
+        applyClimbingFitnessPreset: (presetId) => {
+          const preset = CLIMBING_FITNESS_PRESETS.find((item) => item.id === presetId)
+          if (!preset) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              effortMode: 'flatSpeed',
+              flatCruiseKmh: preset.flatCruiseKmh,
+            },
+          }))
+        },
+
+        setClimbingFlatCruise: (kmh) => {
+          if (!Number.isFinite(kmh)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              effortMode: 'flatSpeed',
+              flatCruiseKmh: clamp(
+                kmh,
+                CLIMBING_BOUNDS.flatCruiseKmh.min,
+                CLIMBING_BOUNDS.flatCruiseKmh.max,
+              ),
+            },
+          }))
+        },
+
+        setClimbingEffortMode: (mode) => {
+          if (!isClimbingEffortMode(mode)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              effortMode: mode,
+            },
+          }))
+        },
+
+        setClimbingPowerW: (powerW) => {
+          if (!Number.isFinite(powerW)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              effortMode: 'watts',
+              customPowerW: clamp(
+                powerW,
+                CLIMBING_BOUNDS.customPowerW.min,
+                CLIMBING_BOUNDS.customPowerW.max,
+              ),
+            },
+          }))
+        },
+
+        setClimbingTargetCadence: (rpm) => {
+          if (!Number.isFinite(rpm)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              targetCadenceRpm: clamp(
+                rpm,
+                CLIMBING_BOUNDS.targetCadenceRpm.min,
+                CLIMBING_BOUNDS.targetCadenceRpm.max,
+              ),
+            },
+          }))
+        },
+
+        setClimbingRiderWeight: (kg) => {
+          if (!Number.isFinite(kg)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              riderWeightKg: clamp(
+                kg,
+                CLIMBING_BOUNDS.riderWeightKg.min,
+                CLIMBING_BOUNDS.riderWeightKg.max,
+              ),
+            },
+          }))
+        },
+
+        setClimbingBikeWeight: (kg) => {
+          if (!Number.isFinite(kg)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              bikeWeightKg: clamp(
+                kg,
+                CLIMBING_BOUNDS.bikeWeightKg.min,
+                CLIMBING_BOUNDS.bikeWeightKg.max,
+              ),
+            },
+          }))
+        },
+
+        setClimbingSurface: (surface) => {
+          if (!isClimbingSurfaceId(surface)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              surface,
+            },
+          }))
+        },
+
+        setClimbingCrankLength: (mm) => {
+          if (!Number.isFinite(mm)) return
+          applyUpdate((current) => ({
+            ...current,
+            climbing: {
+              ...current.climbing,
+              crankLengthMm: clamp(
+                mm,
+                CLIMBING_BOUNDS.crankLengthMm.min,
+                CLIMBING_BOUNDS.crankLengthMm.max,
+              ),
+            },
+          }))
+        },
+
         loadConfiguration: (config, options) => {
           const recordHistory = options?.recordHistory !== false
           const state = get()
@@ -893,6 +1090,10 @@ export const useGearingStore = create<GearingStore>()(
 
         setSelectedGearId: (id) => set({ selectedGearId: id }),
         setHoveredGearId: (id) => set({ hoveredGearId: id }),
+        setStageView: (view) => {
+          if (view !== 'spectrum' && view !== 'curves' && view !== 'climbing') return
+          set({ stageView: view })
+        },
       }
     },
     {
@@ -918,6 +1119,7 @@ export const useGearingStore = create<GearingStore>()(
           batchOwner: null,
           selectedGearId: null,
           hoveredGearId: null,
+          stageView: 'spectrum',
         }
       },
     },
@@ -934,5 +1136,6 @@ export function getInitialGearingState(): GearingNonActionState {
     batchOwner: null,
     selectedGearId: null,
     hoveredGearId: null,
+    stageView: 'spectrum',
   }
 }

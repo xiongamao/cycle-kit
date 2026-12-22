@@ -16,7 +16,8 @@
     "tabs": {
       "drivetrain": "传动",
       "wheel": "轮组",
-      "cadence": "踏频"
+      "cadence": "踏频",
+      "climbing": "爬坡"
     },
     "sections": {
       "drivetrain": {
@@ -260,7 +261,8 @@
     "views": {
       "label": "视图模式",
       "spectrum": "速度谱",
-      "curves": "踏频曲线"
+      "curves": "踏频曲线",
+      "climbing": "爬坡换算"
     },
     "scale": {
       "label": "速度刻度",
@@ -277,7 +279,9 @@
     },
     "axis": {
       "speed": "速度 · {{unit}}",
-      "cadence": "踏频（rpm）"
+      "cadence": "踏频（rpm）",
+      "gradient": "坡度（%）",
+      "climbingCadence": "所需踏频（rpm）"
     },
     "gearAria": "{{ring}}×{{cog}}T · 齿比 {{ratio}} · {{speed}} {{unit}}",
     "svg": {
@@ -353,7 +357,8 @@
       "development": "发展距离",
       "gearInches": "齿轮英寸",
       "equivalentRatio": "等效齿比",
-      "stepPct": "档差 %"
+      "stepPct": "档差 %",
+      "climbCadence": "爬坡踏频"
     },
     "target": {
       "label": "目标速度",
@@ -435,5 +440,158 @@
     "resetDone": "已恢复默认齿比配置（可撤销）",
     "sharedLoaded": "已载入分享链接中的配置",
     "invalidShare": "分享链接无效，已保持当前配置"
+  },
+  "climbing": {
+    "sectionTitle": "爬坡换算",
+    "sectionDescription": "无需了解功率，只需选定坡度与平时平路巡航速度，即可换算出爬坡时速与轻松齿比。",
+    "quickTitle": "爬坡场景",
+    "gradientLabel": "目标坡度",
+    "gradientInputAria": "目标坡度（%）",
+    "gradientSliderAria": "目标坡度滑块",
+    "scenariosAriaLabel": "常见坡度场景",
+    "scenarios": {
+      "overpass": "4% 引桥",
+      "mountainPass": "7% 盘山",
+      "steepRamp": "10% 陡弯",
+      "wall": "14% 陡墙"
+    },
+    "fitness": {
+      "label": "日常体能水平",
+      "hint": "用平时无风平路能稳骑的速度估算爬坡能力",
+      "groupAriaLabel": "日常体能预设",
+      "flatSpeedLabel": "平路稳骑速度",
+      "flatSpeedInputAria": "平路稳骑速度（{{unit}}）",
+      "flatSpeedSliderAria": "平路稳骑速度滑块",
+      "pillSummary": "平路 ~{{speed}} {{unit}}",
+      "wattsSummary": "{{watts}} W",
+      "presets": {
+        "casual": {
+          "name": "休闲骑",
+          "subtitle": "平路 ~{{speed}} {{unit}}"
+        },
+        "regular": {
+          "name": "日常骑",
+          "subtitle": "平路 ~{{speed}} {{unit}}"
+        },
+        "trained": {
+          "name": "经常练",
+          "subtitle": "平路 ~{{speed}} {{unit}}"
+        },
+        "strong": {
+          "name": "爬坡强手",
+          "subtitle": "平路 ~{{speed}} {{unit}}"
+        }
+      }
+    },
+    "targetCadence": {
+      "label": "轻松爬坡踏频",
+      "inputAria": "轻松爬坡踏频（rpm）",
+      "sliderAria": "轻松爬坡踏频滑块",
+      "quickAria": "快捷轻松爬坡踏频"
+    },
+    "advanced": {
+      "toggle": "专业物理微调（可选）",
+      "description": "默认按 68 kg 车手、9 kg 整车、良好沥青路面与 170 mm 曲柄估算。",
+      "effortModeLabel": "能力输入方式",
+      "modes": {
+        "flatSpeed": "平路速度估算",
+        "watts": "直接输入功率"
+      },
+      "powerLabel": "持续爬坡功率",
+      "powerAria": "持续爬坡功率（W）",
+      "powerSliderAria": "持续爬坡功率滑块",
+      "riderWeight": "车手体重",
+      "riderWeightAria": "车手体重（kg）",
+      "riderWeightSliderAria": "车手体重滑块",
+      "bikeWeight": "整车含装备",
+      "bikeWeightAria": "整车含装备重量（kg）",
+      "bikeWeightSliderAria": "整车含装备重量滑块",
+      "surfaceLabel": "路面类型",
+      "surfaces": {
+        "asphalt": "良好柏油",
+        "rough": "粗糙路面",
+        "gravel": "碎石砾石"
+      },
+      "crankLength": "曲柄长度",
+      "crankLengthAria": "曲柄长度（mm）",
+      "effectivePowerHint": "后台折算输出 ≈ {{watts}} W（总重 {{mass}} kg）"
+    },
+    "zones": {
+      "comfortable": "轻松坐姿",
+      "steady": "略沉可骑",
+      "standing": "建议摇车",
+      "grinding": "偏重易爆腿",
+      "spinningOut": "过轻踩空"
+    },
+    "balanceWarning": "车速低于 5.5 km/h，陡坡易失衡",
+    "stage": {
+      "cursorAria": "坡度 {{grade}}% · 预估时速 {{speed}} {{unit}}",
+      "curveAria": "{{ring}}×{{cog}}T · {{grade}}% 坡度需要 {{cadence}} rpm",
+      "standingLine": "摇车线 52 rpm",
+      "steadyLine": "偏沉线 65 rpm",
+      "baselineLegend": "基准 B 最轻档"
+    },
+    "inspector": {
+      "summaryMode": "爬坡汇总 · 悬停或点选曲线查看单档",
+      "speed": "爬坡时速",
+      "cadence": "当前踏频",
+      "easiestCadence": "最轻档踏频",
+      "recommendedRatio": "轻松建议齿比",
+      "maxEasyGrade": "轻松极限坡度",
+      "maxStandingGrade": "摇车极限坡度",
+      "ratioGap": "齿比余量",
+      "vam": "爬升率 VAM",
+      "equivRatio": "等效参考齿比",
+      "pedalForce": "单脚平均踩力",
+      "vsBaselineForce": "vs 基准 B 踩力",
+      "gapSpare": "富余 {{value}}%",
+      "gapHeavy": "偏重 {{value}}%",
+      "gapExact": "刚好匹配",
+      "recommendedRatioValue": "≤ {{ratio}}",
+      "recommendedRatioShort": "≤ {{ratio}}（{{cog}}T+）",
+      "recommendedRatioOver": "≤ {{ratio}}（>60T）",
+      "forceValue": "{{value}} kgf"
+    },
+    "breakdown": {
+      "title": "爬坡结论与建议",
+      "subtitle": "基于当前 {{grade}}% 坡度与 {{wheel}} 轮径实时换算",
+      "speedCard": {
+        "label": "预估爬坡时速",
+        "meta": "VAM {{vam}} m/h · {{effort}}",
+        "safeHint": "速度处于稳态可控区间"
+      },
+      "gearCard": {
+        "label": "当前最轻可用档",
+        "meta": "{{rpm}} rpm · 轻松 ≤ {{easy}}% · 摇车 ≤ {{standing}}%"
+      },
+      "upgradeCard": {
+        "label": "轻松爬坡齿比建议",
+        "ratioText": "建议最低齿比 ≤ {{ratio}}",
+        "alreadyEasy": "当前最轻档已足够轻松（富余 {{value}}%）。",
+        "keepRingCog": "保留小盘 {{ring}}T 时，飞轮最大片建议 ≥ {{cog}}T。",
+        "keepRingTooLarge": "保留小盘 {{ring}}T 需超过 60T 飞轮，建议同步缩小牙盘。",
+        "keepCogRing": "保留飞轮 {{cog}}T 时，牙盘最大建议 ≤ {{ring}}T。",
+        "keepCogTooSmall": "保留飞轮 {{cog}}T 需小于 20T 牙盘，常规传动难以满足。"
+      },
+      "baselineCard": {
+        "title": "A vs B 相对省力对比",
+        "subtitle": "无需功率即可精确换算 · 对比最轻可用档 {{current}} vs {{baseline}}",
+        "cadenceGain": "同坡踏频变化",
+        "forceDelta": "单脚踩力变化",
+        "equivGrade": "等效坡度体感",
+        "equivGradeValue": "{{from}}% → {{to}}%",
+        "note": "同坡同速下，相对变化只取决于两套传动的最轻可用发展距离。"
+      },
+      "table": {
+        "title": "常见坡度速查表",
+        "subtitle": "点击任意坡度行即可直接切换目标坡度",
+        "gradeCol": "坡度",
+        "speedCol": "预估时速",
+        "bestGearCol": "推荐档位",
+        "easiestCol": "最轻档踏频",
+        "zoneCol": "体感状态",
+        "rowAria": "切换至 {{grade}}% 坡度（约 {{speed}} {{unit}}，最轻档 {{cadence}} rpm）"
+      }
+    }
   }
 }
