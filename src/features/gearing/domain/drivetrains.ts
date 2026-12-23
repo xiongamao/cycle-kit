@@ -1,3 +1,8 @@
+import {
+  DEFAULT_CLIMBING_CONFIG,
+  cloneClimbingConfig,
+  sanitizeClimbingConfig,
+} from './climbing'
 import type {
   BikeGearingPreset,
   BikePresetId,
@@ -201,6 +206,7 @@ export const DEFAULT_GEARING_CONFIG: GearingConfiguration = {
   compareCadencesRpm: [...DEFAULT_COMPARE_CADENCES],
   speedUnit: 'kmh',
   dimCrossChain: true,
+  climbing: { ...DEFAULT_CLIMBING_CONFIG },
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -362,6 +368,7 @@ export function cloneGearingConfig(config: GearingConfiguration): GearingConfigu
     compareCadencesRpm: [...config.compareCadencesRpm],
     speedUnit: config.speedUnit,
     dimCrossChain: config.dimCrossChain,
+    climbing: cloneClimbingConfig(config.climbing),
   }
 }
 
@@ -420,6 +427,7 @@ export function normalizeGearingConfig(
   const speedUnit = isSpeedUnit(source.speedUnit) ? source.speedUnit : base.speedUnit
   const dimCrossChain =
     typeof source.dimCrossChain === 'boolean' ? source.dimCrossChain : base.dimCrossChain
+  const climbing = sanitizeClimbingConfig(source.climbing, base.climbing)
 
   return {
     drivetrainMode,
@@ -433,6 +441,7 @@ export function normalizeGearingConfig(
     compareCadencesRpm,
     speedUnit,
     dimCrossChain,
+    climbing,
   }
 }
 

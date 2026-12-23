@@ -12,6 +12,7 @@ export interface SliderProps extends Omit<SliderRootProps, 'className'> {
   thumbLabel?: string | string[]
   'aria-label'?: string
   'aria-labelledby'?: string
+  ariaValueText?: string
 }
 
 export const Slider = forwardRef<ElementRef<typeof SliderPrimitive.Root>, SliderProps>(
@@ -24,6 +25,7 @@ export const Slider = forwardRef<ElementRef<typeof SliderPrimitive.Root>, Slider
       thumbLabel,
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
+      ariaValueText,
       value,
       defaultValue,
       ...props
@@ -57,6 +59,7 @@ export const Slider = forwardRef<ElementRef<typeof SliderPrimitive.Root>, Slider
               key={index}
               aria-label={explicitLabel ?? ariaLabel}
               aria-labelledby={ariaLabelledBy}
+              aria-valuetext={ariaValueText}
               className={cn(
                 'block size-[18px] rounded-full border-2 border-stage bg-accent shadow-[0_0_0_2px_#ffffff,0_3px_8px_rgba(17,25,22,0.28)] transition-[transform,box-shadow] duration-150 ease-out hover:scale-110 focus-visible:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frame-blue active:scale-105 disabled:pointer-events-none disabled:opacity-50',
                 thumbClassName,

@@ -1,34 +1,52 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import type { RefObject } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { kmhToUnit, speedAtCadenceKmh } from '@/features/gearing/domain'
+import {
+  calculateClimbing,
+  compareClimbingRelative,
+  getClimbingZoneThresholds,
+  kmhToUnit,
+  matchFitnessPresetId,
+  solveSteadySpeedKmh,
+  speedAtCadenceKmh,
+} from '@/features/gearing/domain'
 import type {
+  ClimbingRelativeComparison,
+  ClimbingResult,
   GearingComparison,
   GearingResult,
   TargetSpeedSolution,
 } from '@/features/gearing/domain'
 import { useGearingStore } from '@/features/gearing/store/useGearingStore'
+import type { GearingStageView } from '@/features/gearing/store/useGearingStore'
 import { cn } from '@/lib/cn'
+import { ClimbingView } from './stage/ClimbingView'
 import { CurvesView } from './stage/CurvesView'
 import { GearingStageDefs, gearingStageDefsIds } from './stage/GearingStageDefs'
 import { SpectrumView } from './stage/SpectrumView'
 import {
+  CLIMBING_STAGE_HEIGHT,
+  CLIMBING_ZONE_COLORS,
   CURVES_STAGE_HEIGHT,
   STAGE_BACKGROUND,
   STAGE_WIDTH,
   compareCadenceColorFor,
   computeSpectrumHeight,
+  formatClimbingCadence,
   formatCompactWheel,
+  formatRequiredRatio,
   trackColorFor,
 } from './stage/stageLayout'
 import type { ScaleMode } from './stage/stageLayout'
-
-type StageView = 'spectrum' | 'curves'
 
 export interface GearingStageProps {
   result: GearingResult
   baseline?: GearingResult | null
   comparison?: GearingComparison | null
+  climbingResult?: ClimbingResult
+  baselineClimbingResult?: ClimbingResult | null
+  climbingRelative?: ClimbingRelativeComparison | null
   variant?: 'quick' | 'detail'
   svgRef?: RefObject<SVGSVGElement | null>
   targetSpeedSolution?: TargetSpeedSolution | null
@@ -110,6 +128,9 @@ export function GearingStage({
   result,
   baseline,
   comparison,
+  climbingResult,
+  baselineClimbingResult,
+  climbingRelative,
   variant = 'detail',
   svgRef,
   targetSpeedSolution,
@@ -119,7 +140,8 @@ export function GearingStage({
   const ids = useMemo(() => gearingStageDefsIds(idPrefix), [idPrefix])
   const titleId = `${idPrefix}-title`
 
-  const [view, setView] = useState<StageView>('spectrum')
+  const stageView = useGearingStore((state) => state.stageView)
+  const setStageView = useGearingStore((state) => state.setStageView)
   const [scaleMode, setScaleMode] = useState<ScaleMode>('linear')
   const selectedGearId = useGearingStore((state) => state.selectedGearId)
   const hoveredGearId = useGearingStore((state) => state.hoveredGearId)
@@ -139,11 +161,28 @@ export function GearingStage({
     wheel: wheelText,
   })
 
-  const activeView: StageView = variant === 'quick' ? 'spectrum' : view
+  const activeView: GearingStageView =
+    variant === 'quick' && stageView === 'curves' ? 'spectrum' : stageView
+  const resolvedClimbing = useMemo(
+    () => climbingResult ?? calculateClimbing(result),
+    [climbingResult, result],
+  )
+  const resolvedBaselineClimbing = useMemo(() => {
+    if (baselineClimbingResult !== undefined) return baselineClimbingResult
+    if (!baseline) return null
+    return calculateClimbing(baseline, result.config.climbing)
+  }, [baselineClimbingResult, baseline, result.config.climbing])
+  const resolvedClimbingRelative = useMemo(() => {
+    if (climbingRelative !== undefined) return climbingRelative
+    if (!baseline) return null
+    return compareClimbingRelative(result, baseline, resolvedClimbing.config.gradientPct)
+  }, [climbingRelative, baseline, result, resolvedClimbing.config.gradientPct])
   const activeStageHeight =
     activeView === 'curves'
       ? CURVES_STAGE_HEIGHT
-      : computeSpectrumHeight(result.tracks.length, baseline?.tracks.length ?? 0)
+      : activeView === 'climbing'
+        ? CLIMBING_STAGE_HEIGHT
+        : computeSpectrumHeight(result.tracks.length, baseline?.tracks.length ?? 0)
   const hoveredGear = hoveredGearId
     ? result.gears.find((gear) => gear.id === hoveredGearId) ?? null
     : null
@@ -301,6 +340,158 @@ export function GearingStage({
     ? `${displayedGear.ringTeeth}×${displayedGear.cogTeeth}T`
     : `${config.drivetrainMode}·${config.cogs.length}s`
 
+  const isClimbingView = activeView === 'climbing'
+  const activeClimbEval =
+    (displayedGear && resolvedClimbing.byGearId[displayedGear.id]) ||
+    resolvedClimbing.easiestGear
+  const activeClimbZoneColor = CLIMBING_ZONE_COLORS[activeClimbEval.zone]
+  const climbRec = resolvedClimbing.recommendation
+  const climbThresholds = getClimbingZoneThresholds(
+    resolvedClimbing.config.targetCadenceRpm,
+  )
+  const climbMinRing = Math.min(...config.chainrings)
+  const climbRequiredRatioText = formatRequiredRatio(
+    climbRec.requiredRatio,
+    resolvedClimbing.easiestGear.gear.ratio,
+    climbRec.isComfortable,
+    { minRing: climbMinRing },
+  )
+  const climbRequiredEquivRatioText =
+    Math.abs(result.wheel.circumferenceMm - result.referenceWheel.circumferenceMm) <= 1e-6
+      ? climbRequiredRatioText
+      : formatRequiredRatio(
+          climbRec.requiredEquivalentRatio,
+          resolvedClimbing.easiestGear.gear.equivalentRatio,
+          climbRec.isComfortable,
+        )
+  const climbGradeText = Number.isInteger(resolvedClimbing.config.gradientPct)
+    ? String(resolvedClimbing.config.gradientPct)
+    : resolvedClimbing.config.gradientPct.toFixed(1)
+  const climbSpeedValue = kmhToUnit(resolvedClimbing.speedKmh, unit)
+  const matchedClimbPreset = matchFitnessPresetId(resolvedClimbing.config)
+  const climbRefSpeed8 = kmhToUnit(
+    solveSteadySpeedKmh(
+      resolvedClimbing.effectivePowerW,
+      8,
+      resolvedClimbing.totalMassKg,
+      resolvedClimbing.crr,
+    ),
+    unit,
+  ).toFixed(1)
+  const climbEffortText =
+    resolvedClimbing.config.effortMode === 'watts'
+      ? t('climbing.fitness.wattsSummary', {
+          watts: Math.round(resolvedClimbing.effectivePowerW),
+        })
+      : resolvedClimbing.config.effortMode === 'flatSpeed'
+        ? t('climbing.fitness.pillSummary', {
+            speed: Math.round(kmhToUnit(resolvedClimbing.config.flatCruiseKmh, unit)),
+            unit: unitLabel,
+          })
+        : matchedClimbPreset
+          ? t('climbing.fitness.presetSummary', {
+              name: t(`climbing.fitness.presets.${matchedClimbPreset}.name`),
+              speed: climbRefSpeed8,
+              unit: unitLabel,
+            })
+          : t('climbing.fitness.wPerKgSummary', {
+              value: resolvedClimbing.config.riderWPerKg.toFixed(1),
+            })
+  const activeGapPct =
+    climbRec.requiredDevelopmentM > 0
+      ? (activeClimbEval.gear.developmentM / climbRec.requiredDevelopmentM - 1) * 100
+      : 0
+  const activeIsComfortable =
+    activeClimbEval.requiredCadenceRpm >= resolvedClimbing.config.targetCadenceRpm - 1e-6
+  const climbGapText =
+    Math.abs(activeGapPct) < 0.1
+      ? t('climbing.inspector.gapExact')
+      : activeGapPct < 0
+        ? t('climbing.inspector.gapSpare', { value: Math.abs(activeGapPct).toFixed(1) })
+        : t('climbing.inspector.gapHeavy', { value: activeGapPct.toFixed(1) })
+  const climbSpeedPills = [
+    {
+      key: 'climb-speed',
+      accent: '#c9f56a',
+      label: t('climbing.inspector.speed'),
+      value: `${climbGradeText}% · ${climbSpeedValue.toFixed(1)} ${unitLabel}`,
+    },
+    {
+      key: 'climb-cadence',
+      accent: activeClimbZoneColor,
+      label: displayedGear
+        ? t('climbing.inspector.cadence')
+        : t('climbing.inspector.easiestCadence'),
+      value: `${activeClimbEval.gear.ringTeeth}×${activeClimbEval.gear.cogTeeth}T · ${formatClimbingCadence(activeClimbEval.requiredCadenceRpm, climbThresholds)} rpm`,
+    },
+    {
+      key: 'climb-target-ratio',
+      accent: '#7bb8ff',
+      label: t('climbing.inspector.recommendedRatio'),
+      value: climbRec.exceedsCassetteBounds
+        ? t('climbing.inspector.recommendedRatioOver', {
+            ratio: climbRequiredRatioText,
+          })
+        : t('climbing.inspector.recommendedRatioShort', {
+            ratio: climbRequiredRatioText,
+            cog: climbRec.minCogForSmallestRing,
+          }),
+    },
+  ]
+  const climbMetrics: InspectorMetric[] = [
+    {
+      stat: 'maxEasyGrade',
+      accent: 'lime',
+      label: t('climbing.inspector.maxEasyGrade'),
+      value: `${activeClimbEval.maxComfortableGradientPct.toFixed(1)}%`,
+    },
+    {
+      stat: 'maxStandingGrade',
+      accent: 'warm',
+      label: t('climbing.inspector.maxStandingGrade'),
+      value: `${activeClimbEval.maxStandingGradientPct.toFixed(1)}%`,
+    },
+    {
+      stat: 'ratioGap',
+      accent: activeIsComfortable ? 'lime' : 'warm',
+      label: t('climbing.inspector.ratioGap'),
+      value: climbGapText,
+    },
+    {
+      stat: 'vam',
+      accent: 'neutral',
+      label: t('climbing.inspector.vam'),
+      value: `${Math.round(resolvedClimbing.vamMh)} m/h`,
+    },
+    {
+      stat: 'equivalentRatio',
+      accent: 'cobalt',
+      label: displayedGear
+        ? t('climbing.inspector.equivActual')
+        : t('climbing.inspector.equivTarget'),
+      value: displayedGear
+        ? displayedGear.equivalentRatio.toFixed(2)
+        : `≤ ${climbRequiredEquivRatioText}`,
+    },
+    !displayedGear && resolvedClimbingRelative
+      ? {
+          stat: 'vsBaselineForce',
+          accent: resolvedClimbingRelative.pedalForceDeltaPct <= 0 ? 'lime' : 'warm',
+          label: t('climbing.inspector.vsBaselineForce'),
+          value: `${resolvedClimbingRelative.pedalForceDeltaPct > 0 ? '+' : ''}${resolvedClimbingRelative.pedalForceDeltaPct.toFixed(1)}%`,
+        }
+      : {
+          stat: 'pedalForce',
+          accent: 'neutral',
+          label: t('climbing.inspector.pedalForce'),
+          value: t('climbing.inspector.forceValue', {
+            value: activeClimbEval.pedalForceKgf.toFixed(1),
+          }),
+        },
+  ]
+  const viewOptions: readonly GearingStageView[] =
+    variant === 'detail' ? ['spectrum', 'curves', 'climbing'] : ['spectrum', 'climbing']
+
   return (
     <section
       aria-label={t('stage.ariaLabel')}
@@ -329,50 +520,48 @@ export function GearingStage({
           </div>
         </div>
 
-        {variant === 'detail' ? (
+        <div
+          role="group"
+          aria-label={t('stage.viewControls')}
+          className="flex flex-wrap items-center gap-2"
+        >
           <div
             role="group"
-            aria-label={t('stage.viewControls')}
-            className="flex flex-wrap items-center gap-2"
+            aria-label={t('stage.views.label')}
+            className="inline-flex items-center gap-0.5 rounded-xl border border-stage-muted/20 bg-stage/60 p-1"
           >
+            {viewOptions.map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={activeView === item}
+                onClick={() => setStageView(item)}
+                className={toggleClass(activeView === item)}
+              >
+                {t(`stage.views.${item}`)}
+              </button>
+            ))}
+          </div>
+          {variant === 'detail' && activeView === 'spectrum' ? (
             <div
               role="group"
-              aria-label={t('stage.views.label')}
+              aria-label={t('stage.scale.label')}
               className="inline-flex items-center gap-0.5 rounded-xl border border-stage-muted/20 bg-stage/60 p-1"
             >
-              {(['spectrum', 'curves'] as const).map((item) => (
+              {(['linear', 'log'] as const).map((item) => (
                 <button
                   key={item}
                   type="button"
-                  aria-pressed={activeView === item}
-                  onClick={() => setView(item)}
-                  className={toggleClass(activeView === item)}
+                  aria-pressed={scaleMode === item}
+                  onClick={() => setScaleMode(item)}
+                  className={toggleClass(scaleMode === item)}
                 >
-                  {t(`stage.views.${item}`)}
+                  {t(`stage.scale.${item}`)}
                 </button>
               ))}
             </div>
-            {activeView === 'spectrum' ? (
-              <div
-                role="group"
-                aria-label={t('stage.scale.label')}
-                className="inline-flex items-center gap-0.5 rounded-xl border border-stage-muted/20 bg-stage/60 p-1"
-              >
-                {(['linear', 'log'] as const).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={scaleMode === item}
-                    onClick={() => setScaleMode(item)}
-                    className={toggleClass(scaleMode === item)}
-                  >
-                    {t(`stage.scale.${item}`)}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#24322c] bg-[#141d19] px-4 py-2 sm:px-5">
@@ -382,60 +571,88 @@ export function GearingStage({
             {t('stage.liveBadge')}
           </span>
           <span className="hidden h-3.5 w-px bg-stage-muted/25 sm:block" aria-hidden="true" />
-          <span
-            data-part="stage-etrto"
-            className="tabular-nums font-mono text-[11px] font-semibold text-stage-ink"
-          >
-            {result.wheel.etrtoLabel} · {Math.round(result.wheel.circumferenceMm)} mm
-          </span>
-          <span className="hidden h-3.5 w-px bg-stage-muted/25 sm:block" aria-hidden="true" />
-          <span
-            data-part="stage-cadence-band"
-            className="tabular-nums inline-flex items-baseline gap-1.5 font-mono text-[11px]"
-          >
-            <span className="font-medium tracking-[0.08em] text-stage-muted">
-              {t('cadence.comfortBand')}
-            </span>
-            <span className="font-semibold text-stage-ink">
-              {formatCadenceValue(config.cadenceMinRpm)}–
-              {formatCadenceValue(config.cadenceMaxRpm)} rpm
-            </span>
-          </span>
-          {result.compareCadences.length > 0 ? (
+          {isClimbingView ? (
             <>
               <span
-                className="hidden h-3.5 w-px bg-stage-muted/25 sm:block"
-                aria-hidden="true"
-              />
-              <span
-                role="group"
-                aria-label={t('stage.compareCadences')}
-                data-part="stage-compare-cadences"
-                className="flex flex-wrap items-center gap-1.5"
+                data-part="stage-climbing-grade"
+                className="tabular-nums font-mono text-[11px] font-semibold text-stage-ink"
               >
-                {result.compareCadences.map((scenario, resultIndex) => {
-                  const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
-                  const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
-                  const color = compareCadenceColorFor(slotIndex)
-                  return (
-                    <span
-                      key={scenario.cadenceRpm}
-                      data-part="stage-compare-cadence"
-                      data-compare-cadence={scenario.cadenceRpm}
-                      style={{
-                        borderColor: color,
-                        color,
-                        backgroundColor: `${color}1a`,
-                      }}
-                      className="tabular-nums inline-flex h-5 items-center rounded-full border px-2 font-mono text-[11px] font-semibold leading-none"
-                    >
-                      {t('cadence.compare.pill', { cadence: scenario.cadenceRpm })}
-                    </span>
-                  )
-                })}
+                {`${climbGradeText}% · ${climbSpeedValue.toFixed(1)} ${unitLabel}`}
               </span>
+              <span className="hidden h-3.5 w-px bg-stage-muted/25 sm:block" aria-hidden="true" />
+              <span
+                data-part="stage-climbing-effort"
+                className="tabular-nums font-mono text-[11px] font-medium text-stage-muted"
+              >
+                {climbEffortText}
+              </span>
+              {resolvedClimbing.balanceWarning ? (
+                <span
+                  data-part="stage-balance-warning"
+                  className="inline-flex h-5 items-center rounded-full border border-rider-terracotta/50 bg-rider-terracotta/15 px-2 font-mono text-[11px] font-semibold leading-none text-rider-terracotta"
+                >
+                  {t('climbing.balanceWarning')}
+                </span>
+              ) : null}
             </>
-          ) : null}
+          ) : (
+            <>
+              <span
+                data-part="stage-etrto"
+                className="tabular-nums font-mono text-[11px] font-semibold text-stage-ink"
+              >
+                {result.wheel.etrtoLabel} · {Math.round(result.wheel.circumferenceMm)} mm
+              </span>
+              <span className="hidden h-3.5 w-px bg-stage-muted/25 sm:block" aria-hidden="true" />
+              <span
+                data-part="stage-cadence-band"
+                className="tabular-nums inline-flex items-baseline gap-1.5 font-mono text-[11px]"
+              >
+                <span className="font-medium tracking-[0.08em] text-stage-muted">
+                  {t('cadence.comfortBand')}
+                </span>
+                <span className="font-semibold text-stage-ink">
+                  {formatCadenceValue(config.cadenceMinRpm)}–
+                  {formatCadenceValue(config.cadenceMaxRpm)} rpm
+                </span>
+              </span>
+              {result.compareCadences.length > 0 ? (
+                <>
+                  <span
+                    className="hidden h-3.5 w-px bg-stage-muted/25 sm:block"
+                    aria-hidden="true"
+                  />
+                  <span
+                    role="group"
+                    aria-label={t('stage.compareCadences')}
+                    data-part="stage-compare-cadences"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {result.compareCadences.map((scenario, resultIndex) => {
+                      const slotIndexRaw = config.compareCadencesRpm.indexOf(scenario.cadenceRpm)
+                      const slotIndex = slotIndexRaw >= 0 ? slotIndexRaw : resultIndex
+                      const color = compareCadenceColorFor(slotIndex)
+                      return (
+                        <span
+                          key={scenario.cadenceRpm}
+                          data-part="stage-compare-cadence"
+                          data-compare-cadence={scenario.cadenceRpm}
+                          style={{
+                            borderColor: color,
+                            color,
+                            backgroundColor: `${color}1a`,
+                          }}
+                          className="tabular-nums inline-flex h-5 items-center rounded-full border px-2 font-mono text-[11px] font-semibold leading-none"
+                        >
+                          {t('cadence.compare.pill', { cadence: scenario.cadenceRpm })}
+                        </span>
+                      )
+                    })}
+                  </span>
+                </>
+              ) : null}
+            </>
+          )}
         </div>
 
         <div
@@ -498,6 +715,13 @@ export function GearingStage({
               targetSpeedSolution={targetSpeedSolution}
               ids={ids}
             />
+          ) : activeView === 'climbing' ? (
+            <ClimbingView
+              result={result}
+              climbingResult={resolvedClimbing}
+              baseline={baseline}
+              baselineClimbing={resolvedBaselineClimbing}
+            />
           ) : (
             <SpectrumView
               result={result}
@@ -518,121 +742,221 @@ export function GearingStage({
         data-inspector-mode={inspectorMode}
         className="@container grid min-w-0 content-start items-start gap-2.5 border-t border-stage-muted/15 bg-stage-raised/30 px-4 py-3 sm:px-5"
       >
-        <div
-          data-band="header"
-          className={cn(
-            'grid min-w-0 items-center gap-2',
-            hasAnyCrossChain
-              ? 'grid-cols-[max-content_minmax(0,1fr)_max-content]'
-              : 'grid-cols-[max-content_minmax(0,1fr)]',
-          )}
-        >
-          <span
-            data-part="inspector-scope-pill"
-            className={cn(
-              'tabular-nums inline-flex h-7 min-w-[8.5ch] items-center justify-center whitespace-nowrap rounded-full border px-2.5 font-mono text-[13px] font-bold leading-none',
-              displayedGear ? '' : 'border-stage-muted/35 bg-stage-raised/80 text-stage-ink',
-            )}
-            style={
-              displayedGear
-                ? {
-                    borderColor: displayedGearColor,
-                    color: displayedGearColor,
-                    backgroundColor: `${displayedGearColor}24`,
-                  }
-                : undefined
-            }
-          >
-            {scopePillText}
-          </span>
-          <span
-            data-part="inspector-mode-label"
-            title={modeLabel}
-            className="min-w-0 truncate font-mono text-xs leading-7 text-stage-muted"
-          >
-            {modeLabel}
-          </span>
-          {hasAnyCrossChain ? (
-            <span
-              data-part="inspector-cross-chain"
-              aria-hidden={displayedGear?.crossChain ? undefined : 'true'}
-              className={cn(
-                'h-6 inline-flex items-center whitespace-nowrap rounded-full border border-rider-terracotta/40 bg-rider-terracotta/15 px-2.5 font-mono text-[11px] font-semibold leading-none text-rider-terracotta',
-                displayedGear?.crossChain ? '' : 'invisible',
-              )}
+        {isClimbingView ? (
+          <>
+            <div
+              data-band="header"
+              className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)_max-content] items-center gap-2"
             >
-              {t('stage.inspector.crossChain')}
-            </span>
-          ) : null}
-        </div>
+              <span
+                data-part="inspector-scope-pill"
+                className={cn(
+                  'tabular-nums inline-flex h-7 min-w-[8.5ch] items-center justify-center whitespace-nowrap rounded-full border px-2.5 font-mono text-[13px] font-bold leading-none',
+                  displayedGear ? '' : 'border-stage-muted/35 bg-stage-raised/80 text-stage-ink',
+                )}
+                style={
+                  displayedGear
+                    ? {
+                        borderColor: displayedGearColor,
+                        color: displayedGearColor,
+                        backgroundColor: `${displayedGearColor}24`,
+                      }
+                    : undefined
+                }
+              >
+                {scopePillText}
+              </span>
+              <span
+                data-part="inspector-mode-label"
+                title={
+                  displayedGear
+                    ? modeLabel
+                    : t('climbing.inspector.summaryMode')
+                }
+                className="min-w-0 truncate font-mono text-xs leading-7 text-stage-muted"
+              >
+                {displayedGear
+                  ? modeLabel
+                  : t('climbing.inspector.summaryMode')}
+              </span>
+              <span
+                data-part="inspector-climb-zone"
+                data-zone={activeClimbEval.zone}
+                style={{
+                  borderColor: activeClimbZoneColor,
+                  color: activeClimbZoneColor,
+                  backgroundColor: `${activeClimbZoneColor}1f`,
+                }}
+                className="inline-flex h-6 min-w-[5.5rem] items-center justify-center whitespace-nowrap rounded-full border px-2.5 font-mono text-[11px] font-semibold leading-none"
+              >
+                {t(`climbing.zones.${activeClimbEval.zone}`)}
+              </span>
+            </div>
 
-        <div
-          data-band="speed"
-          data-stat="speed"
-          aria-label={t('stage.inspector.speed')}
-          className="grid min-w-0 grid-cols-1 gap-1.5 @min-[48rem]:grid-cols-[max-content_minmax(0,1fr)] @min-[48rem]:items-center @min-[48rem]:gap-2.5"
-        >
-          <span
-            data-part="inspector-speed-label"
-            className="font-mono text-xs font-medium whitespace-nowrap text-stage-muted"
-          >
-            {t('stage.inspector.speed')}
-          </span>
-          <div className={cn('grid min-w-0 gap-1.5', speedGridColsClass)}>
-            {speedEntries.map((entry) => {
-              const isTarget = entry.role === 'target'
-              const accentColor = isTarget ? '#c9f56a' : entry.color
-              const fullValueText = `${entry.valueText} ${unitLabel}`
-              return (
+            <div
+              data-band="speed"
+              className="grid min-w-0 grid-cols-1 gap-1.5 @min-[30rem]:grid-cols-3"
+            >
+              {climbSpeedPills.map((pill) => (
                 <span
-                  key={entry.key}
+                  key={pill.key}
                   data-part="inspector-speed-pill"
-                  data-cadence-role={entry.role}
-                  data-cadence={entry.cadenceRpm}
-                  data-compare-slot={entry.slotIndex ?? undefined}
                   style={{
-                    borderColor: isTarget ? '#c9f56a' : entry.color,
-                    backgroundColor: isTarget
-                      ? 'rgba(201, 245, 106, 0.14)'
-                      : `${entry.color}1a`,
+                    borderColor: pill.accent,
+                    backgroundColor: `${pill.accent}1a`,
                   }}
                   className="flex min-w-0 max-w-full flex-col items-start justify-center gap-0.5 overflow-hidden rounded-xl border px-2.5 py-1.5 font-mono leading-none @min-[48rem]:h-8 @min-[48rem]:flex-row @min-[48rem]:items-center @min-[48rem]:justify-between @min-[48rem]:gap-2 @min-[48rem]:px-3 @min-[48rem]:py-0"
                 >
                   <span
-                    data-part="inspector-speed-cadence"
-                    className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-4 text-[11px] font-semibold"
-                    style={{ color: accentColor }}
+                    className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold leading-4"
+                    style={{ color: pill.accent }}
                   >
                     <span
-                      data-part="inspector-speed-dot"
                       className="size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: accentColor }}
+                      style={{ backgroundColor: pill.accent }}
                       aria-hidden="true"
                     />
-                    {`${formatCadenceValue(entry.cadenceRpm)} rpm`}
+                    <span className="truncate">{pill.label}</span>
                   </span>
                   <span
-                    data-part="inspector-speed-value"
-                    title={fullValueText}
-                    className="min-w-0 max-w-full truncate whitespace-nowrap tabular-nums leading-4 text-[12px] font-bold text-stage-ink @min-[48rem]:text-[13px]"
+                    title={pill.value}
+                    className="min-w-0 max-w-full truncate whitespace-nowrap tabular-nums text-[12px] font-bold leading-4 text-stage-ink @min-[48rem]:text-[13px]"
                     style={{ color: '#edf4f0' }}
                   >
-                    {fullValueText}
+                    {pill.value}
                   </span>
                 </span>
-              )
-            })}
-          </div>
-        </div>
+              ))}
+            </div>
 
-        <dl
-          data-band="metrics"
-          className="grid min-w-0 grid-cols-2 gap-1.5 @min-[30rem]:grid-cols-3 @min-[62rem]:grid-cols-6"
-        >
-          {metrics.map((metric) => (
-            <InspectorMetricCell key={metric.stat} metric={metric} />
-          ))}
-        </dl>
+            <dl
+              data-band="metrics"
+              className="grid min-w-0 grid-cols-2 gap-1.5 @min-[30rem]:grid-cols-3 @min-[62rem]:grid-cols-6"
+            >
+              {climbMetrics.map((metric) => (
+                <InspectorMetricCell key={metric.stat} metric={metric} />
+              ))}
+            </dl>
+          </>
+        ) : (
+          <>
+            <div
+              data-band="header"
+              className={cn(
+                'grid min-w-0 items-center gap-2',
+                hasAnyCrossChain
+                  ? 'grid-cols-[max-content_minmax(0,1fr)_max-content]'
+                  : 'grid-cols-[max-content_minmax(0,1fr)]',
+              )}
+            >
+              <span
+                data-part="inspector-scope-pill"
+                className={cn(
+                  'tabular-nums inline-flex h-7 min-w-[8.5ch] items-center justify-center whitespace-nowrap rounded-full border px-2.5 font-mono text-[13px] font-bold leading-none',
+                  displayedGear ? '' : 'border-stage-muted/35 bg-stage-raised/80 text-stage-ink',
+                )}
+                style={
+                  displayedGear
+                    ? {
+                        borderColor: displayedGearColor,
+                        color: displayedGearColor,
+                        backgroundColor: `${displayedGearColor}24`,
+                      }
+                    : undefined
+                }
+              >
+                {scopePillText}
+              </span>
+              <span
+                data-part="inspector-mode-label"
+                title={modeLabel}
+                className="min-w-0 truncate font-mono text-xs leading-7 text-stage-muted"
+              >
+                {modeLabel}
+              </span>
+              {hasAnyCrossChain ? (
+                <span
+                  data-part="inspector-cross-chain"
+                  aria-hidden={displayedGear?.crossChain ? undefined : 'true'}
+                  className={cn(
+                    'h-6 inline-flex items-center whitespace-nowrap rounded-full border border-rider-terracotta/40 bg-rider-terracotta/15 px-2.5 font-mono text-[11px] font-semibold leading-none text-rider-terracotta',
+                    displayedGear?.crossChain ? '' : 'invisible',
+                  )}
+                >
+                  {t('stage.inspector.crossChain')}
+                </span>
+              ) : null}
+            </div>
+
+            <div
+              data-band="speed"
+              data-stat="speed"
+              aria-label={t('stage.inspector.speed')}
+              className="grid min-w-0 grid-cols-1 gap-1.5 @min-[48rem]:grid-cols-[max-content_minmax(0,1fr)] @min-[48rem]:items-center @min-[48rem]:gap-2.5"
+            >
+              <span
+                data-part="inspector-speed-label"
+                className="font-mono text-xs font-medium whitespace-nowrap text-stage-muted"
+              >
+                {t('stage.inspector.speed')}
+              </span>
+              <div className={cn('grid min-w-0 gap-1.5', speedGridColsClass)}>
+                {speedEntries.map((entry) => {
+                  const isTarget = entry.role === 'target'
+                  const accentColor = isTarget ? '#c9f56a' : entry.color
+                  const fullValueText = `${entry.valueText} ${unitLabel}`
+                  return (
+                    <span
+                      key={entry.key}
+                      data-part="inspector-speed-pill"
+                      data-cadence-role={entry.role}
+                      data-cadence={entry.cadenceRpm}
+                      data-compare-slot={entry.slotIndex ?? undefined}
+                      style={{
+                        borderColor: isTarget ? '#c9f56a' : entry.color,
+                        backgroundColor: isTarget
+                          ? 'rgba(201, 245, 106, 0.14)'
+                          : `${entry.color}1a`,
+                      }}
+                      className="flex min-w-0 max-w-full flex-col items-start justify-center gap-0.5 overflow-hidden rounded-xl border px-2.5 py-1.5 font-mono leading-none @min-[48rem]:h-8 @min-[48rem]:flex-row @min-[48rem]:items-center @min-[48rem]:justify-between @min-[48rem]:gap-2 @min-[48rem]:px-3 @min-[48rem]:py-0"
+                    >
+                      <span
+                        data-part="inspector-speed-cadence"
+                        className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-4 text-[11px] font-semibold"
+                        style={{ color: accentColor }}
+                      >
+                        <span
+                          data-part="inspector-speed-dot"
+                          className="size-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: accentColor }}
+                          aria-hidden="true"
+                        />
+                        {`${formatCadenceValue(entry.cadenceRpm)} rpm`}
+                      </span>
+                      <span
+                        data-part="inspector-speed-value"
+                        title={fullValueText}
+                        className="min-w-0 max-w-full truncate whitespace-nowrap tabular-nums leading-4 text-[12px] font-bold text-stage-ink @min-[48rem]:text-[13px]"
+                        style={{ color: '#edf4f0' }}
+                      >
+                        {fullValueText}
+                      </span>
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+
+            <dl
+              data-band="metrics"
+              className="grid min-w-0 grid-cols-2 gap-1.5 @min-[30rem]:grid-cols-3 @min-[62rem]:grid-cols-6"
+            >
+              {metrics.map((metric) => (
+                <InspectorMetricCell key={metric.stat} metric={metric} />
+              ))}
+            </dl>
+          </>
+        )}
       </div>
     </section>
   )

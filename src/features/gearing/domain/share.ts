@@ -1,4 +1,11 @@
 import {
+  DEFAULT_CLIMBING_CONFIG,
+  LEGACY_CLIMBING_DEFAULTS,
+  hasValidClimbingField,
+  isClimbingEffortMode,
+  sanitizeClimbingConfig,
+} from './climbing'
+import {
   DEFAULT_GEARING_CONFIG,
   cloneGearingConfig,
   normalizeGearingConfig,
@@ -27,6 +34,7 @@ const GEARING_CONFIG_KEYS = [
   'compareCadencesRpm',
   'speedUnit',
   'dimCrossChain',
+  'climbing',
 ] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,7 +80,8 @@ function hasValidConfigurationField(source: Record<string, unknown>): boolean {
     hasValidCompareCadencesField(source.compareCadencesRpm) ||
     source.speedUnit === 'kmh' ||
     source.speedUnit === 'mph' ||
-    typeof source.dimCrossChain === 'boolean'
+    typeof source.dimCrossChain === 'boolean' ||
+    hasValidClimbingField(source.climbing)
   )
 }
 
@@ -199,6 +208,51 @@ export function encodeGearingToQuery(config: GearingConfiguration): string {
     payload.dimCrossChain = normalized.dimCrossChain
   }
 
+  const climbingDiff: Record<string, unknown> = {}
+  const climbing = normalized.climbing
+  const defaultClimbing = DEFAULT_CLIMBING_CONFIG
+  if (climbing.gradientPct !== defaultClimbing.gradientPct) {
+    climbingDiff.gradientPct = climbing.gradientPct
+  }
+  if (climbing.effortMode !== defaultClimbing.effortMode) {
+    climbingDiff.effortMode = climbing.effortMode
+  }
+  if (climbing.riderWPerKg !== defaultClimbing.riderWPerKg) {
+    climbingDiff.riderWPerKg = climbing.riderWPerKg
+  }
+  if (climbing.flatCruiseKmh !== defaultClimbing.flatCruiseKmh) {
+    climbingDiff.flatCruiseKmh = climbing.flatCruiseKmh
+  }
+  if (climbing.customPowerW !== defaultClimbing.customPowerW) {
+    climbingDiff.customPowerW = climbing.customPowerW
+  }
+  if (climbing.targetCadenceRpm !== defaultClimbing.targetCadenceRpm) {
+    climbingDiff.targetCadenceRpm = climbing.targetCadenceRpm
+  }
+  if (climbing.riderWeightKg !== defaultClimbing.riderWeightKg) {
+    climbingDiff.riderWeightKg = climbing.riderWeightKg
+  }
+  if (climbing.bikeWeightKg !== defaultClimbing.bikeWeightKg) {
+    climbingDiff.bikeWeightKg = climbing.bikeWeightKg
+  }
+  if (climbing.surface !== defaultClimbing.surface) {
+    climbingDiff.surface = climbing.surface
+  }
+  if (climbing.crankLengthMm !== defaultClimbing.crankLengthMm) {
+    climbingDiff.crankLengthMm = climbing.crankLengthMm
+  }
+  if (Object.keys(climbingDiff).length > 0) {
+    climbingDiff.effortMode = climbing.effortMode
+    if (climbing.effortMode === 'wPerKg') {
+      climbingDiff.riderWPerKg = climbing.riderWPerKg
+    } else if (climbing.effortMode === 'flatSpeed') {
+      climbingDiff.flatCruiseKmh = climbing.flatCruiseKmh
+    } else {
+      climbingDiff.customPowerW = climbing.customPowerW
+    }
+    payload.climbing = climbingDiff
+  }
+
   const bytes = new TextEncoder().encode(JSON.stringify(payload))
   return bytesToBase64Url(bytes)
 }
@@ -228,6 +282,21 @@ export function decodeGearingFromQuery(encoded: string): GearingConfiguration | 
   const candidate: Record<string, unknown> = {}
   for (const key of GEARING_CONFIG_KEYS) {
     if (hasOwn(parsed, key)) candidate[key] = parsed[key]
+  }
+  if (Object.keys(candidate).length > 0 && !hasValidConfigurationField(candidate)) {
+    return null
+  }
+
+  if (isRecord(candidate.climbing)) {
+    const rawClimbing = candidate.climbing
+    const useLegacyWattsFallback =
+      rawClimbing.effortMode === 'watts' && !isFiniteNumber(rawClimbing.customPowerW)
+    const useLegacyFlatFallback =
+      !isClimbingEffortMode(rawClimbing.effortMode) &&
+      !isFiniteNumber(rawClimbing.riderWPerKg)
+    if (useLegacyWattsFallback || useLegacyFlatFallback) {
+      candidate.climbing = sanitizeClimbingConfig(rawClimbing, LEGACY_CLIMBING_DEFAULTS)
+    }
   }
 
   return normalizeGearingConfig(candidate, cloneGearingConfig(DEFAULT_GEARING_CONFIG))

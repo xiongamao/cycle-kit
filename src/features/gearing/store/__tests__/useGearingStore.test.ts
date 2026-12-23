@@ -1036,4 +1036,72 @@ describe('useGearingStore', () => {
     expect(state.selectedPresetId).toBe('road-compact-2x')
     expect(state.past).toHaveLength(0)
   })
+
+  it('supports undoable climbing actions, non-persisted stageView and legacy climbing rehydration', async () => {
+    useGearingStore.getState().setStageView('climbing')
+    expect(useGearingStore.getState().stageView).toBe('climbing')
+    useGearingStore.getState().setClimbingGradient(12)
+    useGearingStore.getState().applyClimbingFitnessPreset('strong')
+    useGearingStore.getState().setClimbingPowerW(240)
+    useGearingStore.getState().setClimbingTargetCadence(82)
+    useGearingStore.getState().setClimbingRiderWeight(72)
+    useGearingStore.getState().setClimbingBikeWeight(8.5)
+    useGearingStore.getState().setClimbingSurface('gravel')
+    useGearingStore.getState().setClimbingCrankLength(165)
+
+    let state = useGearingStore.getState()
+    expect(state.configuration.climbing).toEqual({
+      gradientPct: 12,
+      effortMode: 'watts',
+      riderWPerKg: 5.8,
+      flatCruiseKmh: 28,
+      customPowerW: 240,
+      targetCadenceRpm: 82,
+      riderWeightKg: 72,
+      bikeWeightKg: 8.5,
+      surface: 'gravel',
+      crankLengthMm: 165,
+    })
+
+    // Climbing edits must not break matched bike preset
+    expect(state.selectedPresetId).toBe('road-compact-2x')
+
+    // Undo restores prior crank length before testing wPerKg undo
+    useGearingStore.getState().undo()
+    expect(useGearingStore.getState().configuration.climbing.crankLengthMm).toBe(170)
+
+    useGearingStore.getState().setClimbingWPerKg(3.8)
+    expect(useGearingStore.getState().configuration.climbing.effortMode).toBe('wPerKg')
+    expect(useGearingStore.getState().configuration.climbing.riderWPerKg).toBe(3.8)
+
+    // Batch coalescing works for climbing sliders
+    const pastBefore = useGearingStore.getState().past.length
+    useGearingStore.getState().beginBatch('slider:climbingGradient')
+    useGearingStore.getState().setClimbingGradient(14)
+    useGearingStore.getState().setClimbingGradient(16)
+    useGearingStore.getState().commitBatch('slider:climbingGradient')
+    expect(useGearingStore.getState().past).toHaveLength(pastBefore + 1)
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(16)
+
+    // stageView is NOT persisted
+    const persisted = JSON.parse(localStorage.getItem(GEARING_STORE_KEY) ?? '{}') as {
+      state: Record<string, unknown>
+    }
+    expect(persisted.state).not.toHaveProperty('stageView')
+
+    // Legacy persisted config without climbing rehydrates with default climbing and spectrum stageView
+    const legacy = cloneGearingConfig(DEFAULT_GEARING_CONFIG) as unknown as Record<string, unknown>
+    delete legacy.climbing
+    localStorage.setItem(
+      GEARING_STORE_KEY,
+      JSON.stringify({
+        state: { configuration: legacy, selectedPresetId: 'road-compact-2x', baseline: null },
+        version: 1,
+      }),
+    )
+    await useGearingStore.persist.rehydrate()
+    state = useGearingStore.getState()
+    expect(state.configuration.climbing).toEqual(DEFAULT_GEARING_CONFIG.climbing)
+    expect(state.stageView).toBe('spectrum')
+  })
 })

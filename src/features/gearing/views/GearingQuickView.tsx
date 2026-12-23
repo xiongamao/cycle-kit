@@ -1,10 +1,13 @@
 import { RotateCcw, Share2, SlidersHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
+import { ClimbingBreakdown } from '@/features/gearing/components/ClimbingBreakdown'
 import { GearingControlPanel } from '@/features/gearing/components/GearingControlPanel'
 import { GearingStage } from '@/features/gearing/components/GearingStage'
 import { MetricsStrip } from '@/features/gearing/components/MetricsStrip'
 import type {
+  ClimbingRelativeComparison,
+  ClimbingResult,
   GearingComparison,
   GearingResult,
 } from '@/features/gearing/domain'
@@ -15,6 +18,9 @@ export interface GearingQuickViewProps {
   result: GearingResult
   baseline: GearingResult | null
   comparison: GearingComparison | null
+  climbingResult: ClimbingResult
+  baselineClimbingResult: ClimbingResult | null
+  climbingRelative: ClimbingRelativeComparison | null
   onOpenDetail: () => void
   onShareQuick: () => void
 }
@@ -23,10 +29,15 @@ export function GearingQuickView({
   result,
   baseline,
   comparison,
+  climbingResult,
+  baselineClimbingResult,
+  climbingRelative,
   onOpenDetail,
   onShareQuick,
 }: GearingQuickViewProps) {
   const { t } = useTranslation('gearing')
+  const stageView = useGearingStore((state) => state.stageView)
+  const setClimbingGradient = useGearingStore((state) => state.setClimbingGradient)
 
   const handleReset = () => {
     useGearingStore.getState().reset()
@@ -81,8 +92,21 @@ export function GearingQuickView({
           result={result}
           baseline={baseline}
           comparison={comparison}
+          climbingResult={climbingResult}
+          baselineClimbingResult={baselineClimbingResult}
+          climbingRelative={climbingRelative}
           variant="quick"
         />
+        {stageView === 'climbing' ? (
+          <ClimbingBreakdown
+            result={result}
+            climbingResult={climbingResult}
+            baseline={baseline}
+            climbingRelative={climbingRelative}
+            variant="quick"
+            onSelectGradient={setClimbingGradient}
+          />
+        ) : null}
         <MetricsStrip
           result={result}
           baseline={baseline}

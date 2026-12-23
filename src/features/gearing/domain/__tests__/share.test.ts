@@ -3,6 +3,9 @@ import {
   DEFAULT_GEARING_CONFIG,
   DEFAULT_REFERENCE_WHEEL,
   GEARING_SHARE_FORMAT,
+  LEGACY_CLIMBING_DEFAULTS,
+  calculateClimbing,
+  calculateGearing,
   cloneGearingConfig,
   decodeGearingFromQuery,
   encodeGearingToQuery,
@@ -357,5 +360,131 @@ describe('gearing query codec', () => {
       ),
     )
     expect(acceptedFormat?.speedUnit).toBe('mph')
+  })
+
+  it('round-trips climbing diffs, omits defaults and preserves legacy @1 payloads', () => {
+    const defaultPayload = JSON.parse(
+      decodeBase64Url(encodeGearingToQuery(cloneGearingConfig(DEFAULT_GEARING_CONFIG))),
+    ) as Record<string, unknown>
+    expect(defaultPayload).not.toHaveProperty('climbing')
+
+    const custom = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    custom.climbing = {
+      ...custom.climbing,
+      gradientPct: 12.5,
+      effortMode: 'watts',
+      customPowerW: 215,
+      surface: 'gravel',
+    }
+    const encoded = encodeGearingToQuery(custom)
+    const diffPayload = JSON.parse(decodeBase64Url(encoded)) as Record<string, unknown>
+    expect(diffPayload.climbing).toEqual({
+      gradientPct: 12.5,
+      effortMode: 'watts',
+      customPowerW: 215,
+      surface: 'gravel',
+    })
+    expect(decodeGearingFromQuery(encoded)?.climbing).toEqual(custom.climbing)
+
+    // Legacy JSON without climbing hydrates with defaults
+    const legacy = cloneGearingConfig(DEFAULT_GEARING_CONFIG) as unknown as Record<string, unknown>
+    delete legacy.climbing
+    const parsedLegacy = parseGearingJson(
+      JSON.stringify({ format: GEARING_SHARE_FORMAT, configuration: legacy }),
+    )
+    expect(parsedLegacy.ok).toBe(true)
+    if (parsedLegacy.ok) {
+      expect(parsedLegacy.configuration.climbing).toEqual(DEFAULT_GEARING_CONFIG.climbing)
+    }
+
+    // Invalid climbing-only payload rejected
+    expect(parseGearingJson('{"climbing":{"gradientPct":"bad"}}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+    expect(parseGearingJson('{"climbing":{}}')).toEqual({
+      ok: false,
+      errorCode: 'NO_VALID_PARAMETERS',
+    })
+
+    // Query decoder retains bare { v: 1 } as defaults but rejects invalid non-empty diffs
+    expect(decodeGearingFromQuery(toBase64Url(JSON.stringify({ v: 1 })))).toEqual(
+      cloneGearingConfig(DEFAULT_GEARING_CONFIG),
+    )
+    expect(
+      decodeGearingFromQuery(
+        toBase64Url(JSON.stringify({ v: 1, climbing: { gradientPct: 'bad' } })),
+      ),
+    ).toBeNull()
+    expect(
+      decodeGearingFromQuery(toBase64Url(JSON.stringify({ v: 1, cadenceRpm: 'bad' }))),
+    ).toBeNull()
+
+    // Legacy flatCruiseKmh-only ?cfg= infers effortMode: 'flatSpeed'
+    const legacyFlat = decodeGearingFromQuery(
+      toBase64Url(JSON.stringify({ v: 1, climbing: { flatCruiseKmh: 32 } })),
+    )
+    expect(legacyFlat?.climbing.effortMode).toBe('flatSpeed')
+    expect(legacyFlat?.climbing.flatCruiseKmh).toBe(32)
+
+    // Custom riderWPerKg round-trips cleanly with explicit mode markers
+    const tierCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    tierCfg.climbing = { ...tierCfg.climbing, riderWPerKg: 3.8 }
+    const tierEncoded = encodeGearingToQuery(tierCfg)
+    const tierPayload = JSON.parse(decodeBase64Url(tierEncoded)) as Record<string, unknown>
+    expect(tierPayload.climbing).toEqual({ effortMode: 'wPerKg', riderWPerKg: 3.8 })
+    expect(decodeGearingFromQuery(tierEncoded)?.climbing.riderWPerKg).toBe(3.8)
+    expect(decodeGearingFromQuery(tierEncoded)?.climbing.effortMode).toBe('wPerKg')
+
+    // Setting flatCruiseKmh=32 then switching back to Regular (wPerKg 2.7) preserves wPerKg mode
+    const switchedBack = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    switchedBack.climbing = {
+      ...switchedBack.climbing,
+      effortMode: 'wPerKg',
+      riderWPerKg: 2.7,
+      flatCruiseKmh: 32,
+    }
+    const switchedEncoded = encodeGearingToQuery(switchedBack)
+    const switchedPayload = JSON.parse(decodeBase64Url(switchedEncoded)) as Record<string, unknown>
+    expect(switchedPayload.climbing).toEqual({
+      effortMode: 'wPerKg',
+      riderWPerKg: 2.7,
+      flatCruiseKmh: 32,
+    })
+    expect(decodeGearingFromQuery(switchedEncoded)?.climbing).toEqual(switchedBack.climbing)
+
+    // New watts mode at default 185 W still emits explicit mode + customPowerW markers
+    const wattsDefault = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    wattsDefault.climbing = {
+      ...wattsDefault.climbing,
+      effortMode: 'watts',
+      customPowerW: 185,
+    }
+    const wattsEncoded = encodeGearingToQuery(wattsDefault)
+    expect(JSON.parse(decodeBase64Url(wattsEncoded)).climbing).toEqual({
+      effortMode: 'watts',
+      customPowerW: 185,
+    })
+    expect(decodeGearingFromQuery(wattsEncoded)?.climbing.effortMode).toBe('watts')
+    expect(decodeGearingFromQuery(wattsEncoded)?.climbing.customPowerW).toBe(185)
+
+    // Legacy v1 ?cfg= with only gradientPct keeps pre-calibration flatSpeed 28 km/h (~6.43 km/h at 10%)
+    const legacyGrade = decodeGearingFromQuery(
+      toBase64Url(JSON.stringify({ v: 1, climbing: { gradientPct: 10 } })),
+    )
+    expect(legacyGrade?.climbing.effortMode).toBe('flatSpeed')
+    expect(legacyGrade?.climbing.flatCruiseKmh).toBe(LEGACY_CLIMBING_DEFAULTS.flatCruiseKmh)
+    expect(legacyGrade?.climbing.customPowerW).toBe(160)
+    if (legacyGrade) {
+      const legacyClimb = calculateClimbing(calculateGearing(legacyGrade))
+      expect(legacyClimb.speedKmh).toBeCloseTo(6.43, 2)
+    }
+
+    // Legacy v1 ?cfg= with only effortMode: 'watts' retains legacy 160 W default
+    const legacyWatts = decodeGearingFromQuery(
+      toBase64Url(JSON.stringify({ v: 1, climbing: { effortMode: 'watts' } })),
+    )
+    expect(legacyWatts?.climbing.effortMode).toBe('watts')
+    expect(legacyWatts?.climbing.customPowerW).toBe(160)
   })
 })

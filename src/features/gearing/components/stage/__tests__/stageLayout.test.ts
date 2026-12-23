@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_CLIMBING_CONFIG,
   DEFAULT_GEARING_CONFIG,
+  calculateClimbing,
   calculateGearing,
   cloneGearingConfig,
+  getClimbingZoneThresholds,
   kmhToUnit,
 } from '@/features/gearing/domain'
 import {
   BASELINE_TRACK_COLOR,
+  CLIMBING_PLOT_RECT,
+  CLIMBING_STAGE_HEIGHT,
   COMPARE_CADENCE_COLORS,
   CURVES_PLOT_MARGINS,
   CURVES_STAGE_HEIGHT,
@@ -18,12 +23,17 @@ import {
   STAGE_WIDTH,
   TRACK_PALETTE,
   compareCadenceColorFor,
+  computeClimbingPlotGeometry,
   computeCurveGeometry,
   computeLabelRows,
   computeSpectrumHeight,
   computeSpectrumLayout,
   computeSpeedAxisBounds,
+  findNearestClimbingCurve,
+  findNearestClimbingDot,
+  formatClimbingCadence,
   formatCompactWheel,
+  formatRequiredRatio,
   generateNiceTicks,
   projectSpeedX,
   ringRoleFor,
@@ -277,5 +287,169 @@ describe('computeCurveGeometry', () => {
     // Lower speed sits lower on screen, so the min ray y is larger than the max ray y.
     expect(envelope.minRay.y1).toBeGreaterThan(envelope.maxRay.y1)
     expect(envelope.minRay.y2).toBeGreaterThan(envelope.maxRay.y2)
+  })
+
+  it('clips climbing plot curves cleanly to plot bounds, expands to 25% and includes baseline curve', () => {
+    expect(CLIMBING_STAGE_HEIGHT).toBe(500)
+    const config = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    config.climbing = { ...DEFAULT_CLIMBING_CONFIG, gradientPct: 22 }
+    const result = calculateGearing(config)
+    const climbing = calculateClimbing(result)
+
+    const baseCfg = cloneGearingConfig(config)
+    baseCfg.cogs = [11, 12, 13, 14, 15, 17, 19, 21, 24, 28]
+    const baseline = calculateGearing(baseCfg)
+    const baselineClimbing = calculateClimbing(baseline, config.climbing)
+
+    const geometry = computeClimbingPlotGeometry(
+      result,
+      climbing,
+      baseline,
+      baselineClimbing,
+      CLIMBING_PLOT_RECT,
+    )
+    expect(geometry.maxGradientPct).toBe(25)
+    expect(geometry.baselineCurve).not.toBeNull()
+
+    const allPoints = [
+      ...geometry.curves.flatMap((curve) => curve.points),
+      ...(geometry.baselineCurve?.points ?? []),
+    ]
+    expect(allPoints.length).toBeGreaterThan(10)
+    for (const point of allPoints) {
+      expect(point.x).toBeGreaterThanOrEqual(CLIMBING_PLOT_RECT.x - 1e-6)
+      expect(point.x).toBeLessThanOrEqual(
+        CLIMBING_PLOT_RECT.x + CLIMBING_PLOT_RECT.width + 1e-6,
+      )
+      expect(point.y).toBeGreaterThanOrEqual(CLIMBING_PLOT_RECT.y - 1e-6)
+      expect(point.y).toBeLessThanOrEqual(geometry.zeroY + 1e-6)
+    }
+
+    // Standard <= 20% gradient keeps X-axis at 20%
+    const normalCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    const normalResult = calculateGearing(normalCfg)
+    const normalGeo = computeClimbingPlotGeometry(
+      normalResult,
+      calculateClimbing(normalResult),
+      null,
+      null,
+      CLIMBING_PLOT_RECT,
+    )
+    expect(normalGeo.maxGradientPct).toBe(20)
+    expect(normalGeo.baselineCurve).toBeNull()
+  })
+
+  it('resolves nearest climbing curve along 50x19 centerline without 34x13 stealing hits', () => {
+    const result = calculateGearing(cloneGearingConfig(DEFAULT_GEARING_CONFIG))
+    const climbing = calculateClimbing(result)
+    const geo = computeClimbingPlotGeometry(result, climbing, null, null, CLIMBING_PLOT_RECT)
+    const target = geo.curves.find((curve) => curve.ringTeeth === 50 && curve.cogTeeth === 19)
+    expect(target).toBeDefined()
+    if (!target || target.points.length < 2) return
+
+    let hits = 0
+    const samples = 99
+    for (let i = 0; i < samples; i += 1) {
+      const segIdx = Math.min(
+        target.points.length - 2,
+        Math.floor((i / samples) * (target.points.length - 1)),
+      )
+      const a = target.points[segIdx]
+      const b = target.points[segIdx + 1]
+      const px = (a.x + b.x) / 2
+      const py = (a.y + b.y) / 2
+      const nearest = findNearestClimbingCurve(px, py, geo.curves, {
+        maxDistance: 12,
+        dimCrossChain: true,
+      })
+      if (nearest?.id === target.id) hits += 1
+    }
+    expect(hits).toBe(samples)
+  })
+
+  it('aligns climbing comfort band and dashed threshold lines with shared domain thresholds', () => {
+    const highCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    highCfg.climbing = { ...DEFAULT_CLIMBING_CONFIG, gradientPct: 4, targetCadenceRpm: 90 }
+    const highResult = calculateGearing(highCfg)
+    const highClimbing = calculateClimbing(highResult)
+    const highGeo = computeClimbingPlotGeometry(highResult, highClimbing, null, null, CLIMBING_PLOT_RECT)
+
+    const yForRpm = (rpm: number) =>
+      CLIMBING_PLOT_RECT.y + CLIMBING_PLOT_RECT.height * (1 - (rpm - 30) / (120 - 30))
+    expect(highGeo.comfortBandY.top).toBeCloseTo(yForRpm(115), 4)
+    expect(highGeo.comfortBandY.top).toBeLessThan(yForRpm(107.47))
+    expect(highGeo.showSteadyLine).toBe(true)
+
+    const lowCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    lowCfg.climbing = { ...DEFAULT_CLIMBING_CONFIG, gradientPct: 8, targetCadenceRpm: 55 }
+    const lowResult = calculateGearing(lowCfg)
+    const lowClimbing = calculateClimbing(lowResult)
+    const lowGeo = computeClimbingPlotGeometry(lowResult, lowClimbing, null, null, CLIMBING_PLOT_RECT)
+    expect(lowGeo.showSteadyLine).toBe(true)
+    expect(lowGeo.steadyFloorRpm).toBe(50)
+    expect(lowGeo.showStandingLine).toBe(false)
+
+    const minCfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    minCfg.climbing = { ...DEFAULT_CLIMBING_CONFIG, gradientPct: 8, targetCadenceRpm: 50 }
+    const minResult = calculateGearing(minCfg)
+    const minGeo = computeClimbingPlotGeometry(
+      minResult,
+      calculateClimbing(minResult),
+      null,
+      null,
+      CLIMBING_PLOT_RECT,
+    )
+    expect(minGeo.showSteadyLine).toBe(false)
+    expect(minGeo.showStandingLine).toBe(false)
+  })
+
+  it('resolves nearest climbing dot at 4% grade for 50x19 without 34x13 stealing clicks', () => {
+    const cfg = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    cfg.climbing = { ...DEFAULT_CLIMBING_CONFIG, gradientPct: 4 }
+    const result = calculateGearing(cfg)
+    const climbing = calculateClimbing(result)
+    const geo = computeClimbingPlotGeometry(result, climbing, null, null, CLIMBING_PLOT_RECT)
+
+    const dot50x19 = geo.curves.find((c) => c.ringTeeth === 50 && c.cogTeeth === 19)
+    const dot34x13 = geo.curves.find((c) => c.ringTeeth === 34 && c.cogTeeth === 13)
+    expect(dot50x19?.dot.visible).toBe(true)
+    expect(dot34x13?.dot.visible).toBe(true)
+    if (!dot50x19 || !dot34x13) return
+
+    expect(
+      findNearestClimbingDot(dot50x19.dot.x, dot50x19.dot.y, geo.curves, {
+        maxDistance: 12,
+        dimCrossChain: true,
+      })?.id,
+    ).toBe(dot50x19.id)
+    expect(
+      findNearestClimbingDot(dot34x13.dot.x, dot34x13.dot.y, geo.curves, {
+        maxDistance: 12,
+        dimCrossChain: true,
+      })?.id,
+    ).toBe(dot34x13.id)
+  })
+
+  it('formats boundary-adjacent cadence and required ratio strictly on the classified side', () => {
+    const thresholds = getClimbingZoneThresholds(75)
+    expect(formatClimbingCadence(74.69, thresholds)).toBe('74.7')
+    expect(formatClimbingCadence(74.96, thresholds)).toBe('74.9')
+    expect(formatClimbingCadence(105.04, thresholds)).toBe('105.1')
+    expect(formatClimbingCadence(104.96, thresholds)).toBe('105')
+    expect(formatClimbingCadence(59.7, thresholds)).toBe('59.7')
+    expect(formatClimbingCadence(49.9999999, thresholds)).toBe('50')
+    expect(formatClimbingCadence(81.2, thresholds)).toBe('81')
+
+    expect(formatRequiredRatio(0.9959, 1.0, false)).toBe('0.996')
+    expect(formatRequiredRatio(0.9998, 1.0, false)).toBe('0.9998')
+    expect(formatRequiredRatio(0.99998, 1.0, false)).toBe('0.9999')
+    expect(formatRequiredRatio(0.82, 1.0, false)).toBe('0.82')
+    expect(formatRequiredRatio(1.004, 1.0, true)).toBe('1.00')
+    expect(
+      formatRequiredRatio(0.7990578, 48 / 46, false, { minRing: 48 }),
+    ).toBe('0.799')
+    expect(
+      formatRequiredRatio(0.9445, 34 / 34, false, { minRing: 34, maxCog: 34 }),
+    ).toBe('0.945')
   })
 })

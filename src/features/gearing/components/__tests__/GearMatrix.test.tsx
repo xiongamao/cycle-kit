@@ -279,4 +279,15 @@ describe('GearMatrix', () => {
     const firstCell = container.querySelector('tbody button[data-gear-id="0-0"]')
     expect(firstCell?.textContent).toBe((result.gears[0].speedKmh / 1.609344).toFixed(1))
   })
+
+  it('supports the climbCadence matrix metric with zone tagging', () => {
+    const result = makeResult()
+    const { container } = render(<MatrixHarness result={result} />)
+    fireEvent.click(screen.getByRole('button', { name: g('matrix.metrics.climbCadence') }))
+
+    const easiest = container.querySelector('tbody button[data-gear-id="1-11"]')
+    expect(easiest).not.toBeNull()
+    expect(easiest?.getAttribute('data-climb-zone')).toBeTruthy()
+    expect(easiest?.getAttribute('aria-label')).toContain('rpm')
+  })
 })

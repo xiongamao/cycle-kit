@@ -66,7 +66,7 @@ describe('GearingControlPanel', () => {
   it('centers tab triggers and renders native select scrolling without scroll buttons', async () => {
     render(<GearingControlPanel variant="detail" />)
     const tabs = screen.getAllByRole('tab')
-    expect(tabs).toHaveLength(3)
+    expect(tabs).toHaveLength(4)
     for (const tab of tabs) {
       expect(tab).toHaveClass('justify-center')
     }
@@ -1003,5 +1003,78 @@ describe('GearingControlPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '100' }))
     expect(useGearingStore.getState().configuration.cadenceRpm).toBe(100)
     expect(screen.getByRole('button', { name: '100' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('renders detail climbing tab with scenarios, fitness presets and collapsible advanced physics', () => {
+    render(<GearingControlPanel variant="detail" />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: g('panel.tabs.climbing') }), {
+      button: 0,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: g('climbing.scenarios.steepRamp') }))
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(10)
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(g('climbing.fitness.presets.trained.name')) }))
+    expect(useGearingStore.getState().configuration.climbing.riderWPerKg).toBe(3.8)
+    expect(useGearingStore.getState().configuration.climbing.effortMode).toBe('wPerKg')
+
+    fireEvent.click(screen.getByRole('button', { name: '85' }))
+    expect(useGearingStore.getState().configuration.climbing.targetCadenceRpm).toBe(85)
+
+    // Advanced physics starts collapsed
+    expect(
+      screen.queryByRole('button', { name: g('climbing.advanced.modes.watts') }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: g('climbing.advanced.toggle') }))
+    fireEvent.click(screen.getByRole('button', { name: g('climbing.advanced.modes.watts') }))
+    expect(useGearingStore.getState().configuration.climbing.effortMode).toBe('watts')
+
+    fireEvent.click(screen.getByRole('button', { name: g('climbing.advanced.surfaces.gravel') }))
+    expect(useGearingStore.getState().configuration.climbing.surface).toBe('gravel')
+  })
+
+  it('shows compact climbing controls in quick mode only when stageView is climbing', () => {
+    const { container } = render(<GearingControlPanel variant="quick" />)
+    expect(container.querySelector('[data-part="quick-climbing-controls"]')).toBeNull()
+
+    act(() => {
+      useGearingStore.getState().setStageView('climbing')
+    })
+    expect(container.querySelector('[data-part="quick-climbing-controls"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: g('climbing.scenarios.wall') }))
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(14)
+  })
+
+  it('steps flat-cruise slider in canonical km/h with mph aria-valuetext and ignores composing Enter', () => {
+    act(() => {
+      useGearingStore.getState().setSpeedUnit('mph')
+      useGearingStore.getState().setClimbingFlatCruise(15)
+    })
+    render(<GearingControlPanel variant="detail" />)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: g('panel.tabs.climbing') }), {
+      button: 0,
+    })
+
+    const flatSlider = screen.getByRole('slider', {
+      name: g('climbing.fitness.flatSpeedSliderAria'),
+    })
+    expect(flatSlider).toHaveAttribute('aria-valuenow', '15')
+    expect(flatSlider).toHaveAttribute('aria-valuemin', '15')
+    expect(flatSlider).toHaveAttribute('aria-valuetext', '9.3 mph')
+    fireEvent.keyDown(flatSlider, { key: 'Home' })
+    expect(useGearingStore.getState().configuration.climbing.flatCruiseKmh).toBe(15)
+
+    const gradeInput = screen.getByRole('textbox', {
+      name: g('climbing.gradientInputAria'),
+    })
+    fireEvent.focus(gradeInput)
+    fireEvent.change(gradeInput, { target: { value: '13' } })
+    fireEvent.keyDown(gradeInput, { key: 'Enter', isComposing: true })
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(8)
+    fireEvent.keyDown(gradeInput, { key: 'Enter', keyCode: 229 })
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(8)
+    fireEvent.keyDown(gradeInput, { key: 'Enter' })
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(13)
   })
 })

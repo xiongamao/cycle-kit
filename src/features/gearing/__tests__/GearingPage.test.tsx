@@ -480,4 +480,45 @@ describe('GearingPage', () => {
     expect(container.querySelector('[data-part="baseline-badge"]')).toBeNull()
     expect(container.querySelectorAll('[data-part^="metric-delta-"]')).toHaveLength(0)
   })
+
+  it('switches into climbing view in quick and detail modes and round-trips climbing cfg links', async () => {
+    const { container } = renderPage({ initialView: 'quick' })
+    expect(container.querySelector('[data-part="climbing-breakdown"]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: g('stage.views.climbing') }))
+    expect(container.querySelector('[data-layer="climbing"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="climbing-breakdown"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="quick-climbing-controls"]')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: g('mode.detail') }))
+    expect(container.querySelector('[data-layer="climbing"]')).not.toBeNull()
+    expect(container.querySelector('[data-part="climbing-breakdown"]')).not.toBeNull()
+
+    const custom = cloneGearingConfig(DEFAULT_GEARING_CONFIG)
+    custom.climbing = {
+      ...custom.climbing,
+      gradientPct: 12,
+      riderWPerKg: 3.8,
+    }
+    const encoded = encodeGearingToQuery(custom)
+    const decoded = decodeGearingFromQuery(encoded)
+    expect(decoded?.climbing.gradientPct).toBe(12)
+    expect(decoded?.climbing.riderWPerKg).toBe(3.8)
+  })
+
+  it('rejects ?cfg= with invalid climbing diff and preserves existing state without history', async () => {
+    act(() => {
+      useGearingStore.getState().setClimbingGradient(11)
+    })
+    const pastBefore = useGearingStore.getState().past.length
+    const badCfg = btoa(JSON.stringify({ v: 1, climbing: { gradientPct: 'bad' } }))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '')
+
+    renderPage({ sharedCfg: badCfg })
+    expect(await screen.findByText(g('toasts.invalidShare'))).toBeInTheDocument()
+    expect(useGearingStore.getState().configuration.climbing.gradientPct).toBe(11)
+    expect(useGearingStore.getState().past).toHaveLength(pastBefore)
+  })
 })

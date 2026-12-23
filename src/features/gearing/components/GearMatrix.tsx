@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
-import { kmhToUnit } from '@/features/gearing/domain'
+import { calculateClimbing, kmhToUnit } from '@/features/gearing/domain'
 import type {
+  ClimbingResult,
+  ClimbingZone,
   GearEntry,
   GearingResult,
   SpeedUnit,
@@ -19,6 +21,7 @@ type MatrixMetric =
   | 'gearInches'
   | 'equivalentRatio'
   | 'stepPct'
+  | 'climbCadence'
 
 const MATRIX_METRICS: readonly MatrixMetric[] = [
   'speed',
@@ -27,7 +30,16 @@ const MATRIX_METRICS: readonly MatrixMetric[] = [
   'gearInches',
   'equivalentRatio',
   'stepPct',
+  'climbCadence',
 ]
+
+const CLIMB_ZONE_CELL_CLASSES: Record<ClimbingZone, string> = {
+  comfortable: 'border-good/35 bg-good/12 text-good hover:border-good/60',
+  steady: 'border-[#d99b1e]/35 bg-[#f5b942]/12 text-[#8a5d06] hover:border-[#d99b1e]/60',
+  standing: 'border-[#e76624]/35 bg-[#e76624]/12 text-[#a13b14] hover:border-[#e76624]/60',
+  grinding: 'border-critical/35 bg-critical/12 text-critical hover:border-critical/60',
+  spinningOut: 'border-[#258bb3]/35 bg-[#56d4ff]/12 text-[#0f5d7a] hover:border-[#258bb3]/60',
+}
 
 type RecommendationState = 'in-band' | 'out-of-band' | 'out-of-range' | 'empty'
 
@@ -38,7 +50,12 @@ const RECOMMENDATION_CLASSES: Record<RecommendationState, string> = {
   empty: 'border-line bg-surface-soft text-muted',
 }
 
-function formatMetric(gear: GearEntry, metric: MatrixMetric, unit: SpeedUnit): string {
+function formatMetric(
+  gear: GearEntry,
+  metric: MatrixMetric,
+  unit: SpeedUnit,
+  climbingResult: ClimbingResult,
+): string {
   switch (metric) {
     case 'speed':
       return kmhToUnit(gear.speedKmh, unit).toFixed(1)
@@ -53,11 +70,16 @@ function formatMetric(gear: GearEntry, metric: MatrixMetric, unit: SpeedUnit): s
     case 'stepPct':
       if (gear.cogIndex === 0 || gear.stepPctToNextHarder === null) return '—'
       return `${gear.stepPctToNextHarder.toFixed(1)}%`
+    case 'climbCadence': {
+      const rpm = climbingResult.byGearId[gear.id]?.requiredCadenceRpm ?? 0
+      return rpm > 200 ? '>200' : String(Math.round(rpm))
+    }
   }
 }
 
 export interface GearMatrixProps {
   result: GearingResult
+  climbingResult?: ClimbingResult
   targetSpeedInput: string
   onTargetSpeedInputChange: (val: string) => void
   targetSpeedSolution: TargetSpeedSolution | null
@@ -65,6 +87,7 @@ export interface GearMatrixProps {
 
 export function GearMatrix({
   result,
+  climbingResult,
   targetSpeedInput,
   onTargetSpeedInputChange,
   targetSpeedSolution,
@@ -74,6 +97,11 @@ export function GearMatrix({
   const selectedGearId = useGearingStore((state) => state.selectedGearId)
   const hoveredGearId = useGearingStore((state) => state.hoveredGearId)
   const setHoveredGearId = useGearingStore((state) => state.setHoveredGearId)
+
+  const resolvedClimbing = useMemo(
+    () => climbingResult ?? calculateClimbing(result),
+    [climbingResult, result],
+  )
 
   const unit = result.config.speedUnit
   const unitLabel = t(`cadence.units.${unit}`)
@@ -248,12 +276,17 @@ export function GearMatrix({
                   </span>
                 </th>
                 {track.gears.map((gear) => {
-                  const value = formatMetric(gear, metric, unit)
+                  const value = formatMetric(gear, metric, unit, resolvedClimbing)
+                  const climbEval = resolvedClimbing.byGearId[gear.id]
                   const dimmed = gear.crossChain && dimCrossChain
                   const isSelected = selectedGearId === gear.id
                   const isHovered = hoveredGearId === gear.id
                   const isTarget = targetBestId === gear.id
                   const showHatch = dimmed && !isSelected && !isTarget
+                  const ariaValue =
+                    metric === 'climbCadence' && climbEval
+                      ? `${Math.round(climbEval.requiredCadenceRpm)} rpm`
+                      : value
 
                   return (
                     <td key={gear.id} className="border-b border-line/70 p-0.5">
@@ -265,11 +298,12 @@ export function GearMatrix({
                         data-target-match={isTarget ? 'true' : undefined}
                         data-cross-chain={gear.crossChain ? 'true' : 'false'}
                         data-dimmed={dimmed ? 'true' : 'false'}
+                        data-climb-zone={metric === 'climbCadence' ? climbEval?.zone : undefined}
                         aria-label={t('matrix.cellAria', {
                           ring: gear.ringTeeth,
                           cog: gear.cogTeeth,
                           metric: metricLabel,
-                          value,
+                          value: ariaValue,
                         })}
                         aria-pressed={isSelected}
                         onClick={() => handleActivate(gear.id)}
@@ -293,9 +327,11 @@ export function GearMatrix({
                               ? 'border-accent-ink bg-accent/45 text-accent-ink ring-1 ring-accent-ink'
                               : isHovered
                                 ? 'border-ink/40 bg-accent/25 text-ink'
-                                : dimmed
-                                  ? 'border-line/60 bg-surface-soft/40 text-muted/70 hover:border-line-strong hover:text-ink'
-                                  : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-surface-soft hover:text-ink',
+                                : metric === 'climbCadence' && climbEval && !dimmed
+                                  ? CLIMB_ZONE_CELL_CLASSES[climbEval.zone]
+                                  : dimmed
+                                    ? 'border-line/60 bg-surface-soft/40 text-muted/70 hover:border-line-strong hover:text-ink'
+                                    : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-surface-soft hover:text-ink',
                         )}
                       >
                         {value}
